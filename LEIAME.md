@@ -18,6 +18,6 @@ Os dados ficam em `%LOCALAPPDATA%\AnalisadorCS2`.
 Ao abrir, o programa procura uma versão nova aqui no GitHub e oferece **Atualizar agora**.
 
 ## Publicar uma versão (para o desenvolvedor)
-Envie uma tag `vX.Y.Z` (ex.: `git tag v0.1.1 && git push --tags`). O GitHub monta o instalador e publica a versão.
+Em **Actions → Montar e publicar → Run workflow**, informe a versão (ex.: `0.1.1`). O GitHub monta o instalador, testa e publica a versão; os programas instalados oferecem a atualização na próxima vez que abrirem.
 
 Ícones de armas e equipamentos: Valve Corporation (Counter-Strike), via counter-strike-icons — uso não comercial.

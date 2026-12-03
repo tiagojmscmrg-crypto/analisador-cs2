@@ -5,6 +5,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão a publicar (ex.: 0.1.1). Vazio = só montar para teste.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -23,7 +28,8 @@ jobs:
         id: v
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-teste"; fi
+          if [[ -n "${{ github.event.inputs.versao }}" ]]; then V="${{ github.event.inputs.versao }}";
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-teste"; fi
           echo "versao=$V" >> "$GITHUB_OUTPUT"
           sed -i "s/^VERSAO = .*/VERSAO = '$V'/" app/versao.py
           cat app/versao.py
@@ -62,8 +68,11 @@ jobs:
           path: saida/*.exe
 
       - name: Publicar versão
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.versao != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.v.outputs.versao }}
+          name: Analisador CS2 ${{ steps.v.outputs.versao }}
+          target_commitish: ${{ github.sha }}
           files: saida/*.exe
           body_path: NOVIDADES.md
