@@ -195,13 +195,14 @@ body{background:#1f1f1e;margin:0;padding:16px}
 .cs .mp12-det{border:1px solid var(--color-border-line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:12.5px}
 .cs .ec-q{display:inline-block;width:26px;height:26px}
 </style><link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css"></head><body><div class="cs" data-read lang="pt-BR">
-<header class="app-topo"><h1>CS2 · Análise</h1></header>
-<nav class="abas" data-x8="1" aria-label="Abas do programa"><button data-para="inicio">Início</button><button data-para="replay">Replay 2D</button><button data-para="execs">Execs e táticas</button></nav>
+<header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
+<nav class="abas" data-x8="1" aria-label="Abas do programa"><button data-para="inicio">Início</button><button data-para="replay">Replay 2D</button><button data-para="execs">Execs e táticas</button><button data-para="config">⚙ Configurações</button></nav>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
 <section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><div data-draw="replay"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>
 <section class="card" id="execs" data-aba="execs"><h2>Execs e táticas</h2><div data-draw="ex-taticas"></div></section>
+<section class="card" data-aba="config"><h2>Configurações</h2><div data-draw="app-config"></div></section>
 </div>
 <script>
 // dados vêm do programa (servidor local), carregados só quando uma aba pede

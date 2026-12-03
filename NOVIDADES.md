@@ -1,5 +1,7 @@
-Sugestões de pasta na configuração.
+Correção da análise das demos e tela de andamento.
 
-- O programa procura sozinho a pasta de demos da Steam (csgo\replays) em todas as bibliotecas e discos do PC e mostra um botão para usá-la com um clique. Se houver mais de uma, sugere a que tem mais demos (no empate, a do disco C:).
-- Quando não encontra, o exemplo mostrado é o local padrão da Steam no disco C:.
-- Para as demos profissionais, sugere C:\Demos Profissionais CS2: um clique cria a pasta e já a escolhe.
+- Corrigido: as demos não eram analisadas (faltava um componente do leitor de demos no programa instalado).
+- Novo: andamento da análise na Início, com barra, demo atual, tempo estimado e a fila (prontas, com erro, na fila).
+- Novo: selo "Analisando X de Y" no topo, visível em todas as abas.
+- A configuração aparece só no primeiro uso; depois fica na aba ⚙ Configurações.
+- Uma demo com problema não interrompe mais a análise das outras e aparece na lista de erros.

@@ -22,3 +22,15 @@
 .app-topo h1{margin:4px 0 10px}
 .ai-sug{justify-self:start;margin-top:2px;padding:4px 10px;border-radius:999px;border:1px dashed rgba(242,195,91,.6);background:rgba(242,195,91,.08);color:#F2C35B;font:inherit;font-size:12px;cursor:pointer;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ai-sug:hover{background:rgba(242,195,91,.16)}
+.app-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ai-selo{padding:6px 14px;border-radius:999px;border:1px solid rgba(242,195,91,.6);background:rgba(242,195,91,.14);color:#F2C35B;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ai-selo.nova{border-color:#e0567f;background:rgba(224,86,127,.15);color:#ff9bb8}
+.ai-boas{margin:0 0 10px}.ai-boas h3{margin:0 0 4px}
+.ai-anal{padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03)}
+.ai-anal-h{display:flex;align-items:center;gap:10px;font-size:15px}
+.ai-spin{width:16px;height:16px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#e0567f;animation:ai-gira .8s linear infinite}
+@keyframes ai-gira{to{transform:rotate(360deg)}}
+.ai-barra{height:10px;max-width:none}
+.ai-fila summary{cursor:pointer;font-size:13px;opacity:.85}
+.ai-fi{font-size:12px;padding:2px 0;opacity:.8}.ai-fi.ok{color:#8fdca8}.ai-fi.erro{color:#f2a0a0}.ai-fi.analisando{color:#F2C35B;font-weight:700;opacity:1}
+.ai-lin2{display:flex;flex-wrap:wrap;align-items:center;gap:10px}

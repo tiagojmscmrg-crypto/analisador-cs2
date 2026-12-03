@@ -29,6 +29,8 @@ def main():
             with urllib.request.urlopen(url + u, timeout=20) as r:
                 print('TESTE', u or '/', r.status, len(r.read()))
         import webview  # noqa: F401
+        import polars  # noqa: F401  (o leitor de demos precisa dele)
+        import pyarrow  # noqa: F401
         print('TESTE OK')
         sys.stdout.flush()
         os._exit(0)

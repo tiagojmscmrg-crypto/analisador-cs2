@@ -46,7 +46,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --windowed --name AnalisadorCS2 --icon build/icone.ico
           --add-data "web;web" --add-data "recursos;recursos" --add-data "app/motor/lugares.json;app/motor"
-          --collect-all demoparser2 --collect-all webview
+          --collect-all demoparser2 --collect-all webview --collect-all polars --hidden-import pyarrow
           iniciar.py
 
       - name: Testar o executável

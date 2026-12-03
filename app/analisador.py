@@ -10,13 +10,14 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 import traceback
 import zipfile
 
 from . import config
 from .versao import MOTOR
 
-ESTADO = {'rodando': False, 'atual': '', 'feitas': 0, 'total': 0, 'erros': [], 'msg': '', 'fim': None}
+ESTADO = {'rodando': False, 'atual': '', 'feitas': 0, 'total': 0, 'erros': [], 'msg': '', 'fim': None, 't0': None, 'tempos': [], 'fila': []}
 _trava = threading.Lock()
 
 
@@ -88,6 +89,7 @@ def pendentes():
 def analisar_tudo():
     if not _trava.acquire(blocking=False):
         return False
+    ESTADO.update(rodando=True, feitas=0, total=0, atual='Procurando demos novas…', msg='', fila=[], tempos=[])
     threading.Thread(target=_trabalho, daemon=True).start()
     return True
 
@@ -99,11 +101,14 @@ def _trabalho():
         dados = config.pasta_dados()
         os.chdir(dados)
         fila = pendentes()
-        ESTADO.update(rodando=True, feitas=0, total=len(fila), erros=[], msg='', fim=None)
+        ESTADO.update(rodando=True, feitas=0, total=len(fila), erros=[], msg='', fim=None, t0=time.time(), tempos=[],
+                      fila=[{'arquivo': os.path.basename(a), 'estado': 'fila', 'pro': pro} for a, _, pro in fila])
         ix = ler_indice()
         teve_pro = False
-        for arq, sig, pro in fila:
+        for n_, (arq, sig, pro) in enumerate(fila):
             ESTADO['atual'] = os.path.basename(arq)
+            ESTADO['fila'][n_]['estado'] = 'analisando'
+            t_ini = time.time()
             tmpdir = None
             try:
                 dems = [arq]
@@ -123,7 +128,11 @@ def _trabalho():
                     ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha)
                     teve_pro = teve_pro or pro
                     _salva_indice(ix)
-            except Exception as e:  # segue com as outras demos
+                ESTADO['fila'][n_].update(estado='ok', mapa=linha.get('mapa'), placar=linha.get('placar'))
+            except BaseException as e:  # segue com as outras demos (inclui falhas internas do leitor de demos)
+                if isinstance(e, (KeyboardInterrupt, SystemExit)):
+                    raise
+                ESTADO['fila'][n_].update(estado='erro', erro=str(e)[:200])
                 ix['demos'][sig] = dict(ix['demos'].get(sig, {}), pro=pro, motor=MOTOR, estado='erro', arquivo=os.path.basename(arq), erro=str(e)[:300])
                 ESTADO['erros'].append(f'{os.path.basename(arq)}: {e}')
                 traceback.print_exc()
@@ -132,6 +141,7 @@ def _trabalho():
                 if tmpdir:
                     shutil.rmtree(tmpdir, ignore_errors=True)
             ESTADO['feitas'] += 1
+            ESTADO['tempos'].append(round(time.time() - t_ini, 1))
         if teve_pro or not os.path.exists('jogadas.json'):
             ESTADO['atual'] = 'Classificando as jogadas das demos profissionais'
             demos = [dict(k=d['k'], mapa=d['linha']['mapa'], radar=d['linha']['radar'], evento=d['linha'].get('evento', ''),
@@ -140,8 +150,8 @@ def _trabalho():
                      for d in ix['demos'].values() if d.get('pro') and d.get('estado') == 'ok']
             jogadas_gera.gera_todas(demos, 'jogadas.json')
         ESTADO['msg'] = f"{ESTADO['feitas']} demo(s) analisada(s)" if fila else 'Nenhuma demo nova'
-    except Exception as e:
-        ESTADO['msg'] = f'Erro: {e}'
+    except BaseException as e:
+        ESTADO['msg'] = f'Erro: {e}'[:300]
         traceback.print_exc()
     finally:
         ESTADO.update(rodando=False, atual='', fim=datetime.datetime.now().isoformat(timespec='seconds'))

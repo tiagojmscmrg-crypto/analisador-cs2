@@ -69,15 +69,16 @@ open(os.path.join(WEB, 'painel.css'), 'w', encoding='utf-8').write('\n'.join(ope
 head = open('/home/claude/prev/deb3.html', encoding='utf-8').read().split('</style>')[0] + '</style>'
 head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2</title><meta name="viewport" content="width=device-width,initial-scale=1">', 1)
 
-ABAS = [('inicio', 'Início'), ('replay', 'Replay 2D'), ('execs', 'Execs e táticas')]
+ABAS = [('inicio', 'Início'), ('replay', 'Replay 2D'), ('execs', 'Execs e táticas'), ('config', '⚙ Configurações')]
 corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
-<header class="app-topo"><h1>CS2 · Análise</h1></header>
+<header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
 <nav class="abas" data-x8="1" aria-label="Abas do programa">''' + ''.join(f'<button data-para="{a}">{t}</button>' for a, t in ABAS) + '''</nav>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
 <section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><div data-draw="replay"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>
 <section class="card" id="execs" data-aba="execs"><h2>Execs e táticas</h2><div data-draw="ex-taticas"></div></section>
+<section class="card" data-aba="config"><h2>Configurações</h2><div data-draw="app-config"></div></section>
 </div>
 <script>
 // dados vêm do programa (servidor local), carregados só quando uma aba pede
