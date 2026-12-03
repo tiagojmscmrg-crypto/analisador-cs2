@@ -43,6 +43,13 @@ jobs:
           --collect-all demoparser2 --collect-all webview
           iniciar.py
 
+      - name: Testar o executável
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\AnalisadorCS2\AnalisadorCS2.exe -ArgumentList '--teste' -PassThru -Wait
+          Get-Content "$env:LOCALAPPDATA\AnalisadorCS2\registro.txt"
+          if (-not (Select-String -Path "$env:LOCALAPPDATA\AnalisadorCS2\registro.txt" -Pattern 'TESTE OK' -Quiet)) { exit 1 }
+
       - name: Instalador
         run: |
           choco install innosetup --no-progress -y

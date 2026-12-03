@@ -22,6 +22,16 @@ def main():
     print(f'--- Analisador CS2 {VERSAO} · {time.strftime("%Y-%m-%d %H:%M:%S")}')
     srv, porta = servidor.iniciar()
     url = f'http://127.0.0.1:{porta}/'
+    if '--teste' in sys.argv:  # usado pelo GitHub para conferir o executável montado
+        import urllib.request
+        from app.motor import pacote, jogadas_gera  # noqa: F401  (confere que o motor carrega)
+        for u in ['', 'api/estado', 'api/dados/replays_pro', 'api/dados/rp_901', 'web/js/replay3.js', 'radar/de_nuke.png', 'recursos/icones.json']:
+            with urllib.request.urlopen(url + u, timeout=20) as r:
+                print('TESTE', u or '/', r.status, len(r.read()))
+        import webview  # noqa: F401
+        print('TESTE OK')
+        sys.stdout.flush()
+        os._exit(0)
     c = config.ler()
     threading.Thread(target=atualizador.verificar, daemon=True).start()
     if c['steam_id'] and (c['pasta_demos'] or c['pasta_pro']):
