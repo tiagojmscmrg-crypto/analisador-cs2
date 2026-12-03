@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+dist/
+build/AnalisadorCS2/
+saida/
+*.spec

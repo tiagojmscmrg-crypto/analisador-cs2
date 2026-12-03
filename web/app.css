@@ -1,0 +1,22 @@
+.ai-aviso{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;margin-bottom:12px;border-radius:10px;background:rgba(242,195,91,.12);border:1px solid rgba(242,195,91,.45)}
+.ai-aviso details{width:100%}.ai-notas{white-space:pre-wrap;font:12px/1.4 inherit;margin:6px 0 0;opacity:.85}
+.ai-cfg{margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.03)}
+.ai-cfg summary{cursor:pointer;font-weight:700}
+.ai-form{display:grid;gap:12px;margin-top:12px;max-width:760px}
+.ai-campo{display:grid;gap:4px}.ai-rot{font-weight:600;font-size:13px}
+.ai-lin{display:flex;gap:6px}.ai-in{flex:1;min-width:0;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:inherit;font:inherit}
+.ai-dica{font-size:12px;opacity:.7}
+.ai-b{padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.ai-b:hover{background:rgba(255,255,255,.14)}.ai-b:disabled{opacity:.6;cursor:default}
+.ai-pri{background:#e0567f;border-color:#e0567f;color:#fff;font-weight:700}.ai-pri:hover{background:#ea6f93}
+.ai-sec{margin:14px 0;display:grid;gap:8px}.ai-sec h3{margin:0;font-size:15px}
+.ai-barra{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;max-width:520px}.ai-barra i{display:block;height:100%;background:#e0567f;transition:width .4s}
+.ai-erro{color:#f2a0a0;font-size:12px;width:100%}.ai-erros summary{cursor:pointer;color:#f2a0a0;font-size:13px}
+.ai-tab{display:grid;gap:6px}
+.ai-pl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:rgba(255,255,255,.04);border-left:3px solid rgba(255,255,255,.2)}
+.ai-pl.v{border-left-color:#8fdca8}.ai-pl.d{border-left-color:#f2a0a0}
+.ai-pl .ai-d{opacity:.7;font-size:12px;min-width:42px}.ai-pl .ai-pc{font-weight:800}.ai-pl .ai-k{flex:1;opacity:.8;font-size:13px}
+.ai-rod{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:18px;font-size:12px;opacity:.75}
+/* no programa, as abas do topo já fazem a navegação */
+.rp15-nav{display:none!important}
+.app-topo h1{margin:4px 0 10px}

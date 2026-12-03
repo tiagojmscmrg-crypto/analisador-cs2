@@ -1,0 +1,172 @@
+"""Procura demos novas nas pastas do jogador, analisa uma por uma e guarda o resultado.
+
+Uma demo já analisada não é analisada de novo (reconhecida pelo tamanho e pelo começo do arquivo),
+mesmo que mude de nome ou de pasta. Depois de analisada, a demo pode ser apagada.
+"""
+import datetime
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+import threading
+import traceback
+import zipfile
+
+from . import config
+from .versao import MOTOR
+
+ESTADO = {'rodando': False, 'atual': '', 'feitas': 0, 'total': 0, 'erros': [], 'msg': '', 'fim': None}
+_trava = threading.Lock()
+
+
+def _idx_arq():
+    return os.path.join(config.pasta_dados(), 'indice.json')
+
+
+def ler_indice():
+    try:
+        return json.load(open(_idx_arq(), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'demos': {}, 'prox': 1, 'prox_pro': 902}  # 901 = demo de exemplo que vem com o programa
+
+
+def _salva_indice(ix):
+    tmp = _idx_arq() + '.tmp'
+    json.dump(ix, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+    os.replace(tmp, _idx_arq())
+
+
+def assinatura(caminho):
+    tam = os.path.getsize(caminho)
+    h = hashlib.sha1()
+    with open(caminho, 'rb') as f:
+        h.update(f.read(1 << 20))
+    return f'{tam}-{h.hexdigest()[:16]}'
+
+
+def _lista(pasta):
+    out = []
+    if not pasta or not os.path.isdir(pasta):
+        return out
+    for raiz, _, arqs in os.walk(pasta):
+        for a in arqs:
+            if a.lower().endswith(('.dem', '.zip')):
+                out.append(os.path.join(raiz, a))
+    return sorted(out, key=os.path.getmtime)
+
+
+def _dems_do_zip(z, destino):
+    out = []
+    with zipfile.ZipFile(z) as zf:
+        for n in zf.namelist():
+            if n.lower().endswith('.dem'):
+                p = os.path.join(destino, os.path.basename(n))
+                with zf.open(n) as a, open(p, 'wb') as b:
+                    shutil.copyfileobj(a, b)
+                out.append(p)
+    return out
+
+
+def pendentes():
+    """Demos que ainda não foram analisadas (ou foram com um motor antigo)."""
+    c = config.ler()
+    ix = ler_indice()
+    out = []
+    for pro, pasta in [(False, c['pasta_demos']), (True, c['pasta_pro'])]:
+        for a in _lista(pasta):
+            try:
+                s = assinatura(a)
+            except OSError:
+                continue
+            d = ix['demos'].get(s)
+            if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('motor', 0) < MOTOR):
+                out.append((a, s, pro))
+    return out
+
+
+def analisar_tudo():
+    if not _trava.acquire(blocking=False):
+        return False
+    threading.Thread(target=_trabalho, daemon=True).start()
+    return True
+
+
+def _trabalho():
+    from .motor import pacote, jogadas_gera
+    try:
+        c = config.ler()
+        dados = config.pasta_dados()
+        os.chdir(dados)
+        fila = pendentes()
+        ESTADO.update(rodando=True, feitas=0, total=len(fila), erros=[], msg='', fim=None)
+        ix = ler_indice()
+        teve_pro = False
+        for arq, sig, pro in fila:
+            ESTADO['atual'] = os.path.basename(arq)
+            tmpdir = None
+            try:
+                dems = [arq]
+                if arq.lower().endswith('.zip'):
+                    tmpdir = tempfile.mkdtemp(prefix='cs2zip')
+                    dems = _dems_do_zip(arq, tmpdir)
+                for dem in dems:
+                    antigo = ix['demos'].get(sig, {})
+                    k = antigo.get('k') or (ix['prox_pro'] if pro else ix['prox'])
+                    if not antigo.get('k'):
+                        ix['prox_pro' if pro else 'prox'] = k + 1
+                    evento = os.path.splitext(os.path.basename(arq))[0] if pro else ''
+                    linha = pacote.analisa(dem, k, sid=c['steam_id'] or None, pro=pro, evento=evento)
+                    dt = datetime.datetime.fromtimestamp(os.path.getmtime(arq))
+                    linha.update(arquivo=os.path.basename(arq), data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=False,
+                                 analisada=datetime.datetime.now().isoformat(timespec='seconds'))
+                    ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha)
+                    teve_pro = teve_pro or pro
+                    _salva_indice(ix)
+            except Exception as e:  # segue com as outras demos
+                ix['demos'][sig] = dict(ix['demos'].get(sig, {}), pro=pro, motor=MOTOR, estado='erro', arquivo=os.path.basename(arq), erro=str(e)[:300])
+                ESTADO['erros'].append(f'{os.path.basename(arq)}: {e}')
+                traceback.print_exc()
+                _salva_indice(ix)
+            finally:
+                if tmpdir:
+                    shutil.rmtree(tmpdir, ignore_errors=True)
+            ESTADO['feitas'] += 1
+        if teve_pro or not os.path.exists('jogadas.json'):
+            ESTADO['atual'] = 'Classificando as jogadas das demos profissionais'
+            demos = [dict(k=d['k'], mapa=d['linha']['mapa'], radar=d['linha']['radar'], evento=d['linha'].get('evento', ''),
+                          times=d['linha']['times'], foco=d['linha']['foco'], adv=d['linha']['adv'], placar=d['linha']['placar'],
+                          rounds=d['linha']['rounds'])
+                     for d in ix['demos'].values() if d.get('pro') and d.get('estado') == 'ok']
+            jogadas_gera.gera_todas(demos, 'jogadas.json')
+        ESTADO['msg'] = f"{ESTADO['feitas']} demo(s) analisada(s)" if fila else 'Nenhuma demo nova'
+    except Exception as e:
+        ESTADO['msg'] = f'Erro: {e}'
+        traceback.print_exc()
+    finally:
+        ESTADO.update(rodando=False, atual='', fim=datetime.datetime.now().isoformat(timespec='seconds'))
+        _trava.release()
+
+
+# ---------- dados para o painel ----------
+def partidas():
+    ix = ler_indice()
+    return sorted([d['linha'] for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')], key=lambda r: r['partida'])
+
+
+def replays_pro():
+    ix = ler_indice()
+    out = []
+    for d in ix['demos'].values():
+        if d.get('estado') != 'ok' or not d.get('pro'):
+            continue
+        L = d['linha']
+        v, dd = L['placar'].split('-')
+        out.append(dict(k=d['k'], mapa=L['mapa'], rotulo=f"{L['foco']} {v} x {dd} {L['adv']}" + (f" · {L['evento']}" if L.get('evento') else ''),
+                        foco=L['foco'], adv=L['adv'], taticas=[]))
+    return sorted(out, key=lambda r: r['k'])
+
+
+def erros():
+    ix = ler_indice()
+    return [dict(arquivo=d.get('arquivo', '?'), erro=d.get('erro', '')) for d in ix['demos'].values() if d.get('estado') == 'erro']

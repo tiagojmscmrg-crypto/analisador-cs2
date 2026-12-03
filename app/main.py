@@ -1,0 +1,43 @@
+"""Analisador CS2: abre o painel numa janela própria, analisa as demos novas e se atualiza pelo GitHub."""
+import os
+import sys
+import threading
+import time
+import webbrowser
+
+if __package__ in (None, ''):  # rodando como script / dentro do .exe
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    __package__ = 'app'
+
+from app import analisador, atualizador, config, servidor  # noqa: E402
+from app.versao import VERSAO  # noqa: E402
+
+
+def main():
+    log = os.path.join(config.pasta_dados(), 'registro.txt')
+    try:
+        sys.stdout = sys.stderr = open(log, 'a', encoding='utf-8', buffering=1)
+    except OSError:
+        pass
+    print(f'--- Analisador CS2 {VERSAO} · {time.strftime("%Y-%m-%d %H:%M:%S")}')
+    srv, porta = servidor.iniciar()
+    url = f'http://127.0.0.1:{porta}/'
+    c = config.ler()
+    threading.Thread(target=atualizador.verificar, daemon=True).start()
+    if c['steam_id'] and (c['pasta_demos'] or c['pasta_pro']):
+        analisador.analisar_tudo()  # já configurado: analisa o que chegou de novo
+    try:
+        import webview
+        w = webview.create_window(f'Analisador CS2 {VERSAO}', url, width=1440, height=920, min_size=(900, 600))
+        servidor.JANELA['w'] = w
+        webview.start()
+    except Exception as e:  # sem o componente de janela do Windows: usa o navegador
+        print('janela própria indisponível:', e)
+        webbrowser.open(url)
+        while True:
+            time.sleep(3600)
+    srv.shutdown()
+
+
+if __name__ == '__main__':
+    main()

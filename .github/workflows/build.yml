@@ -1,0 +1,62 @@
+# Monta o instalador do Windows e publica uma versão (release) quando uma tag v* é enviada.
+name: Montar e publicar
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Versão
+        id: v
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-teste"; fi
+          echo "versao=$V" >> "$GITHUB_OUTPUT"
+          sed -i "s/^VERSAO = .*/VERSAO = '$V'/" app/versao.py
+          cat app/versao.py
+
+      - name: Dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Teste rápido (importa tudo)
+        run: python -c "import app.main, app.motor.pacote, app.motor.jogadas_gera; print('ok')"
+
+      - name: Executável
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name AnalisadorCS2 --icon build/icone.ico
+          --add-data "web;web" --add-data "recursos;recursos" --add-data "app/motor/lugares.json;app/motor"
+          --collect-all demoparser2 --collect-all webview
+          iniciar.py
+
+      - name: Instalador
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DVersao=${{ steps.v.outputs.versao }} build\instalador.iss
+
+      - name: Guardar o instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: instalador
+          path: saida/*.exe
+
+      - name: Publicar versão
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: saida/*.exe
+          body_path: NOVIDADES.md
