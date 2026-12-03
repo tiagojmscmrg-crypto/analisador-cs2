@@ -1,5 +1,4 @@
-Correção na tela de configuração.
+Sugestões de pasta na configuração.
 
-- O que você digita (Steam ID e pastas) não some mais quando a tela se atualiza sozinha.
-- Pode colar o link do seu perfil da Steam no campo do Steam ID: o programa pega o número sozinho.
-- Avisa quando o Steam ID ou a pasta estão faltando, em vez de salvar vazio.
+- O programa procura sozinho a pasta de demos da Steam (csgo\replays) em todas as bibliotecas e discos do PC e mostra um botão para usá-la com um clique.
+- Para as demos profissionais, sugere C:\Demos Profissionais CS2: um clique cria a pasta e já a escolhe.

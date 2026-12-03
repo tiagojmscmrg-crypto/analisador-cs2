@@ -20,3 +20,5 @@
 /* no programa, as abas do topo já fazem a navegação */
 .rp15-nav{display:none!important}
 .app-topo h1{margin:4px 0 10px}
+.ai-sug{justify-self:start;margin-top:2px;padding:4px 10px;border-radius:999px;border:1px dashed rgba(242,195,91,.6);background:rgba(242,195,91,.08);color:#F2C35B;font:inherit;font-size:12px;cursor:pointer;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-sug:hover{background:rgba(242,195,91,.16)}

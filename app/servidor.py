@@ -95,7 +95,8 @@ class H(BaseHTTPRequestHandler):
             c = config.ler()
             return self._env(200, dict(versao=VERSAO, config=c, analise=analisador.ESTADO, atualizacao=atualizador.ESTADO,
                                        pendentes=len(analisador.pendentes()) if not analisador.ESTADO['rodando'] else None,
-                                       erros=analisador.erros(), sugestoes=config.pastas_sugeridas(), dados=config.pasta_dados()))
+                                       erros=analisador.erros(), sugestoes=config.pastas_sugeridas(), pasta_pro_sugerida=config.PASTA_PRO,
+                                       dados=config.pasta_dados()))
         if p == '/api/atualizacao':
             return self._env(200, atualizador.verificar())
         return self._env(404, {'erro': 'não encontrado'})
@@ -122,6 +123,11 @@ class H(BaseHTTPRequestHandler):
                 r = w.create_file_dialog(webview.FOLDER_DIALOG)
                 return self._env(200, {'pasta': r[0] if r else None})
             except Exception as e:
+                return self._env(200, {'pasta': None, 'erro': str(e)})
+        if p == '/api/criar_pasta_pro':
+            try:
+                return self._env(200, {'pasta': config.criar_pasta_pro()})
+            except OSError as e:
                 return self._env(200, {'pasta': None, 'erro': str(e)})
         if p == '/api/abrir_pasta':
             try:

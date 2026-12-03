@@ -36,16 +36,57 @@ def salvar(novo):
     return c
 
 
+REPLAYS = os.path.join('steamapps', 'common', 'Counter-Strike Global Offensive', 'game', 'csgo', 'replays')
+PASTA_PRO = r'C:\Demos Profissionais CS2'
+
+
+def _bibliotecas_steam():
+    """Pastas das bibliotecas da Steam: a da instalação (registro do Windows) e as listadas em libraryfolders.vdf."""
+    raizes = []
+    try:
+        import winreg
+        for chave, nome in [(winreg.HKEY_CURRENT_USER, r'Software\Valve\Steam'), (winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\WOW6432Node\Valve\Steam')]:
+            try:
+                with winreg.OpenKey(chave, nome) as k:
+                    for v in ('SteamPath', 'InstallPath'):
+                        try:
+                            raizes.append(os.path.normpath(winreg.QueryValueEx(k, v)[0]))
+                        except OSError:
+                            pass
+            except OSError:
+                pass
+    except ImportError:  # fora do Windows
+        pass
+    for raiz in list(raizes):
+        vdf = os.path.join(raiz, 'steamapps', 'libraryfolders.vdf')
+        try:
+            for m in re.finditer(r'"path"\s+"([^"]+)"', open(vdf, encoding='utf-8', errors='ignore').read()):
+                raizes.append(os.path.normpath(m.group(1).replace('\\\\', '\\')))
+        except OSError:
+            pass
+    # caminhos comuns em todos os discos
+    for letra in 'CDEFGHIJ':
+        for sub in ['Steam', 'SteamLibrary', r'Program Files (x86)\Steam', r'Games\Steam', r'Jogos\Steam']:
+            raizes.append(f'{letra}:\\{sub}')
+    vistos, out = set(), []
+    for r in raizes:
+        k = r.lower()
+        if k not in vistos:
+            vistos.add(k)
+            out.append(r)
+    return out
+
+
 def pastas_sugeridas():
-    """Pastas onde o CS2 costuma guardar demos e replays."""
+    """Pastas onde o CS2 guarda as demos baixadas pelo jogo (csgo\\replays), em todas as bibliotecas da Steam."""
     out = []
-    for raiz in [os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'), r'D:\SteamLibrary', r'E:\SteamLibrary', r'C:\SteamLibrary']:
-        for sub in [r'Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\replays',
-                    r'steamapps\common\Counter-Strike Global Offensive\game\csgo\replays']:
-            p = os.path.join(raiz, sub)
-            if os.path.isdir(p):
-                out.append(p)
-    for p in [os.path.join(os.path.expanduser('~'), 'Documents', 'Demos'), os.path.join(os.path.expanduser('~'), 'Downloads')]:
-        if os.path.isdir(p):
+    for raiz in _bibliotecas_steam():
+        p = os.path.join(raiz, REPLAYS)
+        if os.path.isdir(p) and p not in out:
             out.append(p)
     return out
+
+
+def criar_pasta_pro():
+    os.makedirs(PASTA_PRO, exist_ok=True)
+    return PASTA_PRO

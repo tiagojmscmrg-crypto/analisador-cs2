@@ -17,14 +17,25 @@
   }).catch(() => { clearTimeout(ST.timer); ST.timer = setTimeout(recarrega, 3000); });
   window.addEventListener('load', recarrega);
 
-  function campoPasta(rot, chave, c, dica) {
+  function campoPasta(rot, chave, c, dica, sugestao) {
     const w = el('label', 'ai-campo'); w.append(el('span', 'ai-rot', rot));
     const lin = el('div', 'ai-lin');
     const i = el('input', 'ai-in'); i.type = 'text'; i.value = chave in ST.rascunho ? ST.rascunho[chave] : (c[chave] || ''); i.placeholder = dica; i.dataset.k = chave;
     i.oninput = () => { ST.rascunho[chave] = i.value; };
     const b = el('button', 'ai-b', 'Procurar…'); b.type = 'button';
     b.onclick = () => api('/api/escolher_pasta', {}).then((r) => { if (r.pasta) { i.value = r.pasta; ST.rascunho[chave] = r.pasta; } });
-    lin.append(i, b); w.append(lin); return w;
+    lin.append(i, b); w.append(lin);
+    // sugestão: um clique preenche (ou cria a pasta, no caso das demos profissionais)
+    if (sugestao && i.value !== sugestao.pasta) {
+      const s = el('button', 'ai-sug', sugestao.rotulo); s.type = 'button'; s.title = sugestao.pasta;
+      s.onclick = () => {
+        const usa = (p) => { if (!p) return; i.value = p; ST.rascunho[chave] = p; s.remove(); };
+        if (sugestao.criar) api('/api/criar_pasta_pro', {}).then((r) => (r.pasta ? usa(r.pasta) : (s.textContent = 'Não foi possível criar a pasta: ' + (r.erro || ''))));
+        else usa(sugestao.pasta);
+      };
+      w.append(s);
+    }
+    return w;
   }
 
   dash.draw('app-inicio', (box) => {
@@ -55,10 +66,14 @@
     si.oninput = () => { ST.rascunho.steam_id = si.value; };
     si.onchange = () => { const v = steamId(si.value); if (v !== si.value) { si.value = v; ST.rascunho.steam_id = v; } };
     sid.append(si, el('span', 'ai-dica', 'Pode colar o link do seu perfil da Steam (steamcommunity.com/profiles/7656…). Se o link tiver um nome no lugar do número (/id/…), pegue o número em steamid.io. É o que separa você dos outros 9 jogadores.'));
+    const STEAM = e.sugestoes[0];
+    const EX_DEMOS = 'E:\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\replays';
     f.append(sid,
-      campoPasta('Pasta com as SUAS demos', 'pasta_demos', c, e.sugestoes[0] || 'C:\\…\\csgo\\replays'),
-      campoPasta('Pasta com demos PROFISSIONAIS (opcional)', 'pasta_pro', c, 'Ex.: D:\\Demos CS2\\Profissionais'));
-    if (e.sugestoes.length) f.append(el('div', 'ai-dica', 'Pastas encontradas no seu PC: ' + e.sugestoes.join(' · ')));
+      campoPasta('Pasta com as SUAS demos', 'pasta_demos', c, STEAM || EX_DEMOS,
+        STEAM ? { pasta: STEAM, rotulo: 'Usar a pasta de demos da Steam: ' + STEAM } : null),
+      campoPasta('Pasta com demos PROFISSIONAIS (opcional)', 'pasta_pro', c, e.pasta_pro_sugerida,
+        { pasta: e.pasta_pro_sugerida, rotulo: 'Criar e usar ' + e.pasta_pro_sugerida, criar: true }));
+    if (!STEAM) f.append(el('div', 'ai-dica', 'Não achei a pasta de demos da Steam neste PC. Ela costuma ficar em …\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\replays: use Procurar… para escolher.'));
     const sv = el('button', 'ai-b ai-pri', 'Salvar e analisar'); sv.type = 'button';
     sv.onclick = () => {
       const novo = {}; f.querySelectorAll('[data-k]').forEach((x) => { novo[x.dataset.k] = x.value.trim(); });
