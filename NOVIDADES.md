@@ -1,8 +1,5 @@
-Primeira versão do Analisador CS2 para Windows.
+Correção na tela de configuração.
 
-- Configure seu Steam ID e a pasta das suas demos; o programa analisa as demos novas sozinho.
-- Replay 2D de todas as partidas, com os itens de cada jogador.
-- Pasta separada para demos profissionais: Replay 2D, jogadas e setups CT.
-- Estudos prontos e catálogo profissional na aba Execs e táticas.
-- Seus nomes para as posições do mapa.
-- Atualização automática pelo GitHub.
+- O que você digita (Steam ID e pastas) não some mais quando a tela se atualiza sozinha.
+- Pode colar o link do seu perfil da Steam no campo do Steam ID: o programa pega o número sozinho.
+- Avisa quando o Steam ID ou a pasta estão faltando, em vez de salvar vazio.

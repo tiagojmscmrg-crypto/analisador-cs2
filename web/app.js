@@ -2,13 +2,16 @@
 (function () {
   const api = (u, corpo) => fetch(u, corpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }).then((r) => r.json());
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-  const ST = { e: null, editando: false, timer: null, rodava: false };
+  const ST = { e: null, editando: false, timer: null, rodava: false, rascunho: {} };
+  // o que o jogador digitou e ainda não salvou não pode sumir quando a tela se atualiza
+  const mexendo = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('.ai-form')); };
+  const steamId = (v) => { const m = String(v || '').match(/7656\d{13}/); return m ? m[0] : String(v || '').trim(); };
   const abrir = (k) => { if (window.abMostrar) window.abMostrar('replay'); if (window.rpIrPara) window.rpIrPara(1, 0, k, true); };
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
     if (terminou && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas']);
-    dash.draw('app-inicio');
+    if (!mexendo()) dash.draw('app-inicio');
     clearTimeout(ST.timer);
     ST.timer = setTimeout(recarrega, e.analise.rodando || e.atualizacao.baixando ? 1200 : 15000);
   }).catch(() => { clearTimeout(ST.timer); ST.timer = setTimeout(recarrega, 3000); });
@@ -17,9 +20,10 @@
   function campoPasta(rot, chave, c, dica) {
     const w = el('label', 'ai-campo'); w.append(el('span', 'ai-rot', rot));
     const lin = el('div', 'ai-lin');
-    const i = el('input', 'ai-in'); i.type = 'text'; i.value = c[chave] || ''; i.placeholder = dica; i.dataset.k = chave;
+    const i = el('input', 'ai-in'); i.type = 'text'; i.value = chave in ST.rascunho ? ST.rascunho[chave] : (c[chave] || ''); i.placeholder = dica; i.dataset.k = chave;
+    i.oninput = () => { ST.rascunho[chave] = i.value; };
     const b = el('button', 'ai-b', 'Procurar…'); b.type = 'button';
-    b.onclick = () => api('/api/escolher_pasta', {}).then((r) => { if (r.pasta) i.value = r.pasta; });
+    b.onclick = () => api('/api/escolher_pasta', {}).then((r) => { if (r.pasta) { i.value = r.pasta; ST.rascunho[chave] = r.pasta; } });
     lin.append(i, b); w.append(lin); return w;
   }
 
@@ -47,8 +51,10 @@
     cf.append(el('summary', null, pronto ? 'Configuração' : 'Comece aqui: configure o programa'));
     const f = el('div', 'ai-form');
     const sid = el('label', 'ai-campo'); sid.append(el('span', 'ai-rot', 'Seu Steam ID (64 bits, começa com 7656…)'));
-    const si = el('input', 'ai-in'); si.type = 'text'; si.inputMode = 'numeric'; si.value = c.steam_id || ''; si.placeholder = '76561198…'; si.dataset.k = 'steam_id';
-    sid.append(si, el('span', 'ai-dica', 'Você encontra no seu perfil da Steam (Detalhes da conta) ou em sites como steamid.io. É o que separa você dos outros 9 jogadores.'));
+    const si = el('input', 'ai-in'); si.type = 'text'; si.inputMode = 'numeric'; si.value = 'steam_id' in ST.rascunho ? ST.rascunho.steam_id : (c.steam_id || ''); si.placeholder = '76561198… (ou cole o link do seu perfil)'; si.dataset.k = 'steam_id';
+    si.oninput = () => { ST.rascunho.steam_id = si.value; };
+    si.onchange = () => { const v = steamId(si.value); if (v !== si.value) { si.value = v; ST.rascunho.steam_id = v; } };
+    sid.append(si, el('span', 'ai-dica', 'Pode colar o link do seu perfil da Steam (steamcommunity.com/profiles/7656…). Se o link tiver um nome no lugar do número (/id/…), pegue o número em steamid.io. É o que separa você dos outros 9 jogadores.'));
     f.append(sid,
       campoPasta('Pasta com as SUAS demos', 'pasta_demos', c, e.sugestoes[0] || 'C:\\…\\csgo\\replays'),
       campoPasta('Pasta com demos PROFISSIONAIS (opcional)', 'pasta_pro', c, 'Ex.: D:\\Demos CS2\\Profissionais'));
@@ -56,10 +62,14 @@
     const sv = el('button', 'ai-b ai-pri', 'Salvar e analisar'); sv.type = 'button';
     sv.onclick = () => {
       const novo = {}; f.querySelectorAll('[data-k]').forEach((x) => { novo[x.dataset.k] = x.value.trim(); });
-      ST.editando = false;
+      novo.steam_id = steamId(novo.steam_id);
+      if (!/^7656\d{13}$/.test(novo.steam_id)) { aviso.textContent = 'Steam ID inválido: são 17 números começando com 7656. Cole o link do perfil ou o número.'; si.focus(); return; }
+      if (!novo.pasta_demos && !novo.pasta_pro) { aviso.textContent = 'Escolha a pasta das suas demos (ou a das profissionais).'; return; }
+      ST.editando = false; ST.rascunho = {};
       api('/api/config', novo).then(() => api('/api/analisar', {})).then(recarrega);
     };
-    f.append(sv); cf.append(f); box.append(cf);
+    const aviso = el('div', 'ai-erro');
+    f.append(sv, aviso); cf.append(f); box.append(cf);
     // análise
     const an = e.analise;
     const sa = el('div', 'ai-sec');

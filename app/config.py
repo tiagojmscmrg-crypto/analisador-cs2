@@ -1,6 +1,7 @@
 """Configuração do jogador e pasta de dados (%LOCALAPPDATA%\\AnalisadorCS2)."""
 import json
 import os
+import re
 
 PADRAO = {'steam_id': '', 'pasta_demos': '', 'pasta_pro': '', 'atualizar_sozinho': True, 'nome': ''}
 
@@ -29,7 +30,8 @@ def salvar(novo):
     for k in PADRAO:
         if k in novo:
             c[k] = novo[k]
-    c['steam_id'] = ''.join(ch for ch in str(c['steam_id']) if ch.isdigit())
+    m = re.search(r'7656\d{13}', str(c['steam_id']))  # aceita o número ou o link do perfil
+    c['steam_id'] = m.group(0) if m else ''.join(ch for ch in str(c['steam_id']) if ch.isdigit())
     json.dump(c, open(_arq(), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     return c
 
