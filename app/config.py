@@ -84,7 +84,15 @@ def pastas_sugeridas():
         p = os.path.join(raiz, REPLAYS)
         if os.path.isdir(p) and p not in out:
             out.append(p)
-    return out
+
+    # a que tem mais demos primeiro; empate: disco C:, o mais comum
+    def ordem(p):
+        try:
+            n = sum(1 for a in os.listdir(p) if a.lower().endswith('.dem'))
+        except OSError:
+            n = 0
+        return (-n, not p.upper().startswith('C:'))
+    return sorted(out, key=ordem)
 
 
 def criar_pasta_pro():
