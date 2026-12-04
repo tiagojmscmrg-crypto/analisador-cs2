@@ -4,7 +4,7 @@ Programa para Windows que analisa as demos do Counter-Strike 2: Replay 2D de cad
 com jogadas e setups, estudos de execs e nomes das posições do jeito que você chama.
 
 ## Instalar
-Baixe o `AnalisadorCS2-Setup-x.y.z.exe` em **Releases** e abra. Não precisa de administrador.
+Baixe a última versão direto: **https://github.com/tiagojmscmrg-crypto/analisador-cs2/releases/latest/download/AnalisadorCS2-Setup.exe** (o link é sempre o mesmo e baixa a versão mais nova). Depois é só abrir o arquivo. Não precisa de administrador.
 O Windows pode mostrar "O Windows protegeu o computador" (o programa não é assinado): clique em **Mais informações → Executar assim mesmo**.
 
 ## Usar

@@ -60,6 +60,8 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DVersao=${{ steps.v.outputs.versao }} build\instalador.iss
+          # cópia com nome fixo: o link .../releases/latest/download/AnalisadorCS2-Setup.exe baixa sempre a última versão
+          Copy-Item "saida\AnalisadorCS2-Setup-${{ steps.v.outputs.versao }}.exe" "saida\AnalisadorCS2-Setup.exe"
 
       - name: Guardar o instalador
         uses: actions/upload-artifact@v4
