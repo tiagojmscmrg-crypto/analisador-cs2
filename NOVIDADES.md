@@ -1,8 +1,5 @@
-Nova tela Início.
+Coach funcionando no Replay 2D.
 
-- Resumo das últimas 10 partidas: vitórias, K/D, ADR e HS, comparados com as 10 anteriores.
-- Quadros por mapa com partidas jogadas e % de vitórias (clique para filtrar).
-- Partidas em cartões com o radar do mapa; clique no cartão para abrir o Replay 2D.
-- Filtros por mapa e por resultado; 12 partidas por vez com "Mostrar mais".
-- Ordem certa das partidas (pelo número da partida no nome da demo); demos copiadas de outra pasta ganham a data estimada (com ~).
-- O andamento da análise ficou mais discreto.
+- O Coach comenta seus acertos e erros em cada round, com quanto cada jogada mudou a chance do seu time ganhar, e dá o veredito no fim do round.
+- Chance de vitória do seu time ao vivo no replay e a curva na linha do tempo.
+- As partidas já analisadas ganham o Coach sozinhas ao abrir o programa (cerca de 20 segundos por partida, sem refazer o replay).

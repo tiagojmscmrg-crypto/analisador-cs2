@@ -10,7 +10,7 @@ import shutil
 import pandas as pd
 from demoparser2 import DemoParser
 
-from . import replay, replay_extra, replay_v2
+from . import momentos, replay, replay_extra, replay_v2
 from .recursos import recurso
 
 MD = json.load(open(recurso('map_data.json'), encoding='utf-8'))
@@ -74,6 +74,31 @@ def estatisticas(dem, sid):
     return dict(kills=k, deaths=de, assists=a, hs=hs, dano=dano)
 
 
+def coach(dem, sid, pref):
+    """Roda a análise do Coach e devolve as tabelas replay_momentos, replay_resumo e replay_prob."""
+    momentos.ME = sid
+    momentos.run(dem, pref)
+    out = {}
+    for s in ('momentos', 'resumo', 'prob'):
+        p = f'{pref}_{s}.csv'
+        out['replay_' + s] = pd.read_csv(p, dtype=str, keep_default_na=False) if os.path.exists(p) and os.path.getsize(p) > 2 else pd.DataFrame(columns=['r'])
+    return out
+
+
+def completa_coach(dem, k, sid):
+    """Acrescenta o Coach a uma partida já analisada (sem refazer o Replay 2D)."""
+    destino = f'rp/rp_{k}.json'
+    d = json.load(open(destino, encoding='utf-8'))
+    os.makedirs('rp/tmp', exist_ok=True)
+    try:
+        for n, df in coach(dem, sid, f'rp/tmp/c{k}').items():
+            d['tabelas'][n] = tab_df(df)
+    finally:
+        shutil.rmtree('rp/tmp', ignore_errors=True)
+    json.dump(d, open(destino, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+    return sum(len(d['tabelas'][n]['v']) for n in ('replay_momentos', 'replay_resumo'))
+
+
 def analisa(dem, k, sid=None, pro=False, evento=''):
     """Gera rp/rp_<k>.json (ou rp/pro/compacto_<k>.json) e devolve a linha da partida."""
     radar, times, venc = info_demo(dem)
@@ -112,6 +137,11 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
     T['replay_rounds'] = rounds.astype(str)
     for s in ('momentos', 'resumo', 'prob'):
         T['replay_' + s] = pd.DataFrame(columns=['r'])
+    if eu_presente:  # Coach: momentos-chave, veredito de cada round e chance de vitória
+        try:
+            T.update(coach(dem, sid, pref))
+        except Exception as e:
+            print('coach: falhou', e)
     for c in ['r', 'p', 'tm', 'x', 'y', 'yaw', 'hp']:
         fr[c] = pd.to_numeric(fr[c]).round().astype(int)
     quadros = []

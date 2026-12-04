@@ -92,7 +92,8 @@ def pendentes():
             vistas.add(s)
             d = ix['demos'].get(s)
             if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('correcoes', 0) < CORRECOES) \
-                    or (d.get('estado') == 'ok' and d.get('pro') and not d.get('verif_eu')):  # demo "profissional" que pode ser do próprio jogador
+                    or (d.get('estado') == 'ok' and d.get('pro') and not d.get('verif_eu')) \
+                    or (d.get('estado') == 'ok' and not d.get('pro') and not d.get('coach') and c['steam_id']):  # partida sem o Coach
                 out.append((a, s, pro))
     return out
 
@@ -126,6 +127,18 @@ def _trabalho():
                 if arq.lower().endswith('.zip'):
                     tmpdir = tempfile.mkdtemp(prefix='cs2zip')
                     dems = _dems_do_zip(arq, tmpdir)
+                antigo0 = ix['demos'].get(sig, {})
+                if antigo0.get('estado') == 'ok' and not antigo0.get('pro') and not antigo0.get('coach') and antigo0.get('motor', 0) >= MOTOR and c['steam_id']:
+                    # partida já analisada: só acrescenta o Coach
+                    ESTADO['atual'] = os.path.basename(arq) + ' (Coach)'
+                    if len(dems) == 1 and os.path.exists(f"rp/rp_{antigo0['k']}.json"):
+                        pacote.completa_coach(dems[0], antigo0['k'], c['steam_id'])
+                    antigo0['coach'] = True
+                    _salva_indice(ix)
+                    ESTADO['fila'][n_].update(estado='ok', mapa=antigo0['linha'].get('mapa'), placar=antigo0['linha'].get('placar'))
+                    ESTADO['feitas'] += 1
+                    ESTADO['tempos'].append(round(time.time() - t_ini, 1))
+                    continue
                 for dem in dems:
                     # o jogador está na demo? então é partida dele, mesmo que esteja na pasta de profissionais
                     if pro and c['steam_id']:
@@ -151,7 +164,7 @@ def _trabalho():
                     dt = datetime.datetime.fromtimestamp(os.path.getmtime(arq))
                     linha.update(arquivo=os.path.basename(arq), data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=False, ts=int(dt.timestamp()),
                                  analisada=datetime.datetime.now().isoformat(timespec='seconds'))
-                    ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha, verif_eu=True)
+                    ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha, verif_eu=True, coach=not pro)
                     teve_pro = teve_pro or pro
                     _salva_indice(ix)
                 ESTADO['fila'][n_].update(estado='ok', mapa=linha.get('mapa'), placar=linha.get('placar'))
