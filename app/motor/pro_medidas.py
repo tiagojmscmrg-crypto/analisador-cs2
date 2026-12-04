@@ -45,7 +45,7 @@ if __name__ == '__main__':
     M = {'pro-tyloo-nk-secret': dict(k=901, r=3, etapas=medir(901, 3,
         {'jamyoung': 'JamYoung', 'moseyuh': 'Moseyuh', 'jee': 'Jee', 'mercury': 'Mercury', 'zero': 'Zero'},
         [('smokes', 9.5), ('fora', 16.0), ('secret', 26.0), ('b', 37.5)]))}
-    json.dump(M, open('data/pro_medidas.json', 'w'), ensure_ascii=False, indent=1)
+    json.dump(M, open('data/pro_medidas.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for eid, e in M['pro-tyloo-nk-secret']['etapas'].items():
         print(eid, e['relogio'], e['pos'], [(g['quem'], g['tipo'], g['lanc'], g['de'], g['para'], len(g['pts'])) for g in e['granadas']], [(f, len(p)) for f, p in e['rotas']])
 
@@ -87,5 +87,5 @@ def clip(k, r, func_nome, fim, dur):
 
 if __name__ == '__main__':
     C = {'pro-tyloo-nk-secret': clip(901, 3, {'jamyoung': 'JamYoung', 'moseyuh': 'Moseyuh', 'jee': 'Jee', 'mercury': 'Mercury', 'zero': 'Zero'}, 37.5, 44.0)}
-    json.dump(C, open('data/pro_clips.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump(C, open('data/pro_clips.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     c = C['pro-tyloo-nk-secret']; print(len(c['jog']), len(c['gran']), c['ev'][:3], len(json.dumps(c)) // 1024, 'KB')

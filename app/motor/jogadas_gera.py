@@ -7,7 +7,7 @@ from .pro_medidas import clip, medir, clk
 from .recursos import recurso
 from . import lugares
 
-C = json.load(open(recurso('callouts.json')))
+C = json.load(open(recurso('callouts.json'), encoding='utf-8'))
 CORES = ['#ff8a5a', '#F2C35B', '#7cc4ff', '#c084fc', '#4ade80']
 RIFLES = {'AK-47', 'M4A4', 'M4A1-S', 'Galil AR', 'FAMAS', 'AWP', 'SG 553', 'AUG'}
 SMG = {'MAC-10', 'MP9', 'MP7', 'MP5-SD', 'UMP-45', 'P90', 'PP-Bizon', 'Nova', 'XM1014', 'MAG-7', 'Sawed-Off', 'SSG 08'}
@@ -65,7 +65,7 @@ def gera_demo(D):
         for t, ns in D['times'].items():
             ps = [p for p, n in N.items() if n in ns]
             lados[(r, t)] = int(g[g.p.isin(ps)].tm.iloc[0])
-    venc = json.load(open(f'rp/pro/vencedores_{k}.json'))
+    venc = json.load(open(f'rp/pro/vencedores_{k}.json', encoding='utf-8'))
     venc = {int(r): w for r, w in venc.items()}
     placar = {t: 0 for t in D['times']}; antes = {}
     for r in sorted(fr.r.unique()):
@@ -197,5 +197,5 @@ def gera_todas(DEMOS, saida):
             a, b = gera_demo(D); J += a; S += b
         except Exception as e:  # uma demo com problema não derruba as outras
             print('jogadas: falhou', D.get('k'), e)
-    json.dump(dict(versao='app', demos=DEMOS, jogadas=J, setups=S), open(saida, 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump(dict(versao='app', demos=DEMOS, jogadas=J, setups=S), open(saida, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     return len(J), len(S)

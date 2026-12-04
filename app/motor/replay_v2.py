@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from demoparser2 import DemoParser
 
-MD = json.load(open(recurso("map_data.json")))
+MD = json.load(open(recurso("map_data.json"), encoding='utf-8'))
 TR = 64
 PROJ = {"CSmokeGrenadeProjectile": "smoke", "CFlashbangProjectile": "flash", "CHEGrenadeProjectile": "he",
         "CMolotovProjectile": "molotov", "CDecoyProjectile": "decoy"}

@@ -146,10 +146,12 @@
     } else {
       const lin = el('div', 'ai-lin2');
       const b = el('button', 'ai-b', e.pendentes ? `Analisar ${e.pendentes} demo(s) nova(s)` : 'Procurar demos novas'); b.type = 'button';
+      b.title = 'Conta só os arquivos .dem (e .zip com demos). Os arquivos .dem.info que o CS2 cria ao lado são ignorados.';
       b.onclick = () => { b.disabled = true; b.textContent = 'Começando…'; ST.rapido = Date.now() + 20000; api('/api/analisar', {}).then(recarrega); };
       lin.append(b);
       if (an.msg) lin.append(el('span', 'ai-dica', an.msg + (an.fim ? ` (${an.fim.slice(11, 16)})` : '')));
       sa.append(lin);
+      sa.append(el('div', 'ai-dica', `Contando só as demos (.dem); os arquivos .info são ignorados. Demos repetidas em mais de uma pasta contam uma vez.`));
     }
     if (e.erros.length) {
       const d = el('details', 'ai-erros'); d.append(el('summary', null, `${e.erros.length} demo(s) não puderam ser analisadas`));

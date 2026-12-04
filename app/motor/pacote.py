@@ -13,7 +13,7 @@ from demoparser2 import DemoParser
 from . import replay, replay_extra, replay_v2
 from .recursos import recurso
 
-MD = json.load(open(recurso('map_data.json')))
+MD = json.load(open(recurso('map_data.json'), encoding='utf-8'))
 NOME_MAPA = {'de_dust2': 'Dust2', 'de_mirage': 'Mirage', 'de_inferno': 'Inferno', 'de_nuke': 'Nuke', 'de_ancient': 'Ancient',
              'de_anubis': 'Anubis', 'de_cache': 'Cache', 'de_vertigo': 'Vertigo', 'de_overpass': 'Overpass', 'de_train': 'Train',
              'de_cbble': 'Cobble'}
@@ -78,7 +78,7 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
     """Gera rp/rp_<k>.json (ou rp/pro/compacto_<k>.json) e devolve a linha da partida."""
     radar, times, venc = info_demo(dem)
     if radar not in MD:
-        raise ValueError(f'Mapa ainda não suportado: {radar}')
+        raise ValueError(f'mapa {NOME_MAPA.get(radar, radar.replace("de_", "").capitalize())} ainda não é suportado pelo programa')
     pasta = 'rp/pro' if pro else 'rp/tmp'
     os.makedirs(pasta, exist_ok=True)
     pref = f'{pasta}/p{k}'
@@ -86,7 +86,7 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
     replay.main(dem, pref)
     replay_extra.main(dem, pref)
     replay_v2.main(dem, pref)
-    json.dump({str(r): w for r, w in venc.items()}, open(f'{pasta}/vencedores_{k}.json', 'w'))
+    json.dump({str(r): w for r, w in venc.items()}, open(f'{pasta}/vencedores_{k}.json', 'w', encoding='utf-8'))
     # time em foco: o do jogador (pelo Steam ID); numa demo profissional, o primeiro time
     nomes = list(times)
     foco = next((t for t in nomes if sid and sid in times[t]['ids']), None)
@@ -141,7 +141,7 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
         destino = f'rp/pro/compacto_{k}.json'
     else:
         destino = f'rp/rp_{k}.json'
-    json.dump(out, open(destino, 'w'), ensure_ascii=False, separators=(',', ':'))
+    json.dump(out, open(destino, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     if not pro:
         shutil.rmtree('rp/tmp', ignore_errors=True)  # os arquivos intermediários só servem para montar o pacote
     linha = dict(partida=k, mapa=mapa, radar=radar, placar=f'{v}-{d}', rounds=len(rounds),

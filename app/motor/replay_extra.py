@@ -5,7 +5,7 @@ import pandas as pd
 from demoparser2 import DemoParser
 from . import granadas
 
-MD = json.load(open(recurso("map_data.json")))
+MD = json.load(open(recurso("map_data.json"), encoding='utf-8'))
 TR = 64
 NADES = {"flashbang": "flash", "smokegrenade": "smoke", "molotov": "molotov", "incgrenade": "molotov", "hegrenade": "he", "decoy": "decoy"}
 

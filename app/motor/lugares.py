@@ -2,7 +2,7 @@
 import json
 import os
 
-_G = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lugares.json')))
+_G = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lugares.json'), encoding='utf-8'))
 _GRADE = {}
 
 

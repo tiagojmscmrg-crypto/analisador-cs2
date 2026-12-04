@@ -1,7 +1,7 @@
-Correção da análise das demos e tela de andamento.
+Correções na análise das demos.
 
-- Corrigido: as demos não eram analisadas (faltava um componente do leitor de demos no programa instalado).
-- Novo: andamento da análise na Início, com barra, demo atual, tempo estimado e a fila (prontas, com erro, na fila).
-- Novo: selo "Analisando X de Y" no topo, visível em todas as abas.
-- A configuração aparece só no primeiro uso; depois fica na aba ⚙ Configurações.
-- Uma demo com problema não interrompe mais a análise das outras e aparece na lista de erros.
+- Corrigido: demos com jogadores que usam emoji ou letras especiais no nome davam erro e não eram analisadas.
+- Demos que deram erro na versão anterior são analisadas de novo automaticamente.
+- Demos que ainda estão sendo baixadas pelo jogo esperam o download terminar.
+- Mapas que o programa ainda não conhece (como o Poseidon) aparecem com uma mensagem clara na lista de erros.
+- A tela deixa claro que só os arquivos .dem contam (os .dem.info do CS2 são ignorados).

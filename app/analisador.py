@@ -15,7 +15,7 @@ import traceback
 import zipfile
 
 from . import config
-from .versao import MOTOR
+from .versao import CORRECOES, MOTOR
 
 ESTADO = {'rodando': False, 'atual': '', 'feitas': 0, 'total': 0, 'erros': [], 'msg': '', 'fim': None, 't0': None, 'tempos': [], 'fila': []}
 _trava = threading.Lock()
@@ -52,8 +52,15 @@ def _lista(pasta):
         return out
     for raiz, _, arqs in os.walk(pasta):
         for a in arqs:
+            # só a demo em si: os .dem.info que o CS2 cria ao lado não contam
             if a.lower().endswith(('.dem', '.zip')):
-                out.append(os.path.join(raiz, a))
+                p = os.path.join(raiz, a)
+                try:
+                    if time.time() - os.path.getmtime(p) < 90:  # ainda sendo baixada pelo jogo
+                        continue
+                except OSError:
+                    continue
+                out.append(p)
     return sorted(out, key=os.path.getmtime)
 
 
@@ -81,7 +88,7 @@ def pendentes():
             except OSError:
                 continue
             d = ix['demos'].get(s)
-            if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('motor', 0) < MOTOR):
+            if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('correcoes', 0) < CORRECOES):
                 out.append((a, s, pro))
     return out
 
@@ -133,7 +140,7 @@ def _trabalho():
                 if isinstance(e, (KeyboardInterrupt, SystemExit)):
                     raise
                 ESTADO['fila'][n_].update(estado='erro', erro=str(e)[:200])
-                ix['demos'][sig] = dict(ix['demos'].get(sig, {}), pro=pro, motor=MOTOR, estado='erro', arquivo=os.path.basename(arq), erro=str(e)[:300])
+                ix['demos'][sig] = dict(ix['demos'].get(sig, {}), pro=pro, motor=MOTOR, correcoes=CORRECOES, estado='erro', arquivo=os.path.basename(arq), erro=str(e)[:300])
                 ESTADO['erros'].append(f'{os.path.basename(arq)}: {e}')
                 traceback.print_exc()
                 _salva_indice(ix)

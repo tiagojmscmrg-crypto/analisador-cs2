@@ -4,7 +4,7 @@ from .recursos import recurso
 import pandas as pd
 from demoparser2 import DemoParser
 
-MD = json.load(open(recurso("map_data.json")))
+MD = json.load(open(recurso("map_data.json"), encoding='utf-8'))
 ME = "76561198041630713"
 TR = 64
 STEP = 16
