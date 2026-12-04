@@ -80,15 +80,19 @@ def pendentes():
     """Demos que ainda não foram analisadas (ou foram com um motor antigo)."""
     c = config.ler()
     ix = ler_indice()
-    out = []
+    out, vistas = [], set()
     for pro, pasta in [(False, c['pasta_demos']), (True, c['pasta_pro'])]:
         for a in _lista(pasta):
             try:
                 s = assinatura(a)
             except OSError:
                 continue
+            if s in vistas:  # a mesma demo em duas pastas conta uma vez
+                continue
+            vistas.add(s)
             d = ix['demos'].get(s)
-            if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('correcoes', 0) < CORRECOES):
+            if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('correcoes', 0) < CORRECOES) \
+                    or (d.get('estado') == 'ok' and d.get('pro') and not d.get('verif_eu')):  # demo "profissional" que pode ser do próprio jogador
                 out.append((a, s, pro))
     return out
 
@@ -123,16 +127,31 @@ def _trabalho():
                     tmpdir = tempfile.mkdtemp(prefix='cs2zip')
                     dems = _dems_do_zip(arq, tmpdir)
                 for dem in dems:
+                    # o jogador está na demo? então é partida dele, mesmo que esteja na pasta de profissionais
+                    if pro and c['steam_id']:
+                        _, times_, _ = pacote.info_demo(dem)
+                        if any(c['steam_id'] in t['ids'] for t in times_.values()):
+                            pro = False
+                            ESTADO['fila'][n_]['pro'] = False
                     antigo = ix['demos'].get(sig, {})
-                    k = antigo.get('k') or (ix['prox_pro'] if pro else ix['prox'])
-                    if not antigo.get('k'):
+                    k = antigo.get('k') if antigo.get('k') and bool(antigo.get('pro')) == pro else None
+                    if antigo.get('k') and not k:  # mudou de tipo: apaga o pacote antigo
+                        import glob as _g
+                        for f_ in [f"rp/pro/compacto_{antigo['k']}.json", f"rp/rp_{antigo['k']}.json", f"rp/pro/vencedores_{antigo['k']}.json"] + _g.glob(f"rp/pro/p{antigo['k']}_*.csv"):
+                            try:
+                                os.remove(f_)
+                            except OSError:
+                                pass
+                        teve_pro = True  # refaz a lista de jogadas sem ela
+                    if not k:
+                        k = ix['prox_pro'] if pro else ix['prox']
                         ix['prox_pro' if pro else 'prox'] = k + 1
                     evento = os.path.splitext(os.path.basename(arq))[0] if pro else ''
                     linha = pacote.analisa(dem, k, sid=c['steam_id'] or None, pro=pro, evento=evento)
                     dt = datetime.datetime.fromtimestamp(os.path.getmtime(arq))
                     linha.update(arquivo=os.path.basename(arq), data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=False,
                                  analisada=datetime.datetime.now().isoformat(timespec='seconds'))
-                    ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha)
+                    ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha, verif_eu=True)
                     teve_pro = teve_pro or pro
                     _salva_indice(ix)
                 ESTADO['fila'][n_].update(estado='ok', mapa=linha.get('mapa'), placar=linha.get('placar'))

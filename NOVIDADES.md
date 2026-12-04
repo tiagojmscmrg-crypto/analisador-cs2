@@ -1,4 +1,5 @@
-Link de download fixo.
+Suas demos separadas das profissionais.
 
-- A partir desta versão, https://github.com/tiagojmscmrg-crypto/analisador-cs2/releases/latest/download/AnalisadorCS2-Setup.exe baixa sempre o instalador mais novo.
-- Inclui as correções da 0.1.5 (nomes com emoji, nova tentativa das demos com erro, espera o download terminar).
+- Se o seu Steam ID está na demo, ela entra em "Suas partidas", mesmo que esteja na pasta de demos profissionais.
+- As demos suas que já tinham sido listadas como profissionais são corrigidas sozinhas ao abrir o programa.
+- A mesma demo em duas pastas é analisada uma vez só.
