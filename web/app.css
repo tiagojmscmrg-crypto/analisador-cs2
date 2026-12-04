@@ -34,3 +34,35 @@
 .ai-fila summary{cursor:pointer;font-size:13px;opacity:.85}
 .ai-fi{font-size:12px;padding:2px 0;opacity:.8}.ai-fi.ok{color:#8fdca8}.ai-fi.erro{color:#f2a0a0}.ai-fi.analisando{color:#F2C35B;font-weight:700;opacity:1}
 .ai-lin2{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ai-res{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:4px 0 16px}
+@media (max-width:980px){.ai-res{grid-template-columns:1fr}}
+.ai-box{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 16px}
+.ai-box h3{margin:0 0 10px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;opacity:.7}
+.ai-forma{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.ai-forma i{width:22px;height:22px;border-radius:50%;display:block;cursor:pointer}
+.ai-forma i.v{background:#5fcf8a}.ai-forma i.d{background:#e66a6a}.ai-forma i.e{background:#999}
+.ai-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:6px}
+.ai-kp{background:rgba(0,0,0,.22);border-radius:10px;padding:10px 12px}.ai-kp small{display:block;opacity:.6;font-size:11px}.ai-kp b{font-size:22px}
+.ai-kp em{font-style:normal;font-size:12px;margin-left:6px}.ai-up{color:#5fcf8a;font-style:normal}.ai-dn{color:#e66a6a;font-style:normal}.ai-eq{opacity:.6;font-style:normal}
+.ai-mqs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ai-mq{border:1px solid transparent;border-radius:10px;padding:10px 12px;background-size:cover;background-position:center;display:grid;gap:2px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.ai-mq:hover,.ai-mq.on{border-color:#e0567f}.ai-mq b{font-size:15px}.ai-mq span{font-size:12px;opacity:.75}.ai-mq em{font-weight:700;font-size:13px}
+.ai-fil{display:flex;gap:8px;align-items:center;margin:4px 0 12px;flex-wrap:wrap}
+.ai-ch{padding:6px 13px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:inherit;font:inherit;font-size:13px;cursor:pointer}
+.ai-ch.on{background:#e0567f;border-color:#e0567f;color:#fff;font-weight:700}
+.ai-sepv{width:1px;height:22px;background:rgba(255,255,255,.16);margin:0 4px}
+.ai-fil-n{margin-left:auto;opacity:.75;font-size:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ai-fil-n details{display:inline}.ai-fil-n summary{display:inline;cursor:pointer;color:#f2a0a0}
+.ai-mini{padding:3px 10px;font-size:12px}
+.ai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.ai-cd{height:168px;border-radius:12px;background-size:cover;background-position:center 35%;border:1px solid rgba(255,255,255,.1);padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:transform .12s,border-color .12s}
+.ai-cd:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.35)}
+.ai-cd.v{box-shadow:inset 4px 0 0 #5fcf8a}.ai-cd.d{box-shadow:inset 4px 0 0 #e66a6a}.ai-cd.e{box-shadow:inset 4px 0 0 #999}
+.ai-cd-top{display:flex;justify-content:space-between;font-size:12px}.ai-cd-dt{opacity:.85}
+.ai-tag{padding:2px 8px;border-radius:99px;font-weight:700;font-size:11px}.ai-tag.v{background:rgba(95,207,138,.2);color:#7ee0a3}.ai-tag.d{background:rgba(230,106,106,.2);color:#f19494}.ai-tag.e{background:rgba(255,255,255,.12)}
+.ai-cd-mid{display:flex;align-items:baseline;justify-content:space-between}.ai-cd-mp{font-size:20px}
+.ai-cd-pl{font-size:28px;font-weight:800}.ai-cd-pl.v{color:#7ee0a3}.ai-cd-pl.d{color:#f19494}
+.ai-cd-st{display:flex;gap:18px}.ai-cd-st span{font-weight:700;font-size:14px}.ai-cd-st small{display:block;font-weight:400;opacity:.6;font-size:10px}
+.ai-cd-play{position:absolute;right:12px;bottom:12px;font-size:11px;opacity:.55}
+.ai-mais{display:block;margin:14px auto 4px}
+.ai-anal{padding:10px 14px;margin-bottom:12px;border-radius:10px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03);display:grid;gap:6px}
+.ai-anal-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}

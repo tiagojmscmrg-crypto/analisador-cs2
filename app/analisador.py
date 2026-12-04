@@ -149,7 +149,7 @@ def _trabalho():
                     evento = os.path.splitext(os.path.basename(arq))[0] if pro else ''
                     linha = pacote.analisa(dem, k, sid=c['steam_id'] or None, pro=pro, evento=evento)
                     dt = datetime.datetime.fromtimestamp(os.path.getmtime(arq))
-                    linha.update(arquivo=os.path.basename(arq), data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=False,
+                    linha.update(arquivo=os.path.basename(arq), data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=False, ts=int(dt.timestamp()),
                                  analisada=datetime.datetime.now().isoformat(timespec='seconds'))
                     ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha, verif_eu=True)
                     teve_pro = teve_pro or pro
@@ -185,9 +185,43 @@ def _trabalho():
 
 
 # ---------- dados para o painel ----------
+def _ordem(r):
+    """Ordem da partida no tempo: o número no nome da demo do CS2 (match730_<número>_...) sempre cresce."""
+    import re
+    m = re.match(r'match730_(\d+)_', str(r.get('arquivo', '')))
+    return (0, int(m.group(1))) if m else (1, _ts(r))
+
+
+def _ts(r):
+    if r.get('ts'):
+        return r['ts']
+    try:
+        d, m = str(r.get('data', '')).split('/')
+        return int(datetime.datetime(int(r.get('ano') or 2000), int(m), int(d)).timestamp())
+    except (ValueError, TypeError):
+        return 0
+
+
 def partidas():
+    """Partidas do jogador da mais antiga para a mais nova. Arquivo copiado perde a data original:
+    nesse caso a data é estimada pela partida seguinte (marcada com data_aprox)."""
     ix = ler_indice()
-    return sorted([d['linha'] for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')], key=lambda r: r['partida'])
+    P = sorted([dict(d['linha']) for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')], key=_ordem)
+    menor = None
+    for r in reversed(P):
+        t = _ts(r)
+        if menor is not None and t > menor + 3600 and _ordem(r)[0] == 0:
+            t = menor
+            dt = datetime.datetime.fromtimestamp(t)
+            r.update(data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=True)
+        r['ts'] = t
+        if t and not r.get('data'):
+            dt = datetime.datetime.fromtimestamp(t)
+            r.update(data=dt.strftime('%d/%m'), ano=dt.year)
+        menor = t if menor is None else min(menor, t)
+    for i, r in enumerate(P):
+        r['ordem'] = i + 1
+    return P
 
 
 def replays_pro():

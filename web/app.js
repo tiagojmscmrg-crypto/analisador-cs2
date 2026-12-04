@@ -100,12 +100,70 @@
   });
 
   // ---------- Início ----------
+  const RADAR_DE = { Dust2: 'de_dust2', Mirage: 'de_mirage', Inferno: 'de_inferno', Nuke: 'de_nuke', Ancient: 'de_ancient', Anubis: 'de_anubis', Cache: 'de_cache', Overpass: 'de_overpass', Train: 'de_train', Vertigo: 'de_vertigo' };
+  const resDe = (r) => (r.resultado === 'Vitória' ? 'v' : r.resultado === 'Derrota' ? 'd' : 'e');
+  const fmt = (v, d = 1) => (v == null || isNaN(v) ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  const fundo = (mapa, cima, baixo) => `linear-gradient(${cima}),url(/radar/${RADAR_DE[mapa] || 'de_dust2'}.png)`;
+  ST.mostrar = 12; ST.fMapa = ''; ST.fRes = '';
+  const medidas = (L) => {
+    const k = L.reduce((a, r) => a + (r.kills || 0), 0), d = L.reduce((a, r) => a + (r.deaths || 0), 0);
+    const hs = L.reduce((a, r) => a + (r.hs || 0), 0), dano = L.reduce((a, r) => a + (r.dano || 0), 0), rd = L.reduce((a, r) => a + (r.rounds || 0), 0);
+    return { v: L.filter((r) => r.resultado === 'Vitória').length, kd: d ? k / d : null, adr: rd ? dano / rd : null, hs: k ? (100 * hs) / k : null };
+  };
+  const seta = (a, b, d, sufixo = '') => {
+    if (a == null || b == null) return null;
+    const x = a - b; if (Math.abs(x) < Math.pow(10, -d) / 2) return el('em', 'ai-eq', '=');
+    return el('em', x > 0 ? 'ai-up' : 'ai-dn', `${x > 0 ? '▲' : '▼'} ${fmt(Math.abs(x), d)}${sufixo}`);
+  };
+  function resumo(box, P) {
+    const ult = P.slice(0, 10), ant = P.slice(10, 20);
+    const a = medidas(ult), b = ant.length ? medidas(ant) : null;
+    const wrap = el('div', 'ai-res');
+    const r1 = el('div', 'ai-box'); r1.append(el('h3', null, `Últimas ${ult.length} partidas`));
+    const fo = el('div', 'ai-forma');
+    for (const r of [...ult]) { const i = el('i', resDe(r)); i.title = `${r.data} · ${r.mapa} ${r.placar}`; i.onclick = () => abrir(r.partida); fo.append(i); }
+    r1.append(fo);
+    const kp = el('div', 'ai-kpis');
+    const k = (rot, val, cmp) => { const c = el('div', 'ai-kp'); c.append(el('small', null, rot)); const v = el('b', null, val); c.append(v); if (cmp) c.append(cmp); kp.append(c); };
+    k('Vitórias', `${a.v}`, el('em', a.v / Math.max(1, ult.length) >= 0.5 ? 'ai-up' : 'ai-dn', `${Math.round((100 * a.v) / Math.max(1, ult.length))}%`));
+    k('K/D', fmt(a.kd, 2), b && seta(a.kd, b.kd, 2));
+    k('ADR', fmt(a.adr, 1), b && seta(a.adr, b.adr, 1));
+    k('HS', a.hs == null ? '—' : `${Math.round(a.hs)}%`, b && seta(a.hs, b.hs, 0, '%'));
+    r1.append(kp, el('div', 'ai-dica', b ? `Setas: comparado com as ${ant.length} partidas anteriores.` : 'Com mais partidas analisadas, aparece a comparação com as anteriores.'));
+    const r2 = el('div', 'ai-box'); r2.append(el('h3', null, 'Por mapa'));
+    const mq = el('div', 'ai-mqs'); const M = new Map();
+    for (const r of P) { const x = M.get(r.mapa) || { n: 0, v: 0 }; x.n++; if (r.resultado === 'Vitória') x.v++; M.set(r.mapa, x); }
+    for (const [m, x] of [...M].sort((p, q) => q[1].n - p[1].n)) {
+      const q = el('button', 'ai-mq' + (ST.fMapa === m ? ' on' : '')); q.type = 'button';
+      q.style.backgroundImage = fundo(m, '90deg,rgba(20,22,26,.92),rgba(20,22,26,.55)');
+      const pc = Math.round((100 * x.v) / x.n);
+      q.append(el('b', null, m), el('span', null, `${x.n} ${x.n === 1 ? 'partida' : 'partidas'}`), el('em', pc >= 50 ? 'ai-up' : 'ai-dn', `${pc}% vitórias`));
+      q.title = 'Mostrar só as partidas deste mapa';
+      q.onclick = () => { ST.fMapa = ST.fMapa === m ? '' : m; ST.mostrar = 12; dash.draw('app-inicio'); };
+      mq.append(q);
+    }
+    r2.append(mq);
+    wrap.append(r1, r2); box.append(wrap);
+  }
+  function cartao(r) {
+    const rs = resDe(r);
+    const c = el('button', 'ai-cd ' + rs); c.type = 'button'; c.title = 'Abrir no Replay 2D';
+    c.style.backgroundImage = fundo(r.mapa, '180deg,rgba(18,20,24,.35),rgba(18,20,24,.95) 70%');
+    c.onclick = () => abrir(r.partida);
+    const t = el('div', 'ai-cd-top'); t.append(el('span', 'ai-cd-dt', (r.data_aprox ? '~' : '') + (r.data || '')), el('span', 'ai-tag ' + rs, r.resultado || ''));
+    const m = el('div', 'ai-cd-mid'); m.append(el('b', 'ai-cd-mp', r.mapa), el('span', 'ai-cd-pl ' + rs, r.placar));
+    const s = el('div', 'ai-cd-st');
+    const st = (rot, v) => { const x = el('span'); x.append(el('small', null, rot), document.createTextNode(v)); s.append(x); };
+    if (r.kills != null) { st('K/D/A', `${r.kills}/${r.deaths}/${r.assists}`); st('ADR', fmt(r.adr, 1)); st('HS', `${Math.round(r.hs_pct)}%`); } else s.append(el('span', 'ai-dica', 'você não está nesta demo'));
+    c.append(t, m, s, el('span', 'ai-cd-play', '▶ Replay 2D'));
+    return c;
+  }
+
   dash.draw('app-inicio', (box) => {
     const e = ST.e;
     box.replaceChildren();
     if (!e) { box.append(el('p', 'note', 'Carregando…')); return; }
-    const c = e.config;
-    const pronto = configurado(c);
+    const pronto = configurado(e.config);
     const at = e.atualizacao || {};
     if (at.nova) {
       const a = el('div', 'ai-aviso');
@@ -120,62 +178,63 @@
     if (!pronto) {
       const w = el('div', 'ai-boas');
       w.append(el('h3', null, 'Bem-vindo! Configure uma vez e pronto'), el('div', 'ai-dica', 'Depois disso, estes campos ficam guardados em ⚙ Configurações, no topo.'));
-      box.append(w);
-      formulario(box, true);
-      return;
+      box.append(w); formulario(box, true); return;
     }
-    // andamento da análise
+    // andamento (discreto: o selo no topo já avisa)
     const an = e.analise;
-    const sa = el('div', 'ai-sec ai-anal');
     if (an.rodando) {
-      const feitas = an.feitas, total = an.total;
+      const sa = el('div', 'ai-anal');
       const media = an.tempos && an.tempos.length ? an.tempos.reduce((a, b) => a + b, 0) / an.tempos.length : 90;
-      const resta = (total - feitas) * media;
       const h = el('div', 'ai-anal-h');
-      h.append(el('span', 'ai-spin'), el('b', null, total ? `Analisando suas demos: ${Math.min(feitas + 1, total)} de ${total}` : 'Procurando demos novas…'));
-      sa.append(h);
-      const bar = el('div', 'ai-barra'); const i = el('i'); i.style.width = (100 * feitas / Math.max(1, total)) + '%'; bar.append(i); sa.append(bar);
-      sa.append(el('div', 'ai-dica', `Agora: ${an.atual || '—'} · ${feitas ? `cerca de ${mmss(resta)} para terminar` : 'calculando o tempo…'} · pode usar o programa enquanto isso; cada demo pronta já aparece em Suas partidas.`));
-      const ok = an.fila.filter((x) => x.estado === 'ok').length, er = an.fila.filter((x) => x.estado === 'erro').length;
-      const lst = el('details', 'ai-fila'); lst.append(el('summary', null, `Ver a fila (${ok} prontas · ${er} com erro · ${total - ok - er} na fila)`));
-      for (const x of an.fila) {
-        const ic = { ok: '✓', erro: '✕', analisando: '⏳', fila: '·' }[x.estado];
-        lst.append(el('div', 'ai-fi ' + x.estado, `${ic} ${x.arquivo}${x.estado === 'ok' ? ` · ${x.mapa} ${x.placar}` : x.estado === 'erro' ? ` · ${x.erro}` : ''}${x.pro ? ' · pro' : ''}`));
+      h.append(el('span', 'ai-spin'), el('b', null, an.total ? `Analisando ${Math.min(an.feitas + 1, an.total)} de ${an.total}` : 'Procurando demos novas…'),
+        el('span', 'ai-dica', an.total ? `${an.atual || ''}${an.feitas ? ` · cerca de ${mmss((an.total - an.feitas) * media)} para terminar` : ''}` : ''));
+      const bar = el('div', 'ai-barra'); const i = el('i'); i.style.width = (100 * an.feitas / Math.max(1, an.total)) + '%'; bar.append(i);
+      sa.append(h, bar);
+      if (an.fila.length) {
+        const ok = an.fila.filter((x) => x.estado === 'ok').length, er = an.fila.filter((x) => x.estado === 'erro').length;
+        const lst = el('details', 'ai-fila'); lst.append(el('summary', null, `Ver a fila (${ok} prontas · ${er} com erro · ${an.total - ok - er} na fila)`));
+        for (const x of an.fila) lst.append(el('div', 'ai-fi ' + x.estado, `${{ ok: '✓', erro: '✕', analisando: '⏳', fila: '·' }[x.estado]} ${x.arquivo}${x.estado === 'ok' ? ` · ${x.mapa} ${x.placar}` : x.estado === 'erro' ? ` · ${x.erro}` : ''}`));
+        sa.append(lst);
       }
-      sa.append(lst);
-    } else {
-      const lin = el('div', 'ai-lin2');
-      const b = el('button', 'ai-b', e.pendentes ? `Analisar ${e.pendentes} demo(s) nova(s)` : 'Procurar demos novas'); b.type = 'button';
-      b.title = 'Conta só os arquivos .dem (e .zip com demos). Os arquivos .dem.info que o CS2 cria ao lado são ignorados.';
-      b.onclick = () => { b.disabled = true; b.textContent = 'Começando…'; ST.rapido = Date.now() + 20000; api('/api/analisar', {}).then(recarrega); };
-      lin.append(b);
-      if (an.msg) lin.append(el('span', 'ai-dica', an.msg + (an.fim ? ` (${an.fim.slice(11, 16)})` : '')));
-      sa.append(lin);
-      sa.append(el('div', 'ai-dica', `Contando só as demos (.dem); os arquivos .info são ignorados. Demos repetidas em mais de uma pasta contam uma vez.`));
+      box.append(sa);
     }
-    if (e.erros.length) {
-      const d = el('details', 'ai-erros'); d.append(el('summary', null, `${e.erros.length} demo(s) não puderam ser analisadas`));
-      e.erros.forEach((x) => d.append(el('div', 'ai-dica', `${x.arquivo}: ${x.erro}`))); sa.append(d);
-    }
-    box.append(sa);
-    // partidas
     const P = dash.data('partidas');
-    const lp = el('div', 'ai-sec');
-    lp.append(el('h3', null, 'Suas partidas'));
-    const ps = P.status === 'ok' ? [...P.data].reverse() : [];
-    if (!ps.length) lp.append(el('div', 'ai-dica', an.rodando ? 'As partidas aparecem aqui assim que cada demo termina.' : 'Nenhuma partida analisada ainda.'));
-    else {
-      const t = el('div', 'ai-tab');
-      for (const r of ps) {
-        const l = el('div', 'ai-pl ' + (r.resultado === 'Vitória' ? 'v' : r.resultado === 'Derrota' ? 'd' : ''));
-        l.append(el('span', 'ai-d', r.data || ''), el('b', null, r.mapa), el('span', 'ai-pc', r.placar),
-          el('span', 'ai-k', r.kills != null ? `${r.kills}/${r.deaths}/${r.assists} · ADR ${r.adr} · HS ${r.hs_pct}%` : 'você não está nesta demo'));
-        const b = el('button', 'ai-b', '▶ Replay 2D'); b.type = 'button'; b.onclick = () => abrir(r.partida);
-        l.append(b); t.append(l);
-      }
-      lp.append(t);
+    const todas = P.status === 'ok' ? [...P.data].sort((a, b) => (b.ordem || b.partida) - (a.ordem || a.partida)) : [];
+    if (todas.length) resumo(box, todas);
+    // filtros
+    const fl = el('div', 'ai-fil');
+    const chip = (t, on, f) => { const c = el('button', 'ai-ch' + (on ? ' on' : ''), t); c.type = 'button'; c.onclick = f; fl.append(c); };
+    const mapas = [...new Set(todas.map((r) => r.mapa))];
+    chip('Todos', !ST.fMapa, () => { ST.fMapa = ''; ST.mostrar = 12; dash.draw('app-inicio'); });
+    for (const m of mapas) chip(m, ST.fMapa === m, () => { ST.fMapa = ST.fMapa === m ? '' : m; ST.mostrar = 12; dash.draw('app-inicio'); });
+    fl.append(el('span', 'ai-sepv'));
+    chip('Vitórias', ST.fRes === 'Vitória', () => { ST.fRes = ST.fRes === 'Vitória' ? '' : 'Vitória'; ST.mostrar = 12; dash.draw('app-inicio'); });
+    chip('Derrotas', ST.fRes === 'Derrota', () => { ST.fRes = ST.fRes === 'Derrota' ? '' : 'Derrota'; ST.mostrar = 12; dash.draw('app-inicio'); });
+    const L = todas.filter((r) => (!ST.fMapa || r.mapa === ST.fMapa) && (!ST.fRes || r.resultado === ST.fRes));
+    const ld = el('span', 'ai-fil-n', `${L.length} ${L.length === 1 ? 'partida' : 'partidas'} · mais recentes primeiro`);
+    // demos que não deram para analisar: um link discreto
+    if (e.erros.length && !an.rodando) {
+      const d = el('details', 'ai-erros'); d.append(el('summary', null, `${e.erros.length} não analisada(s)`));
+      e.erros.forEach((x) => d.append(el('div', 'ai-dica', `${x.arquivo}: ${x.erro}`))); ld.append(' · ', d);
     }
-    box.append(lp);
+    if (!an.rodando) {
+      const b = el('button', 'ai-b ai-mini', e.pendentes ? `Analisar ${e.pendentes} nova(s)` : '↻ Procurar demos novas'); b.type = 'button';
+      b.title = 'Conta só os arquivos .dem (e .zip com demos). Os .dem.info que o CS2 cria ao lado são ignorados.';
+      b.onclick = () => { b.disabled = true; b.textContent = 'Começando…'; ST.rapido = Date.now() + 20000; api('/api/analisar', {}).then(recarrega); };
+      ld.append(' ', b);
+    }
+    fl.append(ld);
+    box.append(fl);
+    if (!todas.length) box.append(el('div', 'ai-dica', an.rodando ? 'As partidas aparecem aqui assim que cada demo termina.' : 'Nenhuma partida analisada ainda.'));
+    const g = el('div', 'ai-grid');
+    L.slice(0, ST.mostrar).forEach((r) => g.append(cartao(r)));
+    box.append(g);
+    if (L.length > ST.mostrar) {
+      const n = Math.min(12, L.length - ST.mostrar);
+      const b = el('button', 'ai-b ai-mais', `Mostrar mais ${n} ${n === 1 ? 'partida' : 'partidas'}`); b.type = 'button';
+      b.onclick = () => { ST.mostrar += 12; dash.draw('app-inicio'); };
+      box.append(b);
+    }
     const R = dash.data('replays_pro');
     if (R.status === 'ok' && R.data.length) {
       const pr = el('div', 'ai-sec'); pr.append(el('h3', null, 'Demos profissionais'));

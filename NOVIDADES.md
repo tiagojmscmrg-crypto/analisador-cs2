@@ -1,5 +1,8 @@
-Suas demos separadas das profissionais.
+Nova tela Início.
 
-- Se o seu Steam ID está na demo, ela entra em "Suas partidas", mesmo que esteja na pasta de demos profissionais.
-- As demos suas que já tinham sido listadas como profissionais são corrigidas sozinhas ao abrir o programa.
-- A mesma demo em duas pastas é analisada uma vez só.
+- Resumo das últimas 10 partidas: vitórias, K/D, ADR e HS, comparados com as 10 anteriores.
+- Quadros por mapa com partidas jogadas e % de vitórias (clique para filtrar).
+- Partidas em cartões com o radar do mapa; clique no cartão para abrir o Replay 2D.
+- Filtros por mapa e por resultado; 12 partidas por vez com "Mostrar mais".
+- Ordem certa das partidas (pelo número da partida no nome da demo); demos copiadas de outra pasta ganham a data estimada (com ~).
+- O andamento da análise ficou mais discreto.
