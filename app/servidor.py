@@ -2,6 +2,7 @@
 import json
 import mimetypes
 import os
+import re
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -76,9 +77,64 @@ def _treino(n=10):
 
 
 _CACHE_DEB = {}
-DEB = ('lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all')
-# conjuntos do painel online que o programa ainda não gera: vazios, para as telas mostrarem o aviso em vez de "Carregando"
-VAZIOS = ('lances_vis', 'lances_traj', 'eco_jog', 'economia', 'compras_conselho', 'mira_jogadores')
+DEB = ('lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'nota_rounds', 'economia', 'eco_jog', 'compras_conselho',
+       'posicao_tempo', 'lineups', 'mira_jogadores', 'mortes_causa', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj')
+# tabelas do Coach de cada partida, juntas (o painel chama de all_momentos, all_resumo e all_prob)
+ALL = {'all_momentos': 'replay_momentos', 'all_resumo': 'replay_resumo', 'all_prob': 'replay_prob'}
+# conjuntos do painel online que o programa não gera: vazios, para as telas mostrarem o aviso em vez de "Carregando"
+VAZIOS = ('posicoes', 'custo_mortes', 'custo_causas', 'custo_decisoes', 'quiz', 'metas', 'metas_partida', 'lupa')
+_CACHE_ALL = {}
+
+
+def _all(nome):
+    """Momentos, veredito e chance de vitória de todas as partidas, com a coluna partida."""
+    pd_ = config.pasta_dados()
+    ks = sorted(r['partida'] for r in analisador.partidas())
+    arqs = [(k, os.path.join(pd_, 'rp', f'rp_{k}.json')) for k in ks]
+    chave = (nome, tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)))
+    if _CACHE_ALL.get(nome, {}).get('k') == chave:
+        return _CACHE_ALL[nome]['v']
+    from .motor.pacote import ler_json
+    out = []
+    for k, a in arqs:
+        if not os.path.exists(a):
+            continue
+        try:
+            t = ler_json(a)['tabelas'].get(ALL[nome])
+        except (OSError, ValueError):
+            continue
+        if not t:
+            continue
+        for v in t['v']:
+            row = dict(zip(t['c'], v))
+            if nome == 'all_prob':
+                try:  # meio segundo de resolução basta para as curvas da partida
+                    if round(float(row['t']) * 2) % 2:
+                        continue
+                except (TypeError, ValueError, KeyError):
+                    pass
+            row['partida'] = k
+            out.append(row)
+    _CACHE_ALL[nome] = {'k': chave, 'v': out}
+    return out
+
+
+def _agrupa_lineups(L):
+    """Mesmo mapa e tipo, lançamento a menos de 80 u e destino a menos de 200 u: o mesmo lineup."""
+    import math
+    gid = 0
+    for x in L:
+        x['grupo'] = -1
+    for i, a in enumerate(L):
+        if a['grupo'] >= 0:
+            continue
+        a['grupo'] = gid
+        for b in L[i + 1:]:
+            if b['grupo'] < 0 and b['radar'] == a['radar'] and b['tipo'] == a['tipo'] and \
+                    math.hypot(b['wx'] - a['wx'], b['wy'] - a['wy']) < 80 and math.hypot(b['lwx'] - a['lwx'], b['lwy'] - a['lwy']) < 200:
+                b['grupo'] = gid
+        gid += 1
+    return L
 
 
 def _deb(nome):
@@ -98,6 +154,10 @@ def _deb(nome):
                 continue
             for n in DEB:
                 tudo[n].extend(d.get(n, []))
+        try:
+            _agrupa_lineups(tudo['lineups'])
+        except Exception:
+            pass
         _CACHE_DEB.clear()
         _CACHE_DEB.update(k=chave, v=tudo)
     return _CACHE_DEB['v'][nome]
@@ -110,6 +170,13 @@ def _dados(nome):
         return analisador.partidas()
     if nome in DEB:
         return _deb(nome)
+    if nome == 'callouts_extra':  # nomes dos lugares nos radares que o programa desenhou
+        from .motor import mapa_novo
+        from .motor.mapdata import MD, carrega_extras
+        carrega_extras()
+        return {r: mapa_novo.callouts(r) for r, v in MD.items() if isinstance(v, dict) and v.get('gerado')}
+    if nome in ALL:
+        return _all(nome)
     if nome in VAZIOS:
         return []
     if nome == 'treino':
@@ -174,7 +241,11 @@ class H(BaseHTTPRequestHandler):
         if p.startswith('/web/'):
             return self._arquivo(web(*p[5:].split('/')))
         if p.startswith('/radar/'):
-            return self._arquivo(recurso('radares', os.path.basename(p)))
+            f = recurso('radares', os.path.basename(p))
+            if not os.path.isfile(f):  # mapa novo: radar desenhado pelo programa a partir da demo
+                from .motor import mapa_novo
+                f = mapa_novo.radar_png(os.path.basename(p)) or f
+            return self._arquivo(f)
         if p.startswith('/recursos/'):
             return self._arquivo(recurso(os.path.basename(p)))
         if p.startswith('/api/dados/'):
@@ -196,8 +267,31 @@ class H(BaseHTTPRequestHandler):
         return self._env(404, {'erro': 'não encontrado'})
 
     def do_POST(self):
-        p = urllib.parse.urlparse(self.path).path
+        u = urllib.parse.urlparse(self.path)
+        p = u.path
         n = int(self.headers.get('Content-Length') or 0)
+        if p == '/api/salvar_video':  # vídeo gravado no Replay 2D: vai para a pasta Vídeos do jogador
+            dados = self.rfile.read(n)
+            q = urllib.parse.parse_qs(u.query)
+            nome = re.sub(r'[^\w\-. ]', '_', (q.get('nome') or ['lance'])[0])[:80] or 'lance'
+            pasta = os.path.join(os.path.expanduser('~'), 'Videos', 'Analisador CS2')
+            try:
+                os.makedirs(pasta, exist_ok=True)
+                destino = os.path.join(pasta, nome)
+                base_, ext = os.path.splitext(destino)
+                i = 2
+                while os.path.exists(destino):
+                    destino = f'{base_} ({i}){ext}'
+                    i += 1
+                with open(destino, 'wb') as f:
+                    f.write(dados)
+                try:
+                    os.startfile(pasta)  # só existe no Windows
+                except Exception:
+                    pass
+                return self._env(200, {'arquivo': destino})
+            except OSError as e:
+                return self._env(200, {'erro': str(e)})
         try:
             corpo = json.loads(self.rfile.read(n) or b'{}')
         except ValueError:

@@ -9,7 +9,7 @@ from .recursos import recurso
 
 ME = ""  # Steam ID do jogador (definido por pacote.analisa)
 TR = 64
-MD = json.load(open(recurso('map_data.json'), encoding='utf-8'))
+from .mapdata import MD  # noqa: E402
 ARMA = {"ak47": "AK-47", "m4a1_silencer": "M4A1-S", "m4a1": "M4A4", "awp": "AWP", "usp_silencer": "USP-S", "glock": "Glock",
         "p250": "P250", "deagle": "Desert Eagle", "famas": "FAMAS", "galilar": "Galil", "ssg08": "Scout", "mac10": "MAC-10",
         "mp9": "MP9", "elite": "Dual Berettas", "hegrenade": "HE", "inferno": "molotov", "tec9": "Tec-9", "fiveseven": "Five-SeveN",

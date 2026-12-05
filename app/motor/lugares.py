@@ -6,6 +6,30 @@ _G = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lu
 _GRADE = {}
 
 
+def _extras():
+    """Grades de nomes que o programa monta para mapas novos (pasta de dados)."""
+    try:
+        from .mapdata import pasta
+        ex = json.load(open(os.path.join(pasta(), 'lugares.json'), encoding='utf-8'))
+    except (OSError, ValueError, ImportError):
+        ex = {}
+    for k, v in ex.items():
+        _G.setdefault(k, v)
+    return ex
+
+
+def registra(radar, grade):
+    from .mapdata import pasta
+    ex = _extras()
+    ex[radar] = grade
+    json.dump(ex, open(os.path.join(pasta(), 'lugares.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    _G[radar] = grade
+    _GRADE.pop(radar, None)
+
+
+_extras()
+
+
 def _grade(radar):
     if radar not in _GRADE:
         g = _G.get(radar)

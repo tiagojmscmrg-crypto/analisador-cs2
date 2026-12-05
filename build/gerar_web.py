@@ -49,6 +49,8 @@ EXTRA_RADAR = ", ".join(f"{m}: '/radar/{m}.png'" for m in ['de_overpass', 'de_tr
 
 AJUSTES = {  # textos do painel online que citam telas que o programa não tem
     "'🔇 Sem gravação alinhada desta partida: o treino é só visual. Para ouvir, alinhe uma gravação em Sons do lance.'": "'O treino é só visual: o replay mostra o que o seu time via até a pausa.'",
+    "`sua média nas 15: ": "`sua média nas partidas: ",
+    "st.img.attr('href', RP_RADARES[D.meta.radar] || '');": "st.img.attr('href', RP_RADARES[D.meta.radar] || ('/radar/' + D.meta.radar + '.png'));",
 }
 
 
@@ -63,10 +65,11 @@ def troca_blobs(t):
 
 
 # ---------- scripts e estilos do painel ----------
-SCRIPTS = ['mapas.js', 'cs_callouts_mw.js', 'apelidos.js', 'guias.js', 'replay3.js', 'coach.js', 'onda1.js', 'mira.js', 'abas.js'] + \
+SCRIPTS = ['mapas.js', 'cs_callouts_mw.js', 'compat.js', 'apelidos.js', 'guias.js', 'replay3.js', 'coach.js', 'onda1.js', 'mira.js', 'abas.js'] + \
           [f'onda{i}.js' for i in range(2, 19)]
 for s in SCRIPTS:
-    open(os.path.join(WEB, 'js', s), 'w', encoding='utf-8').write(troca_blobs(open(f'{CS}/{s}', encoding='utf-8').read()))
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), s) if s == 'compat.js' else f'{CS}/{s}'
+    open(os.path.join(WEB, 'js', s), 'w', encoding='utf-8').write(troca_blobs(open(src, encoding='utf-8').read()))
 shutil.copy('/home/claude/jt/node_modules/d3/dist/d3.min.js', os.path.join(WEB, 'js', 'd3.min.js'))
 CSS = ['/home/claude/teste/rp2all.css', f'{CS}/coach.css', '/home/claude/teste/o1.css'] + \
       [f'{CS}/{c}' for c in ['onda2.css', 'onda4.css', 'onda6.css', 'onda7.css', 'onda9.css', 'onda10.css', 'onda11.css', 'onda12.css',
@@ -76,16 +79,47 @@ open(os.path.join(WEB, 'painel.css'), 'w', encoding='utf-8').write('\n'.join(ope
 head = open('/home/claude/prev/deb3.html', encoding='utf-8').read().split('</style>')[0] + '</style>'
 head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2</title><meta name="viewport" content="width=device-width,initial-scale=1">', 1)
 
-ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('replay', 'Replay 2D'), ('treino', 'Treinar decisões'), ('execs', 'Execs e táticas'),
-        ('config', '⚙ Configurações')]
+ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('placar', 'Estatísticas'), ('economia', 'Economia'), ('util', 'Utilitárias'),
+        ('nota', 'Nota por round'), ('replay', 'Replay 2D'), ('treino', 'Treinar decisões'), ('mira', 'Mira'), ('duelos', 'Duelos e mapa'),
+        ('mapa', 'Mapa de erros e acertos'), ('evolucao', 'Evolução'), ('execs', 'Execs e táticas'), ('lineups', 'Lineups'),
+        ('prancheta', 'Prancheta'), ('config', '⚙ Configurações')]
+SECOES = '''
+<section class="card" id="decisoes" data-aba="debrief"><h2>Três lances para revisar</h2><div data-draw="td-partida"></div></section>
+<section class="card" id="lance-deb" data-aba="debrief"><h2>Debrief da partida</h2><p class="note">Um acerto para repetir, uma decisão para rever e um foco de treino, cada um levando ao lance real. Etiquetas: Registrado = veio da demo; Estimativa = cálculo do programa; Coach = interpretação.</p><div data-draw="lc-debrief"></div></section>
+<section class="card" id="debrief-fluxo" data-aba="debrief"><h2>Fluxo da partida: onde ela virou</h2><div data-draw="db-fluxo"></div></section>
+<section class="card" data-aba="debrief"><h2>Momentos mais caros</h2><p class="note">Cada morte, kill, troca e plant seu medido pela variação estimada na chance do time ganhar o round, em pontos percentuais (p.p.). "Ver lance" abre o replay pausado 3 s antes.</p><div data-draw="db-caros"></div></section>
+<section class="card" data-aba="debrief"><h2>Round a round</h2><div data-draw="db-rounds"></div></section>
+<section class="card" id="biblioteca" data-aba="debrief"><h2>Biblioteca de lances</h2><div data-draw="bl-biblioteca"></div></section>
+<section class="card" id="meta-lance" data-aba="debrief"><h2>Sua meta de revisão</h2><div data-draw="mt-lance"></div></section>
+<section class="card" id="placar" data-aba="placar"><h2>Placar da partida</h2><div data-draw="pl-placar"></div></section>
+<section class="card" id="utilitarias" data-aba="util"><h2>Utilitárias de todos os jogadores</h2><div data-draw="ab-util"></div></section>
+<section class="card" id="nota" data-aba="nota"><h2>Nota de impacto por round</h2><div data-draw="ab-nota"></div></section>
+<section class="card" id="mira" data-aba="mira"><h2>Sua mira nesta partida</h2><div data-draw="mi-tiles"></div></section>
+<section class="card" data-aba="mira"><h2>Evolução partida a partida</h2><div data-draw="mi-evol"></div></section>
+<section class="card" id="mira-trilha" data-aba="mira"><h2>Sua mira por dentro: o último segundo antes do tiro</h2><p class="note">Para cada duelo desta partida em que você atirou: o caminho da sua mira em volta da cabeça do inimigo, de 1 segundo antes do 1º tiro até ele. Mira que vem de baixo e sobe mostra crosshair baixo; mira que passa do alvo e volta mostra flick exagerado. A cabeça é calculada pela posição em pé ou agachado, então o valor é aproximado.</p><div data-draw="mi-trilha"></div></section>
+<section class="card" data-aba="mira"><h2>Por que você morreu</h2><div data-draw="mi-causas"></div><h2 style="margin-top:var(--cds-gap-lg)">Cada morte desta partida</h2><div data-draw="mi-mortes"></div></section>
+<section class="card" id="economia-aba" data-aba="economia"><h2>Economia: o que cada time comprou em cada round</h2><div data-draw="ec-grade"></div></section>
+<section class="card" id="ec-round-s" data-aba="economia"><h2>Round em detalhe</h2><p class="note">Escolha um round (ou clique num quadrado da matriz acima) para ver a compra de cada jogador, o equipamento carregado, drops, saldo, compras fora de sincronia, armas perdidas depois do fim do round e a regra por trás da recomendação.</p><div data-draw="ec-round"></div></section>
+<section class="card" id="conselheiro" data-aba="economia"><h2>Conselheiro de compra</h2><p class="note">Para cada round, o dinheiro médio do seu time (equipamento + dinheiro) define a compra recomendada: compra cheia a partir de cerca de $3.900 no TR e $4.300 no CT; abaixo disso, eco se economizar garante compra cheia no round seguinte, senão force. No último round do tempo e em match point vale forçar.</p><div data-draw="cp-resumo"></div></section>
+<section class="card" id="gr-contagem-s" data-aba="lineups"><h2>Suas granadas nesta partida: o que foi contado</h2><div data-draw="gr-contagem"></div></section>
+<section class="card" id="granadas" data-aba="lineups"><h2>Granadas: efeito, exemplos e treino</h2><div data-draw="gr-efeito"></div></section>
+<section class="card" id="lineups" data-aba="lineups"><h2>Sua biblioteca de lineups</h2><p class="note">Cada granada que você jogou em todas as partidas, agrupada quando saiu do mesmo lugar para o mesmo destino. A bolinha amarela é de onde você lançou; a colorida é onde caiu (maior = usada mais vezes). A demo registra a posição e a mira de onde você lançou (setpos/setang) e o movimento (parado, andando, pulando); o tipo de clique e a força não ficam registrados.</p><div class="ctl" data-draw="ln-ctl"></div><div class="ln-wrap"><div data-draw="ln-mapa"></div><div data-draw="ln-lista"></div></div></section>
+<section class="card" id="mapa-agregado" data-aba="mapa"><h2>Mapa de erros e acertos</h2><p class="note">Todos os seus lances, granadas e momentos do Coach sobre o radar, agrupados por lugar: onde você mais erra, onde mais acerta e o que se repete.</p><div data-draw="mp-agregado"></div></section>
+<section class="card" id="duelos" data-aba="duelos"><h2>Onde você ganha e onde perde duelos</h2><p class="note">Cada kill e cada morte sua contra um inimigo, agrupada pela posição onde você estava (nomes oficiais do radar ou os seus nomes).</p><div data-draw="du-mapa"></div></section>
+<section class="card" id="posicao" data-aba="mapa"><h2>Onde você fica em cada momento do round</h2><p class="note">Mapa de calor das suas posições em 5 momentos do round, ao lado de onde seus colegas estavam nos rounds que o time venceu. Diferenças grandes mostram hábito de posicionamento: chegar cedo demais, ficar longe do time ou ir sempre para o mesmo lugar.</p><div data-draw="pc-calor"></div></section>
+<section class="card" id="prancheta-lance" data-aba="prancheta"><h2>Prancheta do lance</h2><p class="note">Instantes congelados do replay ou de um cartão de lance, com a jogada real e uma alternativa desenhadas por cima.</p><div data-draw="pl-lance"></div></section>
+<section class="card" id="prancheta" data-aba="prancheta"><h2>Prancheta tática</h2><p class="note">Desenhe jogadas sobre o radar com os nomes das posições. Os desenhos ficam salvos neste computador; para mandar ao time, use "Baixar imagem".</p><div data-draw="pt-quadro"></div></section>
+<section class="card" data-aba="evolucao"><h2>Sua evolução</h2><div data-draw="app-evolucao"></div></section>
+<section class="card" id="evolucao-rel" data-aba="evolucao"><h2>Recentes contra anteriores</h2><p class="note">As suas partidas mais recentes comparadas com as anteriores, nas métricas que mais pesam. Verde = melhorou, vermelho = piorou.</p><div data-draw="ev-rel"></div></section>
+'''
+
 corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
 <nav class="abas" data-x8="1" aria-label="Abas do programa">''' + ''.join(f'<button data-para="{a}">{t}</button>' for a, t in ABAS) + '''</nav>
+<div class="ctl" id="ab-ctl" hidden><div class="fld"><span class="fld-l">Partida</span><select class="dash-select" data-draw="ab-sel" aria-label="Partida"></select></div></div>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
-<section class="card" id="decisoes" data-aba="debrief"><h2>Três lances para revisar</h2><div data-draw="td-partida"></div></section>
-<section class="card" id="lance-deb" data-aba="debrief"><h2>Debrief da partida</h2><div data-draw="lc-debrief"></div></section>
 <section class="card" id="decisoes-todas" data-aba="treino"><h2>Treinar decisões</h2><div data-draw="td-lista"></div></section>
-<section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><div data-draw="replay"></div></section>
+''' + SECOES + '''<section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><p class="note ai-dica-at">Atalhos: espaço toca/pausa · ← → 5 s · ↑ ↓ round · 1 a 6 velocidade · F tela cheia · <button type="button" class="ai-linkb" onclick="window.csAjudaAtalhos()">ver todos (?)</button> · <button type="button" class="ai-linkb" onclick="window.csGravarLance &amp;&amp; window.csGravarLance()">🎬 Gravar vídeo deste trecho</button></p><div data-draw="replay"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>
 <section class="card" id="execs" data-aba="execs"><h2>Execs e táticas</h2><div data-draw="ex-taticas"></div></section>
@@ -95,11 +129,33 @@ corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 // dados vêm do programa (servidor local), carregados só quando uma aba pede
 const D = {}, PEDIDO = {};
 let agendado = null;
-const redesenha = () => { agendado = null; for (const k of Object.keys(window.dash)) if (k.startsWith('f_')) window.dash.draw(k.slice(2)); };
+// só redesenha o que está à vista (a aba aberta e o topo); ao trocar de aba, o resto é desenhado
+const visivel = (el) => { const s = el.closest('[data-aba]'); return !s || !s.hidden; };
+const redesenha = () => {
+  agendado = null;
+  for (const k of Object.keys(window.dash)) {
+    if (!k.startsWith('f_')) continue;
+    const n = k.slice(2);
+    if ([...document.querySelectorAll('[data-draw="' + n + '"]')].some(visivel)) window.dash.draw(n);
+  }
+};
+window.csRedesenhaVisiveis = redesenha;
 const agenda = () => { if (!agendado) agendado = setTimeout(redesenha, 30); };
 window.csRecarregarDados = (nomes) => { for (const n of nomes) { delete D[n]; delete PEDIDO[n]; } agenda(); };
-window.dash = { colors: ['#7cc4ff', '#F2C35B'], calc: () => {}, onData: () => {},
+const CALC = {}, CALCV = {};
+window.dash = { colors: ['#7cc4ff', '#F2C35B'], onData: () => {},
+  calc(n, def) { CALC[n] = def; },
   data(n) {
+    if (CALC[n]) {  // conjuntos calculados no navegador a partir de outros (dash.calc do painel)
+      const ins = CALC[n].inputs.map((i) => window.dash.data(i));
+      if (ins.some((x) => x.status === 'loading')) return { status: 'loading' };
+      if (ins.some((x) => x.status !== 'ok')) return { status: 'missing' };
+      const key = ins.map((x) => x.data), c = CALCV[n];
+      if (c && c.key.every((v, i) => v === key[i])) return c.r;
+      let r;
+      try { r = { status: 'ok', data: CALC[n].fn(...key) }; } catch (e) { console.error(n, e); r = { status: 'missing' }; }
+      CALCV[n] = { key, r }; return r;
+    }
     if (n in D) return D[n] === null ? { status: 'missing' } : { status: 'ok', data: D[n] };
     if (!PEDIDO[n]) {
       PEDIDO[n] = 1;
@@ -116,13 +172,26 @@ window.dash = { colors: ['#7cc4ff', '#F2C35B'], calc: () => {}, onData: () => {}
     });
   } };
 const N = (v) => (v === null || v === undefined || v === '' ? null : +v);
+var MAPA_KEY = { Dust2: 'de_dust2', Mirage: 'de_mirage', Inferno: 'de_inferno', Nuke: 'de_nuke', Ancient: 'de_ancient', Anubis: 'de_anubis', Cache: 'de_cache',
+  Overpass: 'de_overpass', Train: 'de_train', Vertigo: 'de_vertigo', Cobble: 'de_cbble' };
+window.csTip = function (el) {
+  let t = el.querySelector('.tip');
+  if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; el.appendChild(t); }
+  return {
+    show(ev, txt) { const b = el.getBoundingClientRect(); t.textContent = txt; t.hidden = false;
+      const x = Math.min(ev.clientX - b.left + 10, b.width - t.offsetWidth - 4); t.style.left = Math.max(0, x) + 'px'; t.style.top = (ev.clientY - b.top - 30) + 'px'; },
+    hide() { t.hidden = true; },
+  };
+};
 const ptN = (v, d = 0) => (v == null || v === '' || isNaN(+v) ? '—' : (+v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })); window.ptN = ptN;
 window.CS_RADAR_FB = { ''' + ", ".join(f"{m}: '/radar/{m}.png'" for m in MAPAS) + ''' };
 </script>
 '''
 html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css">' + corpo +
         '<script src="/web/js/d3.min.js"></script>' + ''.join(f'<script src="/web/js/{s}"></script>' for s in SCRIPTS) +
-        '<script src="/web/app.js"></script><script>abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
+        '<script src="/web/app.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
+        'document.querySelectorAll(".abas button").forEach((b)=>{b.onclick=()=>window.abMostrar(b.dataset.para);});})();'
+        'abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
 open(os.path.join(WEB, 'index.html'), 'w', encoding='utf-8').write(html)
 print('web pronto:', round(sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(WEB) for f in fs) / 1e6, 2), 'MB;',
       'recursos:', round(sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(REC) for f in fs) / 1e6, 2), 'MB')

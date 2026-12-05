@@ -375,7 +375,7 @@ function rpAtualiza(el, st) {
     st.root.setAttribute('data-source', 'rp_' + st.k + ' replays_pro');
     if (!st.idx) {
       st.D = D; st.escala = D.meta.escala || 4.4;
-      st.img.attr('href', RP_RADARES[D.meta.radar] || '');
+      st.img.attr('href', RP_RADARES[D.meta.radar] || ('/radar/' + D.meta.radar + '.png'));
       // enquadra só a área desenhada do radar (sem a borda vazia)
       const RP_VB = { de_dust2: [30, 0, 966, 1024], de_inferno: [46, 43, 949, 928], de_mirage: [84, 133, 883, 762], de_cache: [7, 152, 982, 747],
         de_nuke: [39, 256, 985, 537], de_ancient: [104, 53, 792, 906], de_anubis: [132, 4, 776, 1004] };

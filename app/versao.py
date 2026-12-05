@@ -4,3 +4,5 @@ REPO = 'tiagojmscmrg-crypto/analisador-cs2'
 MOTOR = 1
 # muda quando um erro de análise é corrigido: demos que deram erro antes são tentadas de novo
 CORRECOES = 3
+# muda quando o Debrief e as telas de partida ganham dados novos: partidas com versão menor são completadas de novo
+DEB = 2

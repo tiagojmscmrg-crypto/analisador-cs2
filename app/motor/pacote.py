@@ -13,7 +13,7 @@ from demoparser2 import DemoParser
 from . import momentos, replay, replay_extra, replay_v2
 from .recursos import recurso
 
-MD = json.load(open(recurso('map_data.json'), encoding='utf-8'))
+from .mapdata import MD  # noqa: E402
 NOME_MAPA = {'de_dust2': 'Dust2', 'de_mirage': 'Mirage', 'de_inferno': 'Inferno', 'de_nuke': 'Nuke', 'de_ancient': 'Ancient',
              'de_anubis': 'Anubis', 'de_cache': 'Cache', 'de_vertigo': 'Vertigo', 'de_overpass': 'Overpass', 'de_train': 'Train',
              'de_cbble': 'Cobble'}
@@ -114,8 +114,9 @@ def completa_coach(dem, k, sid):
 def analisa(dem, k, sid=None, pro=False, evento=''):
     """Gera rp/rp_<k>.json (ou rp/pro/compacto_<k>.json) e devolve a linha da partida."""
     radar, times, venc = info_demo(dem)
-    if radar not in MD:
-        raise ValueError(f'mapa {NOME_MAPA.get(radar, radar.replace("de_", "").capitalize())} ainda não é suportado pelo programa')
+    if radar not in MD:  # mapa novo (ex.: Poseidon): o programa desenha o radar pela própria demo
+        from . import mapa_novo
+        mapa_novo.cria(dem, radar)
     pasta = 'rp/pro' if pro else 'rp/tmp'
     os.makedirs(pasta, exist_ok=True)
     pref = f'{pasta}/p{k}'
@@ -174,7 +175,7 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
     T['replay_estado'] = es
     v = sum(1 for x in rounds.won if x == 'True')
     d = len(rounds) - v
-    mapa = NOME_MAPA.get(radar, radar)
+    mapa = NOME_MAPA.get(radar, radar.replace('de_', '').capitalize())
     titulo = f'{foco} x {adv}' + (f' · {evento}' if evento else '')
     out = {'partida': k, 'mapa': mapa, 'radar': radar, 'escala': MD[radar]['scale'], 'v': 2, 'placar': f'{v}-{d}',
            'quadros': quadros, 'tabelas': {n: tab_df(dd) for n, dd in T.items()}}

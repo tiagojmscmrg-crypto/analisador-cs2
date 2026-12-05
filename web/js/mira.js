@@ -46,7 +46,7 @@
       if (num(x.v) && x.geral != null) big.classList.add((x.menor ? +x.v <= x.geral : +x.v >= x.geral) ? 'good' : 'bad');
       c.append(big);
       const cmp = [];
-      if (x.geral != null) cmp.push(`sua média nas 15: ${fmt(x.geral, x.d)}${x.suf}`);
+      if (x.geral != null) cmp.push(`sua média nas partidas: ${fmt(x.geral, x.d)}${x.suf}`);
       if (x.tim != null) cmp.push(`seu time nesta partida: ${fmt(x.tim, x.d)}${x.suf}`);
       if (x.lob != null) cmp.push(`os outros 9: ${fmt(x.lob, x.d)}${x.suf}`);
       c.append(el('div', 'mi-c', cmp.join(' · ')), el('div', 'mi-i', x.info));

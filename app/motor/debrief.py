@@ -526,10 +526,27 @@ def gera(k, dem=None, sid=None):
                                   abertura=bool(valida and prim), troca=bool(troca), pos_round=bool(fim is not None and q.t > fim), trocado=bool(trocado)))
             if valida:
                 prim = False
+    # com a demo: placar completo, economia, granadas, mira, duelos e avistamento dos lances
+    ext, falhas = {}, []
+    if dem and sid:
+        from . import extras
+        ext, falhas = extras.gera(dem, k, sid, d, lances)
+        if ext.get('placar'):
+            placar = ext.pop('placar')
+        if ext.get('gran_efeito'):
+            gran = ext.pop('gran_efeito')
+            G = pd.DataFrame(gran)
+            for c_ in ('ini_cegos', 'ali_cegos', 'ini_cego_s', 'ali_cego_s', 'eu_cego', 'cegos_nomes', 'origem', 'destino', 't_lanc'):
+                if c_ not in G:
+                    G[c_] = None
     eu_pl = next(x for x in placar if x['eu'])
     extra = dict(kast_rounds=eu_pl['kast'], entry_k=eu_pl['abert_k'], entry_d=eu_pl['abert_d'])
+    if 'assists' in eu_pl:
+        extra.update(assists=eu_pl['assists'], flash_assist=eu_pl.get('flash_assist', 0), flash_inimigos=eu_pl.get('ini_cegados', 0),
+                     flash_aliados=eu_pl.get('ali_cegados', 0), granadas=sum(eu_pl.get(x, 0) for x in ('flashes', 'hes', 'smokes', 'molotovs')))
+    vis = {v['id']: v for v in ext.get('lances_vis', [])}
 
-    decisoes = _decisoes(k, d, nome, EU, quadro, time_de, estado, P, rounds_out, lances, G, kills, lugar, mpx, eco)
+    decisoes = _decisoes(k, d, nome, EU, quadro, time_de, estado, P, rounds_out, lances, G, kills, lugar, mpx, eco, vis)
     if dem:
         try:
             _avistamento(dem, sid, nome, decisoes, lances)
@@ -537,9 +554,10 @@ def gera(k, dem=None, sid=None):
             print('debrief: avistamento falhou', e)
     for c in decisoes:
         c.pop('_tp', None)
-    out = dict(lances=lances, rounds_deb=rounds_out, decisoes=decisoes, gran_efeito=gran, placar=placar, kills_all=kills_all, extra=extra)
+    out = dict(lances=lances, rounds_deb=rounds_out, decisoes=decisoes, gran_efeito=gran, placar=placar, kills_all=kills_all, extra=extra,
+               falhas=falhas, **ext)
     json.dump(out, open(f'rp/deb_{k}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), default=_js)
-    return dict(lances=len(lances), rounds=len(rounds_out), decisoes=sum(1 for x in decisoes if x['sel']), extra=extra)
+    return dict(lances=len(lances), rounds=len(rounds_out), decisoes=sum(1 for x in decisoes if x['sel']), extra=extra, falhas=falhas)
 
 
 def _js(o):
@@ -548,7 +566,7 @@ def _js(o):
     return str(o)
 
 
-def _decisoes(k, d, nome, EU, quadro, time_de, estado, P, RD, L, G, kills, lugar, mpx, eco):
+def _decisoes(k, d, nome, EU, quadro, time_de, estado, P, RD, L, G, kills, lugar, mpx, eco, vis=None):
     radar = d['radar']
     rd = {x['r']: x for x in RD}
     tab_util = pd.DataFrame(d['tabelas']['replay_util']['v'], columns=d['tabelas']['replay_util']['c'])
@@ -599,7 +617,8 @@ def _decisoes(k, d, nome, EU, quadro, time_de, estado, P, RD, L, G, kills, lugar
     for l in L:
         if l['tipo'] != 'duelo':
             continue
-        refs = [x for x in (_n(l['t_tiro1']), _n(l['t_int'])) if x is not None]
+        v = (vis or {}).get(l['id']) or {}
+        refs = [x for x in (_n(l['t_tiro1']), _n(l['t_int']), _n(v.get('t_vi_eu')), _n(v.get('t_vi_adv'))) if x is not None]
         if not refs:
             continue
         contato = min(refs)
@@ -643,12 +662,12 @@ def _decisoes(k, d, nome, EU, quadro, time_de, estado, P, RD, L, G, kills, lugar
         f = fatos_pre(int(g.r), tp)
         if not f:
             continue
-        f['flash_origem'] = g.origem or ''
+        f['flash_origem'] = g.origem if isinstance(g.origem, str) else ''
         cand.append(dict(cat='flash', r=int(g.r), tp=tp, contato=float(g.t), lance='', adv='', f=f, imp=ativ + ini + 2 * ali,
                          res=f"cegou {ini} inimigo(s) e {ali} aliado(s); time: {int(g.kills_5s)} kill(s) e {int(g.mortes_5s)} morte(s) em 5 s",
-                         troca=False, quem_troca='', dp=None, lugar_adv=g.destino or '', dist=None, coach='', coach_tx='', antes='', depois='',
-                         flash=dict(destino=g.destino, ini=ini, ali=ali, ini_s=float(_n(g.ini_cego_s) or 0), ali_s=float(_n(g.ali_cego_s) or 0),
-                                    eu_cego=float(_n(g.eu_cego) or 0), nomes=g.cegos_nomes or '', k5=int(g.kills_5s), m5=int(g.mortes_5s), t_est=float(g.t))))
+                         troca=False, quem_troca='', dp=None, lugar_adv=g.destino if isinstance(g.destino, str) else '', dist=None, coach='', coach_tx='', antes='', depois='',
+                         flash=dict(destino=g.destino if isinstance(g.destino, str) else '', ini=ini, ali=ali, ini_s=float(_n(g.ini_cego_s) or 0), ali_s=float(_n(g.ali_cego_s) or 0),
+                                    eu_cego=float(_n(g.eu_cego) or 0), nomes=g.cegos_nomes if isinstance(g.cegos_nomes, str) else '', k5=int(g.kills_5s), m5=int(g.mortes_5s), t_est=float(g.t))))
     meu_nome = nome[EU]
     for r in sorted(rd):
         _, eq_eu = eco.get(r, ({}, None))

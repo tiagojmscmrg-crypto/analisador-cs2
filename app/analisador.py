@@ -15,7 +15,7 @@ import traceback
 import zipfile
 
 from . import config
-from .versao import CORRECOES, MOTOR
+from .versao import CORRECOES, DEB, MOTOR
 
 ESTADO = {'rodando': False, 'atual': '', 'feitas': 0, 'total': 0, 'erros': [], 'msg': '', 'fim': None, 't0': None, 'tempos': [], 'fila': []}
 _trava = threading.Lock()
@@ -83,7 +83,7 @@ def _dems_do_zip(z, destino):
 
 
 def _falta_deb(d):
-    return d.get('estado') == 'ok' and not d.get('pro') and d.get('motor', 0) >= MOTOR and not d.get('deb') and d.get('deb_tent', 0) < CORRECOES \
+    return d.get('estado') == 'ok' and not d.get('pro') and d.get('motor', 0) >= MOTOR and int(d.get('deb') or 0) < DEB and d.get('deb_tent', 0) < CORRECOES \
         and (d.get('linha') or {}).get('kills') is not None  # só partidas em que o jogador está
 
 
@@ -93,7 +93,8 @@ def _faz_deb(ent, dem, sid):
     try:
         res = debrief.gera(ent['k'], dem, sid)
         ent['linha'].update(res['extra'])
-        ent['deb'] = True
+        ent['deb'] = DEB
+        ent['deb_tent'] = 0
         ent.pop('deb_erro', None)
         return None
     except Exception as e:
@@ -280,6 +281,8 @@ def partidas():
     for i, r in enumerate(P):
         r['ordem'] = i + 1
         r.setdefault('modo', 'competitiva')
+        if r.get('kast_rounds') is not None and r.get('rounds'):
+            r['kast_pct'] = round(100 * r['kast_rounds'] / r['rounds'], 1)
     return P
 
 

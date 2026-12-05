@@ -10,9 +10,10 @@ function abMostrar(aba) {
   document.querySelectorAll('.cs [data-aba]').forEach((s) => { s.hidden = s.dataset.aba !== aba; });
   document.querySelectorAll('.abas button').forEach((b) => b.classList.toggle('on', b.dataset.para === aba));
   const ctl = document.getElementById('ab-ctl');
-  if (ctl) ctl.hidden = !['placar', 'util', 'nota'].includes(aba);
+  if (ctl) ctl.hidden = !['debrief', 'placar', 'util', 'nota', 'mira', 'economia'].includes(aba);
   // gráficos que dependem da largura são redesenhados ao aparecer
-  const redesenhar = { resumo: ['ch-rating', 'ch-adr', 'ch-entry', 'ch-flash', 'ch-mortes', 'ch-armas'], placar: ['ab-placar'], util: ['ab-util'], nota: ['ab-nota'] };
+  const redesenhar = { resumo: ['ch-rating', 'ch-adr', 'ch-entry', 'ch-flash', 'ch-mortes', 'ch-armas'], placar: ['ab-placar'], util: ['ab-util'], nota: ['ab-nota'],
+    debrief: ['db-fluxo'], economia: ['ec-grade'], lineups: ['ln-mapa', 'ln-lista'], mira: ['mi-evol'] };
   (redesenhar[aba] || []).forEach((n) => dash.draw(n));
   try { localStorage.setItem('cs-aba', aba); } catch (e) { /* sem armazenamento */ }
 }
@@ -209,11 +210,11 @@ dash.draw('ab-nota', (el) => {
     });
     if (!ul.children.length) ul.append(abEl('li', '', 'Nada que somasse ou tirasse pontos (não matou, não morreu, quase sem dano).'));
     det.append(ul);
-    if (csAba.partida === '15') {
+    {
       const b = abEl('button', 'ab-replay', `▶ Ver o round ${r.round} no replay 2D`);
-      b.onclick = () => { abMostrar('replay'); window.rpIrPara ? window.rpIrPara(+r.round) : (window.rpPendente = +r.round); };
+      b.onclick = () => { abMostrar('replay'); window.rpIrPara ? window.rpIrPara(+r.round, 0, csAba.partida, true) : (window.rpPendente = +r.round); };
       det.append(b);
-    } else det.append(abEl('div', 'ab-det-s', 'O replay 2D ainda só existe para a última partida.'));
+    }
   };
   bars.on('click', (ev, r) => mostrar(r));
   el.append(det);

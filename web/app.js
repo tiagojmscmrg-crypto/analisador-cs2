@@ -254,6 +254,22 @@
     }
     const P = dash.data('partidas');
     const todas = P.status === 'ok' ? [...P.data].sort((a, b) => (b.ordem || b.partida) - (a.ordem || a.partida)) : [];
+    // mapas novos (radar desenhado pelo programa): imagem e nomes dos lugares
+    for (const r of todas) {
+      if (!r.radar) continue;
+      try { if (typeof RADAR !== 'undefined' && !RADAR[r.radar]) RADAR[r.radar] = '/radar/' + r.radar + '.png'; } catch (e) { /* */ }
+      try { if (typeof RP_RADARES !== 'undefined' && !RP_RADARES[r.radar]) RP_RADARES[r.radar] = '/radar/' + r.radar + '.png'; } catch (e) { /* */ }
+      if (window.CS_RADAR_FB && !window.CS_RADAR_FB[r.radar]) window.CS_RADAR_FB[r.radar] = '/radar/' + r.radar + '.png';
+    }
+    if (!ST.callouts && todas.some((r) => window.CS_CALLOUTS_BASE && r.radar && !window.CS_CALLOUTS_BASE[r.radar])) {
+      ST.callouts = true;
+      api('/api/dados/callouts_extra').then((c) => {
+        if (!c || !window.CS_CALLOUTS_BASE) return;
+        let mudou = false;
+        for (const k of Object.keys(c)) if (!window.CS_CALLOUTS_BASE[k] && c[k].length) { window.CS_CALLOUTS_BASE[k] = c[k]; mudou = true; }
+        if (mudou && window.csApelidosTroca) window.csApelidosTroca(window.CS_APELIDOS || {});
+      }).catch(() => {});
+    }
     // Debrief e treino abrem na partida mais recente enquanto nenhuma outra foi escolhida
     if (window.csAba && todas.length && !todas.some((r) => String(r.partida) === String(window.csAba.partida))) {
       window.csAba.partida = String(todas[0].partida); for (const n of ['td-partida', 'lc-debrief']) dash.draw(n);
@@ -306,4 +322,233 @@
       box.append(pr);
     }
   });
+
+  // ---------- Evolução: suas partidas em ordem, com média móvel, e o resumo por mapa ----------
+  const EVO = { mapa: '' };
+  dash.draw('app-evolucao', (box) => {
+    const P = dash.data('partidas');
+    if (P.status !== 'ok') { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    const todas = [...P.data].filter((r) => r.kills != null).sort((a, b) => (a.ordem || a.partida) - (b.ordem || b.partida));
+    box.replaceChildren();
+    if (todas.length < 2) { box.append(el('p', 'note', 'Com pelo menos 2 partidas analisadas, aparecem aqui os gráficos da sua evolução.')); return; }
+    const fl = el('div', 'ai-fil');
+    const chip = (t, on, f) => { const c = el('button', 'ai-ch' + (on ? ' on' : ''), t); c.type = 'button'; c.onclick = f; fl.append(c); };
+    chip('Todos os mapas', !EVO.mapa, () => { EVO.mapa = ''; dash.draw('app-evolucao'); });
+    for (const m of [...new Set(todas.map((r) => r.mapa))]) chip(m, EVO.mapa === m, () => { EVO.mapa = m; dash.draw('app-evolucao'); });
+    box.append(fl);
+    const L = todas.filter((r) => !EVO.mapa || r.mapa === EVO.mapa);
+    const num = (v) => (v == null || v === '' || isNaN(+v) ? null : +v);
+    const MET = [
+      { t: 'ADR (dano por round)', v: (r) => num(r.adr), d: 1 },
+      { t: 'K/D', v: (r) => num(r.kd), d: 2, ref: 1 },
+      { t: 'Headshot % das kills', v: (r) => num(r.hs_pct), d: 0, suf: '%' },
+      { t: 'KAST %', v: (r) => (num(r.kast_rounds) != null && +r.rounds ? (100 * r.kast_rounds) / r.rounds : null), d: 0, suf: '%' },
+      { t: 'Aberturas vencidas %', v: (r) => (num(r.entry_k) != null && +r.entry_k + +r.entry_d ? (100 * r.entry_k) / (+r.entry_k + +r.entry_d) : null), d: 0, suf: '%' },
+      { t: 'Aliados cegados', v: (r) => num(r.flash_aliados), d: 0, menor: true },
+    ];
+    const grade = el('div', 'ev-grade');
+    for (const m of MET) {
+      const pts = L.map((r, i) => ({ i, r, v: m.v(r) })).filter((p) => p.v != null);
+      const c = el('div', 'ev-card');
+      const ult = pts.length ? pts[pts.length - 1].v : null;
+      const med = pts.length ? pts.reduce((a, p) => a + p.v, 0) / pts.length : null;
+      const h = el('div', 'ev-h'); h.append(el('b', null, m.t));
+      if (ult != null) h.append(el('span', 'ev-v', fmt(ult, m.d) + (m.suf || '')), el('span', 'ev-s', `média ${fmt(med, m.d)}${m.suf || ''}`));
+      c.append(h);
+      if (pts.length >= 2) {
+        const W = 340, H = 120, M = { l: 30, r: 8, t: 8, b: 16 };
+        const x = d3.scaleLinear().domain([0, L.length - 1]).range([M.l, W - M.r]);
+        const ext = d3.extent(pts, (p) => p.v); if (m.ref != null) { ext[0] = Math.min(ext[0], m.ref); ext[1] = Math.max(ext[1], m.ref); }
+        const y = d3.scaleLinear().domain(ext[0] === ext[1] ? [ext[0] - 1, ext[1] + 1] : ext).nice().range([H - M.b, M.t]);
+        const svg = d3.create('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'ev-svg').attr('role', 'img')
+          .attr('aria-label', `${m.t} em cada partida`);
+        svg.append('g').attr('transform', `translate(${M.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - M.l - M.r)))
+          .call((g) => { g.select('.domain').remove(); g.selectAll('line').style('stroke', 'rgba(255,255,255,.08)'); g.selectAll('text').style('fill', '#8b97a3').style('font-size', '10px'); });
+        if (m.ref != null) svg.append('line').attr('x1', M.l).attr('x2', W - M.r).attr('y1', y(m.ref)).attr('y2', y(m.ref)).style('stroke', 'rgba(255,255,255,.35)').style('stroke-dasharray', '4 4');
+        // média móvel de 5 partidas
+        const mm = pts.map((p, j) => { const w = pts.slice(Math.max(0, j - 4), j + 1); return { i: p.i, v: w.reduce((a, q) => a + q.v, 0) / w.length }; });
+        svg.append('path').attr('d', d3.line().x((p) => x(p.i)).y((p) => y(p.v))(pts)).style('fill', 'none').style('stroke', 'rgba(124,196,255,.35)').style('stroke-width', 1.2);
+        svg.append('path').attr('d', d3.line().curve(d3.curveMonotoneX).x((p) => x(p.i)).y((p) => y(p.v))(mm)).style('fill', 'none').style('stroke', '#7cc4ff').style('stroke-width', 2.4);
+        svg.selectAll('circle').data(pts).join('circle').attr('cx', (p) => x(p.i)).attr('cy', (p) => y(p.v)).attr('r', 3.2)
+          .style('fill', (p) => (p.r.resultado === 'Vitória' ? '#5fcf8a' : p.r.resultado === 'Derrota' ? '#e66a6a' : '#999')).style('cursor', 'pointer')
+          .on('click', (ev, p) => abrirDebrief(p.r.partida))
+          .append('title').text((p) => `${p.r.data || ''} · ${p.r.mapa} ${p.r.placar}: ${fmt(p.v, m.d)}${m.suf || ''} (clique para o Debrief)`);
+        c.append(svg.node());
+        if (pts.length >= 6) {
+          const a = pts.slice(0, Math.floor(pts.length / 2)), b = pts.slice(Math.floor(pts.length / 2));
+          const ma = a.reduce((s_, p) => s_ + p.v, 0) / a.length, mb = b.reduce((s_, p) => s_ + p.v, 0) / b.length;
+          const melhor = m.menor ? mb < ma : mb > ma;
+          c.append(el('div', 'ev-s ' + (Math.abs(mb - ma) < 1e-9 ? '' : melhor ? 'good' : 'bad'), `metade mais recente: ${fmt(mb, m.d)}${m.suf || ''} × ${fmt(ma, m.d)}${m.suf || ''} na mais antiga`));
+        }
+      } else c.append(el('div', 'ev-s', 'Sem dados suficientes.'));
+      grade.append(c);
+    }
+    box.append(grade);
+    box.append(el('p', 'note', 'Cada ponto é uma partida, da mais antiga (esquerda) para a mais nova; verde = vitória, vermelho = derrota. A linha forte é a média das últimas 5 partidas. Clique num ponto para abrir o Debrief daquela partida.'));
+    // por mapa
+    const pm = new Map();
+    for (const r of todas) {
+      const o = pm.get(r.mapa) || { mapa: r.mapa, n: 0, v: 0, k: 0, d: 0, dano: 0, rounds: 0, hs: 0, kast: 0 };
+      o.n++; o.v += r.resultado === 'Vitória' ? 1 : 0; o.k += +r.kills || 0; o.d += +r.deaths || 0; o.dano += +r.dano || 0; o.rounds += +r.rounds || 0;
+      o.hs += +r.hs || 0; o.kast += +r.kast_rounds || 0; pm.set(r.mapa, o);
+    }
+    const tb = el('table', 'ev-tab'); const th = el('tr');
+    ['Mapa', 'Partidas', 'Vitórias', 'K/D', 'ADR', 'HS %', 'KAST %'].forEach((t, i) => th.append(el('th', i ? null : 'l', t)));
+    const thead = el('thead'); thead.append(th); tb.append(thead);
+    const body = el('tbody');
+    for (const o of [...pm.values()].sort((a, b) => b.n - a.n)) {
+      const tr = el('tr');
+      [o.mapa, o.n, `${o.v} (${Math.round((100 * o.v) / o.n)}%)`, fmt(o.k / Math.max(1, o.d), 2), fmt(o.dano / Math.max(1, o.rounds), 1),
+        `${Math.round((100 * o.hs) / Math.max(1, o.k))}%`, o.kast ? `${Math.round((100 * o.kast) / Math.max(1, o.rounds))}%` : '—']
+        .forEach((v, i) => tr.append(el('td', i ? null : 'l', String(v))));
+      body.append(tr);
+    }
+    tb.append(body);
+    const tw = el('div', 'tw'); tw.append(tb);
+    box.append(el('h3', 'ev-h3', 'Por mapa'), tw);
+  });
+
+  // a partida escolhida no seletor do topo vale para todas as abas de partida
+  document.addEventListener('change', (ev) => {
+    if (ev.target && ev.target.matches && ev.target.matches('[data-draw="ab-sel"]')) setTimeout(() => window.csRedesenhaVisiveis && window.csRedesenhaVisiveis(), 0);
+  });
+
+  // ---------- atalhos de teclado no Replay 2D ----------
+  const ATALHOS = [['Espaço ou K', 'tocar / pausar'], ['← →', 'voltar / avançar 5 s'], ['Shift + ← →', 'voltar / avançar 1 s'],
+    ['J  L', 'voltar / avançar 10 s'], ['↑ ↓ ou [ ]', 'round anterior / próximo'], ['Home', 'começo do round'],
+    ['1 a 6', 'velocidade (0,25x a 8x)'], ['F', 'tela cheia'], ['?', 'mostrar esta lista']];
+  const replayVisivel = () => { const s = document.getElementById('replay'); return s && !s.hidden; };
+  function ajudaAtalhos() {
+    let d = document.getElementById('ai-atalhos');
+    if (d) { d.remove(); return; }
+    d = el('div', 'ai-atalhos'); d.id = 'ai-atalhos'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Atalhos do Replay 2D');
+    d.append(el('b', null, 'Atalhos do Replay 2D'));
+    const t = el('table');
+    for (const [k, v] of ATALHOS) { const tr = el('tr'); tr.append(el('td', 'ai-k', k), el('td', null, v)); t.append(tr); }
+    const x = el('button', 'ai-b', 'Fechar'); x.type = 'button'; x.onclick = () => d.remove();
+    d.append(t, x); document.body.append(d);
+  }
+  window.csAjudaAtalhos = ajudaAtalhos;
+  document.addEventListener('keydown', (ev) => {
+    if (!replayVisivel() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const a = ev.target;
+    if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+    const st = window.rpSt;
+    if (!st || !st.idx || !st.render) return;
+    const pula = (d) => { st.t = Math.max(0, Math.min(st.dur || 0, st.t + d)); st.render(); };
+    const k = ev.key;
+    let feito = true;
+    if (k === ' ' || k === 'k' || k === 'K') { if (st.t >= st.dur) st.t = 0; st.setPlay(!st.play); }
+    else if (k === 'ArrowLeft') pula(ev.shiftKey ? -1 : -5);
+    else if (k === 'ArrowRight') pula(ev.shiftKey ? 1 : 5);
+    else if (k === 'j' || k === 'J') pula(-10);
+    else if (k === 'l' || k === 'L') pula(10);
+    else if (k === 'ArrowUp' || k === '[') st.goto(Math.max(1, st.r - 1));
+    else if (k === 'ArrowDown' || k === ']') st.goto(Math.min(st.maxR || st.r, st.r + 1));
+    else if (k === 'Home') { st.t = 0; st.render(); }
+    else if (/^[1-6]$/.test(k) && st.selV) { const v = [0.25, 0.5, 1, 2, 4, 8][+k - 1]; st.selV.value = String(v); st.speed = v; }
+    else if (k === 'f' || k === 'F') { const b = document.querySelector('#replay .rp2-full-bt'); if (b) b.click(); }
+    else if (k === '?') ajudaAtalhos();
+    else feito = false;
+    if (feito) ev.preventDefault();
+  });
+
+  // ---------- gravar um trecho do Replay 2D como vídeo (MP4 quando o navegador do Windows permite; senão WebM) ----------
+  const PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-opacity', 'fill-opacity', 'opacity', 'font-size', 'font-weight', 'font-family',
+    'filter', 'display', 'visibility', 'stroke-dasharray', 'paint-order', 'stroke-linejoin', 'stroke-linecap', 'text-anchor', 'dominant-baseline'];
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  const paraDataURL = async (u) => {
+    if (!u || u.startsWith('data:')) return u;
+    const b = await (await fetch(u)).blob();
+    return await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(b); });
+  };
+  async function quadroSVG(svg0, imgs) {
+    const clone = svg0.cloneNode(true);
+    const a = [svg0, ...svg0.querySelectorAll('*')], b = [clone, ...clone.querySelectorAll('*')];
+    for (let i = 0; i < a.length; i++) {
+      const cs = getComputedStyle(a[i]);
+      if (cs.display === 'none') { b[i].setAttribute('display', 'none'); continue; }
+      let txt = '';
+      for (const p of PROPS) { const v = cs.getPropertyValue(p); if (v) txt += `${p}:${v};`; }
+      b[i].setAttribute('style', txt);
+    }
+    for (const im of clone.querySelectorAll('image')) {
+      const h = im.getAttribute('href') || im.getAttribute('xlink:href');
+      if (h && imgs[h]) { im.setAttribute('href', imgs[h]); im.removeAttribute('xlink:href'); }
+    }
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', '1024'); clone.setAttribute('height', '1024');
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    await img.decode();
+    return img;
+  }
+  async function gravar(antes, depois, vel, info) {
+    const st = window.rpSt;
+    if (!st || !st.svg || !st.idx) { info.textContent = 'Abra uma partida no Replay 2D primeiro.'; return; }
+    if (!window.MediaRecorder) { info.textContent = 'Este computador não permite gravar vídeo aqui.'; return; }
+    const svg0 = st.svg.node();
+    const t0 = Math.max(0, st.t - antes), t1 = Math.min(st.dur || st.t, st.t + depois);
+    st.setPlay(false);
+    info.textContent = 'Preparando…';
+    const imgs = {};
+    for (const im of svg0.querySelectorAll('image')) {
+      const h = im.getAttribute('href') || im.getAttribute('xlink:href');
+      if (h && !(h in imgs)) { try { imgs[h] = await paraDataURL(h); } catch (e) { imgs[h] = null; } }
+    }
+    const W = 1024, TOPO = 64;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = W + TOPO;
+    const ctx = cv.getContext('2d');
+    const tipos = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+    const mime = tipos.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const stream = cv.captureStream(0), track = stream.getVideoTracks()[0];
+    const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 8e6 } : { videoBitsPerSecond: 8e6 });
+    const partes = []; rec.ondataavailable = (e) => { if (e.data && e.data.size) partes.push(e.data); };
+    const fim = new Promise((ok) => { rec.onstop = ok; });
+    const FPS = 20, passo = vel / FPS, total = Math.max(1, Math.ceil((t1 - t0) / passo));
+    const tOrig = st.t;
+    rec.start();
+    const ini = performance.now();
+    for (let i = 0; i <= total; i++) {
+      st.t = Math.min(t1, t0 + i * passo); st.render();
+      const img = await quadroSVG(svg0, imgs);
+      ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, TOPO, W, W);
+      ctx.fillStyle = '#E6EDF3'; ctx.font = '700 26px system-ui, sans-serif';
+      const rel = (st.clkT && st.clkT.textContent) || '';
+      const part = (dash.data('partidas').data || []).find((x) => String(x.partida) === String(st.k));
+      ctx.fillText(`${part ? part.mapa + ' ' + part.placar : ''}  ·  Round ${st.r}  ·  ${rel}`, 18, 42);
+      ctx.fillStyle = '#8b97a3'; ctx.font = '16px system-ui, sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText('Analisador CS2', W - 18, 40); ctx.textAlign = 'left';
+      track.requestFrame();
+      info.textContent = `Gravando… ${Math.round((100 * i) / total)}%`;
+      const alvo = ini + ((i + 1) * 1000) / FPS, falta = alvo - performance.now();
+      if (falta > 0) await espera(falta);
+    }
+    rec.stop(); await fim;
+    st.t = tOrig; st.render();
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(partes, { type: mime || 'video/webm' });
+    info.textContent = 'Salvando…';
+    const nome = `partida${st.k}_round${st.r}_${String(Math.floor(t0)).padStart(3, '0')}s.${ext}`;
+    const r = await fetch('/api/salvar_video?nome=' + encodeURIComponent(nome), { method: 'POST', body: blob }).then((x) => x.json()).catch(() => ({}));
+    info.textContent = r.arquivo ? `Vídeo salvo em ${r.arquivo}` : `Não foi possível salvar o vídeo${r.erro ? ': ' + r.erro : ''}.`;
+  }
+  window.csGravarLance = () => {
+    let d = document.getElementById('ai-grava');
+    if (d) { d.remove(); return; }
+    const st = window.rpSt;
+    d = el('div', 'ai-atalhos'); d.id = 'ai-grava'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Gravar vídeo do lance');
+    d.append(el('b', null, '🎬 Gravar vídeo deste trecho'));
+    d.append(el('div', 'ai-dica', st && st.idx ? `A partir do instante atual do replay (round ${st.r}).` : 'Abra uma partida no Replay 2D e pare no lance.'));
+    const campo = (rot, v, min, max, passo) => { const l = el('label', 'ai-gr-l'); const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = passo; i.value = v; l.append(el('span', null, rot), i); d.append(l); return i; };
+    const a = campo('Segundos antes', 5, 0, 60, 1), b = campo('Segundos depois', 5, 1, 60, 1);
+    const vl = el('label', 'ai-gr-l'); const sv = el('select'); for (const v of [0.5, 1, 2]) sv.append(new Option(`${String(v).replace('.', ',')}x`, v)); sv.value = '1'; vl.append(el('span', null, 'Velocidade'), sv); d.append(vl);
+    const info = el('div', 'ai-dica', 'O vídeo vai para a pasta Vídeos › Analisador CS2.');
+    const bts = el('div', 'ai-gr-b');
+    const ok = el('button', 'ai-b ai-pri', 'Gravar'); ok.type = 'button';
+    const x = el('button', 'ai-b', 'Fechar'); x.type = 'button'; x.onclick = () => d.remove();
+    ok.onclick = async () => { ok.disabled = true; try { await gravar(+a.value || 0, +b.value || 5, +sv.value || 1, info); } catch (e) { info.textContent = 'Falhou: ' + e; } ok.disabled = false; };
+    bts.append(ok, x); d.append(info, bts); document.body.append(d);
+  };
 })();

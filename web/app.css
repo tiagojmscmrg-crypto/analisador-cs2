@@ -80,3 +80,21 @@
 /* Debrief: o relógio "C4 plantada, 39,4 s para explodir" é mais largo que "1:25 no relógio" */
 .cs .lc-it{grid-template-columns:minmax(110px,max-content) minmax(0,1fr) auto}
 .cs .lc-it-t{white-space:normal;line-height:1.25;max-width:170px}
+
+/* Evolução */
+.cs .ev-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;margin:8px 0}
+.cs .ev-card{border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,.02)}
+.cs .ev-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.cs .ev-v{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.cs .ev-s{font-size:12px;opacity:.8}
+.cs .ev-svg{display:block;width:100%;height:auto}
+.cs .ev-h3{font-size:15px;margin:16px 0 6px}
+.cs .ev-tab td,.cs .ev-tab th{padding:6px 10px}
+
+.ai-atalhos{position:fixed;right:16px;bottom:16px;z-index:2147483300;background:#151B22;color:#E6EDF3;border:1px solid #7cc4ff;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:13px}
+.ai-atalhos td{padding:3px 10px 3px 0}.ai-atalhos .ai-k{font-family:ui-monospace,monospace;color:#F2C35B;white-space:nowrap}
+.ai-atalhos .ai-b{align-self:flex-end}
+
+.ai-gr-l{display:flex;justify-content:space-between;align-items:center;gap:12px}.ai-gr-l input,.ai-gr-l select{width:90px;font:inherit;background:#0b0f14;color:inherit;border:1px solid #2A3541;border-radius:6px;padding:3px 6px}
+.ai-gr-b{display:flex;gap:8px;justify-content:flex-end}
+.cs .ai-linkb{font:inherit;background:none;border:none;color:#7cc4ff;cursor:pointer;padding:0;text-decoration:underline}
