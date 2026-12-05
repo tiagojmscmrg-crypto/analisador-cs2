@@ -196,8 +196,11 @@ body{background:#1f1f1e;margin:0;padding:16px}
 .cs .ec-q{display:inline-block;width:26px;height:26px}
 </style><link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css"></head><body><div class="cs" data-read lang="pt-BR">
 <header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
-<nav class="abas" data-x8="1" aria-label="Abas do programa"><button data-para="inicio">Início</button><button data-para="replay">Replay 2D</button><button data-para="execs">Execs e táticas</button><button data-para="config">⚙ Configurações</button></nav>
+<nav class="abas" data-x8="1" aria-label="Abas do programa"><button data-para="inicio">Início</button><button data-para="debrief">Debrief</button><button data-para="replay">Replay 2D</button><button data-para="treino">Treinar decisões</button><button data-para="execs">Execs e táticas</button><button data-para="config">⚙ Configurações</button></nav>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
+<section class="card" id="decisoes" data-aba="debrief"><h2>Três lances para revisar</h2><div data-draw="td-partida"></div></section>
+<section class="card" id="lance-deb" data-aba="debrief"><h2>Debrief da partida</h2><div data-draw="lc-debrief"></div></section>
+<section class="card" id="decisoes-todas" data-aba="treino"><h2>Treinar decisões</h2><div data-draw="td-lista"></div></section>
 <section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><div data-draw="replay"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>

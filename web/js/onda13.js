@@ -714,7 +714,7 @@
     p.append(h);
     if (TR.fase === 'carregando' || TR.fase === 'assistindo') {
       const gv = carrega('cs-gravacoes-v1', {})[m.partida];
-      p.append(el('p', 'td-s', gv && gv.offset != null ? '🔊 Sua gravação alinhada toca junto e para na pausa (se não tocar, abra Sons do lance nesta partida).' : '🔇 Sem gravação alinhada desta partida: o treino é só visual. Para ouvir, alinhe uma gravação em Sons do lance.'));
+      p.append(el('p', 'td-s', gv && gv.offset != null ? '🔊 Sua gravação alinhada toca junto e para na pausa (se não tocar, abra Sons do lance nesta partida).' : 'O treino é só visual: o replay mostra o que o seu time via até a pausa.'));
       p.append(el('p', 'td-p', 'Assista: o replay mostra os segundos antes da decisão, do seu lado. Inimigos só aparecem quando estavam no radar do seu time (registro de avistamento do jogo); "?" marca a última posição vista. O replay para sozinho no último instante em que ainda havia escolha.'));
       const pula = el('button', 'rp2-btn', 'Ir direto à pausa'); pula.onclick = () => { const st = window.rpSt; if (st) { st.t = +m.tp; st.render(); } }; p.append(pula);
       return;

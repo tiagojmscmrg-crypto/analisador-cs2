@@ -47,7 +47,14 @@ BLOB = {  # imagens que no painel online ficam no servidor do Claude
 EXTRA_RADAR = ", ".join(f"{m}: '/radar/{m}.png'" for m in ['de_overpass', 'de_train', 'de_vertigo'])
 
 
+AJUSTES = {  # textos do painel online que citam telas que o programa não tem
+    "'🔇 Sem gravação alinhada desta partida: o treino é só visual. Para ouvir, alinhe uma gravação em Sons do lance.'": "'O treino é só visual: o replay mostra o que o seu time via até a pausa.'",
+}
+
+
 def troca_blobs(t):
+    for a, b in AJUSTES.items():
+        t = t.replace(a, b)
     for k, v in BLOB.items():
         t = t.replace('/_blob/' + k, v)
     t = t.replace('const RP_RADARES = {', 'const RP_RADARES = { ' + EXTRA_RADAR + ',', 1)
@@ -69,11 +76,15 @@ open(os.path.join(WEB, 'painel.css'), 'w', encoding='utf-8').write('\n'.join(ope
 head = open('/home/claude/prev/deb3.html', encoding='utf-8').read().split('</style>')[0] + '</style>'
 head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2</title><meta name="viewport" content="width=device-width,initial-scale=1">', 1)
 
-ABAS = [('inicio', 'Início'), ('replay', 'Replay 2D'), ('execs', 'Execs e táticas'), ('config', '⚙ Configurações')]
+ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('replay', 'Replay 2D'), ('treino', 'Treinar decisões'), ('execs', 'Execs e táticas'),
+        ('config', '⚙ Configurações')]
 corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
 <nav class="abas" data-x8="1" aria-label="Abas do programa">''' + ''.join(f'<button data-para="{a}">{t}</button>' for a, t in ABAS) + '''</nav>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
+<section class="card" id="decisoes" data-aba="debrief"><h2>Três lances para revisar</h2><div data-draw="td-partida"></div></section>
+<section class="card" id="lance-deb" data-aba="debrief"><h2>Debrief da partida</h2><div data-draw="lc-debrief"></div></section>
+<section class="card" id="decisoes-todas" data-aba="treino"><h2>Treinar decisões</h2><div data-draw="td-lista"></div></section>
 <section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><div data-draw="replay"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>

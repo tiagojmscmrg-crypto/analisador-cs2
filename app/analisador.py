@@ -82,6 +82,27 @@ def _dems_do_zip(z, destino):
     return out
 
 
+def _falta_deb(d):
+    return d.get('estado') == 'ok' and not d.get('pro') and d.get('motor', 0) >= MOTOR and not d.get('deb') and d.get('deb_tent', 0) < CORRECOES \
+        and (d.get('linha') or {}).get('kills') is not None  # só partidas em que o jogador está
+
+
+def _faz_deb(ent, dem, sid):
+    """Debrief e Treino de decisões da partida; se falhar, a partida continua na lista sem eles."""
+    from .motor import debrief
+    try:
+        res = debrief.gera(ent['k'], dem, sid)
+        ent['linha'].update(res['extra'])
+        ent['deb'] = True
+        ent.pop('deb_erro', None)
+        return None
+    except Exception as e:
+        ent['deb_tent'] = ent.get('deb_tent', 0) + 1
+        ent['deb_erro'] = str(e)[:200]
+        traceback.print_exc()
+        return str(e)
+
+
 def pendentes():
     """Demos que ainda não foram analisadas (ou foram com um motor antigo)."""
     c = config.ler()
@@ -99,7 +120,8 @@ def pendentes():
             d = ix['demos'].get(s)
             if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('correcoes', 0) < CORRECOES) \
                     or (d.get('estado') == 'ok' and d.get('pro') and not d.get('verif_eu')) \
-                    or (d.get('estado') == 'ok' and not d.get('pro') and not d.get('coach') and d.get('coach_tent', 0) < CORRECOES and c['steam_id']):  # partida sem o Coach
+                    or (d.get('estado') == 'ok' and not d.get('pro') and not d.get('coach') and d.get('coach_tent', 0) < CORRECOES and c['steam_id']) \
+                    or (_falta_deb(d) and c['steam_id']):  # partida sem o Coach ou sem o Debrief
                 out.append((a, s, pro))
     return out
 
@@ -134,20 +156,28 @@ def _trabalho():
                     tmpdir = tempfile.mkdtemp(prefix='cs2zip')
                     dems = _dems_do_zip(arq, tmpdir)
                 antigo0 = ix['demos'].get(sig, {})
-                if antigo0.get('estado') == 'ok' and not antigo0.get('pro') and not antigo0.get('coach') and antigo0.get('motor', 0) >= MOTOR and c['steam_id']:
-                    # partida já analisada: só acrescenta o Coach; se falhar, a partida continua na lista
-                    ESTADO['atual'] = os.path.basename(arq) + ' (Coach)'
-                    try:
-                        if len(dems) == 1 and os.path.exists(f"rp/rp_{antigo0['k']}.json"):
-                            pacote.completa_coach(dems[0], antigo0['k'], c['steam_id'])
-                        antigo0['coach'] = True
-                        ESTADO['fila'][n_].update(estado='ok', mapa=antigo0['linha'].get('mapa'), placar=antigo0['linha'].get('placar'))
-                    except Exception as e:
-                        antigo0['coach_tent'] = CORRECOES
-                        antigo0['coach_erro'] = str(e)[:200]
-                        ESTADO['fila'][n_].update(estado='erro', erro='Coach: ' + str(e)[:150])
-                        traceback.print_exc()
-                    _salva_indice(ix)
+                if antigo0.get('estado') == 'ok' and not antigo0.get('pro') and antigo0.get('motor', 0) >= MOTOR and c['steam_id'] \
+                        and os.path.exists(f"rp/rp_{antigo0['k']}.json"):
+                    # partida já analisada: só acrescenta o que falta (Coach, Debrief); se falhar, a partida continua na lista
+                    ESTADO['fila'][n_].update(estado='ok', mapa=antigo0['linha'].get('mapa'), placar=antigo0['linha'].get('placar'))
+                    if not antigo0.get('coach') and antigo0.get('coach_tent', 0) < CORRECOES:
+                        ESTADO['atual'] = os.path.basename(arq) + ' (Coach)'
+                        try:
+                            if len(dems) == 1:
+                                pacote.completa_coach(dems[0], antigo0['k'], c['steam_id'])
+                            antigo0['coach'] = True
+                        except Exception as e:
+                            antigo0['coach_tent'] = CORRECOES
+                            antigo0['coach_erro'] = str(e)[:200]
+                            ESTADO['fila'][n_].update(estado='erro', erro='Coach: ' + str(e)[:150])
+                            traceback.print_exc()
+                        _salva_indice(ix)
+                    if _falta_deb(antigo0):
+                        ESTADO['atual'] = os.path.basename(arq) + ' (Debrief)'
+                        err = _faz_deb(antigo0, dems[0] if len(dems) == 1 else None, c['steam_id'])
+                        if err:
+                            ESTADO['fila'][n_].update(estado='erro', erro='Debrief: ' + err[:150])
+                        _salva_indice(ix)
                     ESTADO['feitas'] += 1
                     ESTADO['tempos'].append(round(time.time() - t_ini, 1))
                     continue
@@ -177,6 +207,9 @@ def _trabalho():
                     linha.update(arquivo=os.path.basename(arq), data=dt.strftime('%d/%m'), ano=dt.year, data_aprox=False, ts=int(dt.timestamp()),
                                  analisada=datetime.datetime.now().isoformat(timespec='seconds'))
                     ix['demos'][sig] = dict(k=k, pro=pro, motor=MOTOR, estado='ok', linha=linha, verif_eu=True, coach=not pro)
+                    if not pro and c['steam_id'] and linha.get('kills') is not None:
+                        ESTADO['atual'] = os.path.basename(arq) + ' (Debrief)'
+                        _faz_deb(ix['demos'][sig], dem, c['steam_id'])
                     teve_pro = teve_pro or pro
                     _salva_indice(ix)
                 ESTADO['fila'][n_].update(estado='ok', mapa=linha.get('mapa'), placar=linha.get('placar'))
@@ -246,6 +279,7 @@ def partidas():
         menor = t if menor is None else min(menor, t)
     for i, r in enumerate(P):
         r['ordem'] = i + 1
+        r.setdefault('modo', 'competitiva')
     return P
 
 

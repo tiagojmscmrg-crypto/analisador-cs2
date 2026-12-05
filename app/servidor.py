@@ -75,11 +75,43 @@ def _treino(n=10):
     return res
 
 
+_CACHE_DEB = {}
+DEB = ('lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all')
+# conjuntos do painel online que o programa ainda não gera: vazios, para as telas mostrarem o aviso em vez de "Carregando"
+VAZIOS = ('lances_vis', 'lances_traj', 'eco_jog', 'economia', 'compras_conselho', 'mira_jogadores')
+
+
+def _deb(nome):
+    """Junta o Debrief de todas as partidas (rp/deb_<k>.json) num conjunto só."""
+    pd_ = config.pasta_dados()
+    ks = sorted(r['partida'] for r in analisador.partidas())
+    arqs = [(k, os.path.join(pd_, 'rp', f'deb_{k}.json')) for k in ks]
+    chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a))
+    if _CACHE_DEB.get('k') != chave:
+        tudo = {n: [] for n in DEB}
+        for k, a in arqs:
+            if not os.path.exists(a):
+                continue
+            try:
+                d = json.load(open(a, encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            for n in DEB:
+                tudo[n].extend(d.get(n, []))
+        _CACHE_DEB.clear()
+        _CACHE_DEB.update(k=chave, v=tudo)
+    return _CACHE_DEB['v'][nome]
+
+
 def _dados(nome):
     """Conteúdo de um conjunto de dados pelo nome que o painel usa (dash.data)."""
     pd_ = config.pasta_dados()
     if nome == 'partidas':
         return analisador.partidas()
+    if nome in DEB:
+        return _deb(nome)
+    if nome in VAZIOS:
+        return []
     if nome == 'treino':
         return _treino()
     if nome == 'replays_pro':

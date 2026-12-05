@@ -8,13 +8,21 @@
   const steamId = (v) => { const m = String(v || '').match(/7656\d{13}/); return m ? m[0] : String(v || '').trim(); };
   const configurado = (c) => !!(c && c.steam_id && (c.pasta_demos || c.pasta_pro));
   const mmss = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${m} min` : m ? `${m} min` : `${s % 60} s`; };
+  // partida em foco no Debrief e no treino (o painel usa window.csAba.partida)
+  const abrirDebrief = (k) => {
+    if (window.csAba) window.csAba.partida = String(k);
+    if (window.abMostrar) window.abMostrar('debrief');
+    for (const n of ['td-partida', 'lc-debrief']) dash.draw(n);
+    window.scrollTo(0, 0);
+  };
+  window.csAbrirDebrief = abrirDebrief;
   const abrir = (k) => { if (window.abMostrar) window.abMostrar('replay'); if (window.rpIrPara) window.rpIrPara(1, 0, k, true); };
 
   const desenha = () => { for (const n of ['app-status', 'app-inicio']) dash.draw(n); if (!mexendo()) dash.draw('app-config'); };
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -187,14 +195,20 @@
   }
   function cartao(r) {
     const rs = resDe(r);
-    const c = el('button', 'ai-cd ' + rs); c.type = 'button'; c.title = 'Abrir no Replay 2D';
+    const c = el('div', 'ai-cd ' + rs); c.tabIndex = 0; c.setAttribute('role', 'button'); c.title = 'Abrir no Replay 2D';
     c.style.backgroundImage = fundo(r.mapa, '180deg,rgba(18,20,24,.35),rgba(18,20,24,.95) 70%');
     c.onclick = () => abrir(r.partida);
+    c.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(r.partida); } };
     const t = el('div', 'ai-cd-top'); t.append(el('span', 'ai-cd-dt', (r.data_aprox ? '~' : '') + (r.data || '')), el('span', 'ai-tag ' + rs, r.resultado || ''));
     const m = el('div', 'ai-cd-mid'); m.append(el('b', 'ai-cd-mp', r.mapa), el('span', 'ai-cd-pl ' + rs, r.placar));
     const s = el('div', 'ai-cd-st');
     const st = (rot, v) => { const x = el('span'); x.append(el('small', null, rot), document.createTextNode(v)); s.append(x); };
     if (r.kills != null) { st('K/D/A', `${r.kills}/${r.deaths}/${r.assists}`); st('ADR', fmt(r.adr, 1)); st('HS', `${Math.round(r.hs_pct)}%`); } else s.append(el('span', 'ai-dica', 'você não está nesta demo'));
+    if (r.kills != null) {
+      const db = el('button', 'ai-cd-b', '📋 Debrief'); db.type = 'button'; db.title = 'Resumo da partida: rounds, lances e o que treinar';
+      db.onclick = (ev) => { ev.stopPropagation(); abrirDebrief(r.partida); };
+      const dir = el('span', 'ai-cd-dir'); dir.append(db, t.lastChild); t.append(dir);
+    }
     c.append(t, m, s, el('span', 'ai-cd-play', '▶ Replay 2D'));
     return c;
   }
@@ -240,6 +254,10 @@
     }
     const P = dash.data('partidas');
     const todas = P.status === 'ok' ? [...P.data].sort((a, b) => (b.ordem || b.partida) - (a.ordem || a.partida)) : [];
+    // Debrief e treino abrem na partida mais recente enquanto nenhuma outra foi escolhida
+    if (window.csAba && todas.length && !todas.some((r) => String(r.partida) === String(window.csAba.partida))) {
+      window.csAba.partida = String(todas[0].partida); for (const n of ['td-partida', 'lc-debrief']) dash.draw(n);
+    }
     if (todas.length) resumo(box, todas);
     if (todas.length) paraTreinar(box);
     // filtros
