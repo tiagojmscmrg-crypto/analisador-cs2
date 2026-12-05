@@ -23,11 +23,65 @@ def _exemplo(arq, vazio):
         return vazio
 
 
+NOME_ERRO = {
+    'sozinho': ('Morreu sozinho, longe do time', 'Jogue a até uns 10 m de um colega, perto o bastante para ele trocar a sua morte.'),
+    'flash_aliado': ('Flash que cegou o próprio time', 'Avise antes de soltar e jogue a flash por cima do colega, não na frente dele.'),
+    'abertura': ('Perdeu o primeiro duelo do round', 'Na abertura, jogue com apoio ou com utilitária antes de pegar o ângulo.'),
+    'entrada': ('Entrou no bomb sem utilitária', 'Antes de entrar, gaste ao menos uma flash ou smoke para cobrir o ângulo principal.'),
+    'he': ('Ficou parado na linha da HE', 'Ao ouvir a HE quicar, saia do lugar.'),
+    'bolso': ('Morreu com granadas no bolso', 'Use a utilitária antes de pegar o duelo: uma granada guardada não ajuda o time depois que você morre.'),
+    'fogo': ('Ficou parado no fogo', 'Saia do molotov na hora, mesmo perdendo a posição.'),
+}
+_CACHE_TREINO = {}
+
+
+def _treino(n=10):
+    """Os erros que mais se repetem nas últimas partidas, a partir do Coach."""
+    P = analisador.partidas()[-n:]
+    pd_ = config.pasta_dados()
+    chave = tuple((r['partida'], os.path.getmtime(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")) if os.path.exists(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")) else 0) for r in P)
+    if _CACHE_TREINO.get('k') == chave:
+        return _CACHE_TREINO['v']
+    from .motor.pacote import ler_json
+    grupos = {}
+    com_coach = 0
+    for r in P:
+        p = os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")
+        if not os.path.exists(p):
+            continue
+        T = ler_json(p)['tabelas'].get('replay_momentos') or {'c': [], 'v': []}
+        if T['v']:
+            com_coach += 1
+        for v in T['v']:
+            m = dict(zip(T['c'], v))
+            if m.get('tipo') != 'erro':
+                continue
+            g = grupos.setdefault(m.get('cat') or 'outro', {'cat': m.get('cat') or 'outro', 'n': 0, 'partidas': set(), 'titulos': {}, 'dica': '', 'lances': []})
+            g['n'] += 1
+            g['partidas'].add(r['partida'])
+            g['titulos'][m.get('titulo', '')] = g['titulos'].get(m.get('titulo', ''), 0) + 1
+            if not g['dica'] and m.get('corrigir'):
+                g['dica'] = m['corrigir']
+            g['lances'].append({'k': r['partida'], 'r': m.get('r'), 't': m.get('t'), 'titulo': m.get('titulo', ''), 'mapa': r['mapa'], 'radar': r.get('radar'), 'data': r.get('data', ''), 'delta': m.get('delta')})
+    out = []
+    for g in sorted(grupos.values(), key=lambda g: -g['n']):
+        nome, dica = NOME_ERRO.get(g['cat'], (max(g['titulos'], key=g['titulos'].get) if g['titulos'] else g['cat'], ''))
+        top = sorted(g['titulos'].items(), key=lambda x: -x[1])[:3]
+        out.append({'cat': g['cat'], 'nome': nome, 'n': g['n'], 'partidas': len(g['partidas']), 'dica': dica or g['dica'],
+                    'onde': [{'titulo': t, 'n': c, 'radar': next((l['radar'] for l in g['lances'] if l['titulo'] == t), None)} for t, c in top],
+                    'lances': sorted(g['lances'], key=lambda l: (-l['k'], l['r'] or 0))})
+    res = {'n_partidas': len(P), 'com_coach': com_coach, 'erros': out}
+    _CACHE_TREINO.update(k=chave, v=res)
+    return res
+
+
 def _dados(nome):
     """Conteúdo de um conjunto de dados pelo nome que o painel usa (dash.data)."""
     pd_ = config.pasta_dados()
     if nome == 'partidas':
         return analisador.partidas()
+    if nome == 'treino':
+        return _treino()
     if nome == 'replays_pro':
         return _exemplo('replays_pro_exemplo.json', []) + analisador.replays_pro()
     if nome == 'jogadas':

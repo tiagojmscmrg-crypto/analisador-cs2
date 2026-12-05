@@ -14,7 +14,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -77,6 +77,18 @@
     if (!ST.e) { box.append(el('p', 'note', 'Carregando…')); return; }
     formulario(box, !configurado(ST.e.config));
     const e = ST.e;
+    if (window.csNomesEditor) {
+      const nm = el('div', 'ai-nomes');
+      nm.append(el('h3', null, 'Nomes das posições'), el('div', 'ai-dica', 'O programa guarda os nomes oficiais do jogo; aqui você dá o seu nome para cada lugar. Ele aparece no radar, no Coach e nos estudos.'));
+      const sel = el('select', 'ai-in ai-sel');
+      for (const [v, t] of [['de_dust2', 'Dust2'], ['de_mirage', 'Mirage'], ['de_inferno', 'Inferno'], ['de_nuke', 'Nuke'], ['de_ancient', 'Ancient'], ['de_anubis', 'Anubis'], ['de_cache', 'Cache']]) sel.append(new Option(t, v));
+      sel.value = ST.mapaNomes || 'de_dust2';
+      const ed = el('div');
+      const monta = () => { ed.replaceChildren(); window.csNomesEditor(ed, sel.value, monta); };
+      sel.onchange = () => { ST.mapaNomes = sel.value; monta(); };
+      nm.append(sel, ed); monta();
+      box.append(nm);
+    }
     const rod = el('div', 'ai-rod');
     rod.append(el('span', null, `Analisador CS2 ${e.versao} · dados em ${e.dados} `));
     const ab = el('button', 'ai-b', 'Abrir pasta de dados'); ab.type = 'button'; ab.onclick = () => api('/api/abrir_pasta', {});
@@ -145,6 +157,34 @@
     r2.append(mq);
     wrap.append(r1, r2); box.append(wrap);
   }
+  function paraTreinar(box) {
+    const T = dash.data('treino');
+    if (T.status !== 'ok' || !T.data.erros.length) return;
+    const w = el('div', 'ai-box ai-tre');
+    const h = el('h3', null, `Para treinar · o que mais se repete nas últimas ${T.data.n_partidas} partidas`);
+    w.append(h);
+    const g = el('div', 'ai-tre-g');
+    for (const e of T.data.erros.slice(0, 3)) {
+      const c = el('div', 'ai-tre-c');
+      c.append(el('b', null, e.nome), el('div', 'ai-tre-n', `${e.n} ${e.n === 1 ? 'vez' : 'vezes'} em ${e.partidas} ${e.partidas === 1 ? 'partida' : 'partidas'}`));
+      if (e.onde.length > 1 || (e.onde[0] && e.onde[0].titulo !== e.nome)) {
+        const o = el('div', 'ai-tre-o');
+        for (const x of e.onde) o.append(el('span', null, `${x.titulo} (${x.n})`));
+        c.append(o);
+      }
+      if (e.dica) c.append(el('div', 'ai-tre-d', e.dica));
+      const d = el('details', 'ai-tre-l'); d.append(el('summary', null, `Ver os ${e.lances.length} lances no replay`));
+      for (const l of e.lances) {
+        const b = el('button', 'ai-tre-b', `${l.data} · ${l.mapa} · round ${l.r} · ${l.titulo}${l.delta !== '' && l.delta != null ? ` (${l.delta > 0 ? '+' : ''}${l.delta}%)` : ''}`); b.type = 'button';
+        b.onclick = () => { if (window.abMostrar) window.abMostrar('replay'); if (window.rpIrPara) window.rpIrPara(+l.r, Math.max(0, +l.t - 4), l.k, true); };
+        d.append(b);
+      }
+      c.append(d); g.append(c);
+    }
+    w.append(g);
+    if (T.data.com_coach < T.data.n_partidas) w.append(el('div', 'ai-dica', `${T.data.com_coach} das ${T.data.n_partidas} partidas já têm o Coach; as outras entram quando a análise terminar.`));
+    box.append(w);
+  }
   function cartao(r) {
     const rs = resDe(r);
     const c = el('button', 'ai-cd ' + rs); c.type = 'button'; c.title = 'Abrir no Replay 2D';
@@ -201,6 +241,7 @@
     const P = dash.data('partidas');
     const todas = P.status === 'ok' ? [...P.data].sort((a, b) => (b.ordem || b.partida) - (a.ordem || a.partida)) : [];
     if (todas.length) resumo(box, todas);
+    if (todas.length) paraTreinar(box);
     // filtros
     const fl = el('div', 'ai-fil');
     const chip = (t, on, f) => { const c = el('button', 'ai-ch' + (on ? ' on' : ''), t); c.type = 'button'; c.onclick = f; fl.append(c); };

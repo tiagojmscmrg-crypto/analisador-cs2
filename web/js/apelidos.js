@@ -45,7 +45,7 @@
   };
   const aplica = (v, rad) => {
     if (typeof v === 'string') return rad ? window.csTextoVis(rad, v) : v;
-    if (Array.isArray(v)) { if (!v.length || typeof v[0] === 'number') return v; return v.map((x) => aplica(x, rad)); }
+    if (Array.isArray(v)) { if (!v.length || v.every((x) => typeof x === 'number')) return v; return v.map((x) => aplica(x, rad)); }
     if (v && typeof v === 'object') {
       const r = radDe(v, rad), o = {};
       for (const k in v) o[k] = PULA.has(k) ? v[k] : aplica(v[k], r);
