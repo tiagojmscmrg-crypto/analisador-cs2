@@ -84,6 +84,7 @@ ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('placar', 'Estatísticas
         ('mapa', 'Mapa de erros e acertos'), ('evolucao', 'Evolução'), ('execs', 'Execs e táticas'), ('lineups', 'Lineups'),
         ('prancheta', 'Prancheta'), ('config', '⚙ Configurações')]
 SECOES = '''
+<section class="card" id="nota-partida" data-aba="debrief"><h2>Nota da partida</h2><div data-draw="app-nota"></div></section>
 <section class="card" id="decisoes" data-aba="debrief"><h2>Três lances para revisar</h2><div data-draw="td-partida"></div></section>
 <section class="card" id="lance-deb" data-aba="debrief"><h2>Debrief da partida</h2><p class="note">Um acerto para repetir, uma decisão para rever e um foco de treino, cada um levando ao lance real. Etiquetas: Registrado = veio da demo; Estimativa = cálculo do programa; Coach = interpretação.</p><div data-draw="lc-debrief"></div></section>
 <section class="card" id="debrief-fluxo" data-aba="debrief"><h2>Fluxo da partida: onde ela virou</h2><div data-draw="db-fluxo"></div></section>

@@ -12,7 +12,7 @@
   const abrirDebrief = (k) => {
     if (window.csAba) window.csAba.partida = String(k);
     if (window.abMostrar) window.abMostrar('debrief');
-    for (const n of ['td-partida', 'lc-debrief']) dash.draw(n);
+    for (const n of ['td-partida', 'lc-debrief', 'app-nota']) dash.draw(n);
     window.scrollTo(0, 0);
   };
   window.csAbrirDebrief = abrirDebrief;
@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -165,6 +165,69 @@
     r2.append(mq);
     wrap.append(r1, r2); box.append(wrap);
   }
+  // ---------- nota da partida (0 a 100 e letra), pilares e "Faça isto primeiro" ----------
+  const notasDe = () => { const N_ = dash.data('notas'); return N_.status === 'ok' && N_.data ? N_.data : null; };
+  const corNota = (n) => (n == null ? '#8b97a3' : n >= 80 ? '#5fcf8a' : n >= 65 ? '#a3d977' : n >= 50 ? '#facc15' : n >= 35 ? '#f0a640' : '#e66a6a');
+  const barraNota = (n) => { const b = el('div', 'nt-bar'); const i = el('i'); i.style.width = (n == null ? 0 : n) + '%'; i.style.background = corNota(n); b.append(i); return b; };
+  const selo = (letra, n, cls) => { const s_ = el('span', 'nt-selo ' + (cls || ''), letra || '–'); s_.style.background = corNota(n); s_.title = n == null ? 'sem nota' : `nota ${n} de 100`; return s_; };
+  function facaPrimeiro(box) {
+    const N_ = notasDe(); if (!N_ || !N_.foco) return;
+    const f = N_.foco;
+    const w = el('div', 'ai-box nt-foco');
+    const esq = el('div', 'nt-f-esq');
+    esq.append(el('div', 'nt-f-r', `Faça isto primeiro · nas suas últimas ${f.n} ${f.n === 1 ? 'partida' : 'partidas'}`), el('h3', 'nt-f-t', f.titulo));
+    esq.append(el('p', 'nt-f-c', f.como));
+    const lin = el('div', 'nt-f-l');
+    lin.append(el('span', null, `${f.item}: nota ${f.nota} de 100`));
+    if (f.onde) lin.append(el('span', null, `onde mais acontece: ${f.onde.replace(/^no /, '')}${f.onde_n ? ` (${f.onde_n}×)` : ''}`));
+    esq.append(lin);
+    esq.append(el('div', 'nt-f-tr', '🎯 Treino: ' + f.treino));
+    esq.append(el('div', 'nt-f-p', `Nas próximas 3 partidas: foque só nisto. ${f.segundo ? `Depois, o próximo ponto é "${f.segundo}".` : ''}`));
+    const dir = el('div', 'nt-f-dir');
+    const tp = el('div', 'nt-f-geral'); tp.append(selo(window.csLetra ? window.csLetra(f.nota_media) : '', f.nota_media, 'grande'), el('div', null, `nota média ${f.nota_media} de 100`));
+    dir.append(tp);
+    for (const p of f.pilares) { const l = el('div', 'nt-pl'); l.append(el('span', null, p.nome), barraNota(p.nota), el('b', null, p.nota == null ? '–' : String(p.nota))); dir.append(l); }
+    w.append(esq, dir);
+    w.append(el('div', 'ai-dica nt-f-nota', 'Nota estimada pelo programa, de 0 a 100: cada item compara você com a média dos outros 9 jogadores da partida (ou com uma régua fixa quando só existe para você). 50 = na média. Abra o Debrief de uma partida para ver o que pesou.'));
+    box.append(w);
+  }
+  window.csLetra = (n) => (n == null ? '' : n >= 80 ? 'A' : n >= 65 ? 'B' : n >= 50 ? 'C' : n >= 35 ? 'D' : 'E');
+
+  dash.draw('app-nota', (box) => {
+    const N_ = notasDe();
+    const k = String((window.csAba && window.csAba.partida) || '');
+    if (!N_) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    const x = N_.partidas.find((p) => String(p.partida) === k);
+    box.replaceChildren();
+    if (!x) { box.append(el('p', 'note', 'Esta partida ainda não tem nota (precisa do placar completo; ele chega quando a análise da partida termina).')); return; }
+    const topo = el('div', 'nt-topo');
+    topo.append(selo(x.letra, x.nota, 'grande'));
+    const tt = el('div', 'nt-tt'); tt.append(el('b', null, `Nota ${x.nota} de 100`), el('span', 'ai-dica', 'Média ponderada dos 4 pilares (mira 30%, posicionamento 25%, decisões 25%, utilitária 20%). 50 = na média dos outros 9.'));
+    topo.append(tt);
+    if (x.foco) {
+      const f = el('div', 'nt-pf'); f.append(el('div', 'nt-f-r', 'Foco desta partida'), el('b', null, x.foco.titulo), el('div', null, x.foco.como));
+      if (x.foco.onde) f.append(el('div', 'ai-dica', `Onde mais aconteceu: ${x.foco.onde.replace(/^no /, '')}`));
+      f.append(el('div', 'nt-f-tr', '🎯 ' + x.foco.treino));
+      topo.append(f);
+    }
+    box.append(topo);
+    const g = el('div', 'nt-pils');
+    const fmtV = (i) => (i.v == null ? '–' : `${fmt(i.v, Number.isInteger(+i.v) || i.suf === '%' ? 0 : Math.abs(i.v) < 2 ? 2 : 1)}${i.suf === '%' ? '%' : i.suf || ''}`);
+    for (const p of x.pilares) {
+      const c = el('details', 'nt-pil'); c.open = true;
+      const sm = el('summary'); sm.append(el('span', 'nt-pn', p.nome), barraNota(p.nota), selo(window.csLetra(p.nota), p.nota));
+      c.append(sm);
+      for (const i of p.itens) {
+        const l = el('div', 'nt-it' + (i.nota == null ? ' sem' : ''));
+        const t = el('div', 'nt-it-t'); t.append(el('span', null, i.nome), el('b', null, fmtV(i)));
+        const r = el('div', 'ai-dica', i.v == null ? 'sem dados suficientes nesta partida' : `${i.refn.startsWith('régua') ? 'referência: ' + fmtV({ ...i, v: i.ref }) : i.refn + ': ' + fmtV({ ...i, v: i.ref })}${i.menor ? ' · menos é melhor' : ''}`);
+        l.append(t, barraNota(i.nota), r); c.append(l);
+      }
+      g.append(c);
+    }
+    box.append(g);
+  });
+
   function paraTreinar(box) {
     const T = dash.data('treino');
     if (T.status !== 'ok' || !T.data.erros.length) return;
@@ -200,6 +263,8 @@
     c.onclick = () => abrir(r.partida);
     c.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(r.partida); } };
     const t = el('div', 'ai-cd-top'); t.append(el('span', 'ai-cd-dt', (r.data_aprox ? '~' : '') + (r.data || '')), el('span', 'ai-tag ' + rs, r.resultado || ''));
+    const nt = (notasDe() || { partidas: [] }).partidas.find((x) => x.partida === r.partida);
+    if (nt && nt.nota != null) { const sl = selo(nt.letra, nt.nota, 'cd'); sl.textContent = `${nt.letra} ${nt.nota}`; t.firstChild.after(sl); }
     const m = el('div', 'ai-cd-mid'); m.append(el('b', 'ai-cd-mp', r.mapa), el('span', 'ai-cd-pl ' + rs, r.placar));
     const s = el('div', 'ai-cd-st');
     const st = (rot, v) => { const x = el('span'); x.append(el('small', null, rot), document.createTextNode(v)); s.append(x); };
@@ -272,9 +337,10 @@
     }
     // Debrief e treino abrem na partida mais recente enquanto nenhuma outra foi escolhida
     if (window.csAba && todas.length && !todas.some((r) => String(r.partida) === String(window.csAba.partida))) {
-      window.csAba.partida = String(todas[0].partida); for (const n of ['td-partida', 'lc-debrief']) dash.draw(n);
+      window.csAba.partida = String(todas[0].partida); for (const n of ['td-partida', 'lc-debrief', 'app-nota']) dash.draw(n);
     }
     if (todas.length) resumo(box, todas);
+    if (todas.length) facaPrimeiro(box);
     if (todas.length) paraTreinar(box);
     // filtros
     const fl = el('div', 'ai-fil');

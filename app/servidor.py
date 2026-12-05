@@ -170,6 +170,18 @@ def _dados(nome):
         return analisador.partidas()
     if nome in DEB:
         return _deb(nome)
+    if nome == 'notas':  # nota da partida, pilares e "Faça isto primeiro"
+        from . import notas
+        from collections import Counter
+        L = notas.calcula(analisador.partidas(), _deb)
+        f = notas.foco_geral(L)
+        if f and f['k'] in notas.ONDE:
+            ks = set(f['partidas'])
+            c = Counter(m.get('lugar', '') for m in _deb('mortes_causa') if int(m.get('partida', 0)) in ks and notas.ONDE[f['k']](m) and m.get('lugar'))
+            if c:
+                f['onde'] = c.most_common(1)[0][0]
+                f['onde_n'] = c.most_common(1)[0][1]
+        return {'partidas': L, 'foco': f}
     if nome == 'callouts_extra':  # nomes dos lugares nos radares que o programa desenhou
         from .motor import mapa_novo
         from .motor.mapdata import MD, carrega_extras

@@ -1,12 +1,6 @@
-Estatísticas, Mira, Economia, Granadas, Mapa de erros, Evolução, mapas novos e vídeo do lance.
+Nota da partida e "Faça isto primeiro".
 
-- Estatísticas: placar dos 10 jogadores (K/A/D, ADR, KAST, aberturas, trocas, clutches, impacto), utilitárias de todos e a nota de impacto round a round.
-- Economia: o que cada time comprou em cada round, o round em detalhe (compra de cada jogador, drops, saldo) e o conselheiro de compra.
-- Mira: parado ao atirar, precisão da 1ª bala, acertos na cabeça, mira quando o inimigo aparece, o caminho da mira antes do tiro e por que você morreu em cada morte.
-- Duelos e mapa: onde você ganha e perde duelos, o mapa de erros e acertos e onde você fica em cada momento do round.
-- Granadas e Lineups (dentro de Execs e táticas): o efeito de cada granada e a sua biblioteca de lineups com setpos/setang.
-- Evolução: gráficos partida a partida (ADR, K/D, HS, KAST, aberturas, aliados cegados), resumo por mapa e recentes × anteriores.
-- Debrief ganhou o fluxo da partida, os momentos mais caros, round a round, a biblioteca de lances e a meta de revisão; o cartão do lance mostra quem via quem.
-- Mapas novos (como a Poseidon): o programa desenha o radar a partir da própria demo, com os nomes dos lugares.
-- Replay 2D: atalhos de teclado (espaço, setas, 1 a 6, F, ?) e "Gravar vídeo deste trecho", que salva um MP4 na pasta Vídeos.
-- As partidas já analisadas são completadas sozinhas (leva cerca de 1 minuto por partida).
+- Cada partida ganhou uma nota de 0 a 100 e uma letra (A a E), com 4 pilares: Mira e duelos, Posicionamento, Decisões e Utilitária. Cada item compara você com a média dos outros 9 jogadores da partida (ou com uma régua fixa), e 50 é a média.
+- No Debrief, a nova seção "Nota da partida" mostra o que pesou em cada pilar e o foco daquela partida, com um treino.
+- Na Início, "Faça isto primeiro": o ponto mais fraco nas suas últimas 5 partidas, onde mais acontece, um treino curto e o próximo ponto depois dele.
+- Os cartões das partidas mostram a letra e a nota.
