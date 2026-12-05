@@ -85,10 +85,22 @@ def coach(dem, sid, pref):
     return out
 
 
+def ler_json(caminho):
+    """Lê um pacote; os gravados pela versão 0.1.4 usavam a codificação do Windows (cp1252) e são convertidos para UTF-8."""
+    with open(caminho, 'rb') as f:
+        b = f.read()
+    try:
+        return json.loads(b.decode('utf-8'))
+    except UnicodeDecodeError:
+        d = json.loads(b.decode('cp1252', errors='replace'))
+        json.dump(d, open(caminho, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+        return d
+
+
 def completa_coach(dem, k, sid):
     """Acrescenta o Coach a uma partida já analisada (sem refazer o Replay 2D)."""
     destino = f'rp/rp_{k}.json'
-    d = json.load(open(destino, encoding='utf-8'))
+    d = ler_json(destino)
     os.makedirs('rp/tmp', exist_ok=True)
     try:
         for n, df in coach(dem, sid, f'rp/tmp/c{k}').items():

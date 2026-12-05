@@ -1,5 +1,6 @@
-Coach funcionando no Replay 2D.
+Correção do Coach.
 
-- O Coach comenta seus acertos e erros em cada round, com quanto cada jogada mudou a chance do seu time ganhar, e dá o veredito no fim do round.
-- Chance de vitória do seu time ao vivo no replay e a curva na linha do tempo.
-- As partidas já analisadas ganham o Coach sozinhas ao abrir o programa (cerca de 20 segundos por partida, sem refazer o replay).
+- Corrigido: o Coach falhava em várias partidas (quando faltava a chance de vitória em algum instante) e não aparecia.
+- Corrigido: as partidas analisadas pela versão 0.1.4 não recebiam o Coach por causa da codificação do arquivo; agora são convertidas sozinhas.
+- Corrigido: quando o Coach falhava, a partida sumia da lista. Ela volta, e uma falha no Coach não tira mais a partida da lista.
+- As partidas que ficaram sem Coach são completadas de novo ao abrir o programa.

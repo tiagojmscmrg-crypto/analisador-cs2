@@ -49,7 +49,7 @@ def arma(w):
 
 
 def pct(v):
-    return f"{round(100 * v)}%"
+    return "?" if v is None else f"{round(100 * v)}%"
 
 
 def run(path, pref):
@@ -108,10 +108,17 @@ def run(path, pref):
     E = estados(p, R, extra)
     E["pT"] = prob_T(model, E)
     pT = dict(zip(E.tick, E.pT))
+    import bisect
+    tks = sorted(pT)
 
     def P(r, tick):
         v = pT.get(tick)
-        if v is None:
+        if v is None and tks:  # instante sem leitura (jogador desconectado, fim de round): usa o mais próximo
+            i = bisect.bisect_left(tks, tick)
+            viz = [t for t in tks[max(0, i - 1):i + 1] if abs(t - tick) <= 64]
+            if viz:
+                v = pT[min(viz, key=lambda t: abs(t - tick))]
+        if v is None or meu.get(r) not in (2, 3):
             return None
         return v if meu[r] == 2 else 1 - v
 
@@ -129,7 +136,7 @@ def run(path, pref):
     out = []
 
     def add(r, tick, tipo, cat, titulo, texto, corrigir="", x=None, y=None, antes=None, depois=None, rotulo=""):
-        dl = None if antes is None or depois is None else round(100 * (depois - antes))
+        dl = None if antes is None or depois is None else round(100 * (((depois if depois is not None else antes) - antes)))
         out.append(dict(r=r, t=round((tick - Rd[r]["t0"]) / TR, 2), tipo=tipo, cat=cat, titulo=titulo, texto=texto,
                         corrigir=corrigir, delta=dl if dl is not None else "", x=x if x is not None else "", y=y if y is not None else "",
                         rotulo=rotulo or titulo))
@@ -169,7 +176,7 @@ def run(path, pref):
                 elif planta and tk > planta and mt == 3:
                     add(r, tk, "ok", "retake", f"Kill no retake {lg}",
                         f"Com a bomba plantada, você entrou no retake e matou {d.user_name} com {det}. {ch}", "", *xy, antes, depois)
-                elif antes is not None and depois - antes >= 0.08:
+                elif antes is not None and ((depois if depois is not None else antes) - antes) >= 0.08:
                     add(r, tk, "ok", "kill", f"Kill importante {lg}",
                         f"Você matou {d.user_name} com {det}. {ch}", "", *xy, antes, depois)
             # minhas mortes

@@ -43,7 +43,15 @@ def _dados(nome):
         if k == 901:
             return recurso('pro_901.json')  # demo de exemplo que vem com o programa
         p = os.path.join(pd_, 'rp', 'pro', f'compacto_{k}.json') if k >= 900 else os.path.join(pd_, 'rp', f'rp_{k}.json')
-        return p if os.path.exists(p) else None  # arquivo grande: vai direto do disco
+        if not os.path.exists(p):
+            return None
+        try:  # arquivo grande: vai direto do disco (os antigos, gravados fora do UTF-8, são convertidos antes)
+            with open(p, 'rb') as f:
+                f.read().decode('utf-8')
+        except UnicodeDecodeError:
+            from .motor.pacote import ler_json
+            ler_json(p)
+        return p
     return None
 
 

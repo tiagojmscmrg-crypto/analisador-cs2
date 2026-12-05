@@ -27,9 +27,15 @@ def _idx_arq():
 
 def ler_indice():
     try:
-        return json.load(open(_idx_arq(), encoding='utf-8'))
+        ix = json.load(open(_idx_arq(), encoding='utf-8'))
     except (OSError, ValueError):
         return {'demos': {}, 'prox': 1, 'prox_pro': 902}  # 901 = demo de exemplo que vem com o programa
+    # 0.1.9: uma falha no Coach marcava a partida inteira como erro; ela continua analisada
+    for d in ix['demos'].values():
+        if d.get('estado') == 'erro' and d.get('linha') and d.get('k'):
+            d['estado'] = 'ok'
+            d.pop('erro', None)
+    return ix
 
 
 def _salva_indice(ix):
@@ -93,7 +99,7 @@ def pendentes():
             d = ix['demos'].get(s)
             if not d or (d.get('motor', 0) < MOTOR and d.get('estado') == 'ok') or (d.get('estado') == 'erro' and d.get('correcoes', 0) < CORRECOES) \
                     or (d.get('estado') == 'ok' and d.get('pro') and not d.get('verif_eu')) \
-                    or (d.get('estado') == 'ok' and not d.get('pro') and not d.get('coach') and c['steam_id']):  # partida sem o Coach
+                    or (d.get('estado') == 'ok' and not d.get('pro') and not d.get('coach') and d.get('coach_tent', 0) < CORRECOES and c['steam_id']):  # partida sem o Coach
                 out.append((a, s, pro))
     return out
 
@@ -129,13 +135,19 @@ def _trabalho():
                     dems = _dems_do_zip(arq, tmpdir)
                 antigo0 = ix['demos'].get(sig, {})
                 if antigo0.get('estado') == 'ok' and not antigo0.get('pro') and not antigo0.get('coach') and antigo0.get('motor', 0) >= MOTOR and c['steam_id']:
-                    # partida já analisada: só acrescenta o Coach
+                    # partida já analisada: só acrescenta o Coach; se falhar, a partida continua na lista
                     ESTADO['atual'] = os.path.basename(arq) + ' (Coach)'
-                    if len(dems) == 1 and os.path.exists(f"rp/rp_{antigo0['k']}.json"):
-                        pacote.completa_coach(dems[0], antigo0['k'], c['steam_id'])
-                    antigo0['coach'] = True
+                    try:
+                        if len(dems) == 1 and os.path.exists(f"rp/rp_{antigo0['k']}.json"):
+                            pacote.completa_coach(dems[0], antigo0['k'], c['steam_id'])
+                        antigo0['coach'] = True
+                        ESTADO['fila'][n_].update(estado='ok', mapa=antigo0['linha'].get('mapa'), placar=antigo0['linha'].get('placar'))
+                    except Exception as e:
+                        antigo0['coach_tent'] = CORRECOES
+                        antigo0['coach_erro'] = str(e)[:200]
+                        ESTADO['fila'][n_].update(estado='erro', erro='Coach: ' + str(e)[:150])
+                        traceback.print_exc()
                     _salva_indice(ix)
-                    ESTADO['fila'][n_].update(estado='ok', mapa=antigo0['linha'].get('mapa'), placar=antigo0['linha'].get('placar'))
                     ESTADO['feitas'] += 1
                     ESTADO['tempos'].append(round(time.time() - t_ini, 1))
                     continue
