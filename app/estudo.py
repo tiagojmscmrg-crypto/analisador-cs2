@@ -49,20 +49,21 @@ def reacao(D, partidas, pasta):
     pm = {p['partida']: p for p in partidas}
     eu_nome = {int(x['partida']): x['nome'] for x in D('placar') if _b(x.get('eu'))}
     duelos = []
+    fora = defaultdict(lambda: {'sem_visao': 0, 'depois_3s': 0})  # duelos que não entram na conta, por partida
     for l in D('lances'):
         if l.get('tipo') != 'duelo':
             continue
         v = vis.get(l['id'])
-        if not v:
-            continue
-        tv = _n(v.get('t_vi_eu'))
+        tv = _n(v.get('t_vi_eu')) if v else None
         if tv is None:
+            fora[int(l['partida'])]['sem_visao'] += 1
             continue
         ts = _tiros(int(l['partida']), pasta).get((int(l['r']), int(l.get('eu_p', -1))), [])
         fim = (_n(l.get('t_fim')) or tv) + 0.5
         meu_tiro = next((t for t in ts if tv - 0.5 <= t <= fim), None)
         r = None if meu_tiro is None else round(meu_tiro - tv, 3)
         if r is not None and r > 3:  # tiro muito depois de ver: outra troca, não reação
+            fora[int(l['partida'])]['depois_3s'] += 1
             continue
         # tempo até o primeiro dano seu no adversário deste duelo
         ttd = None
@@ -85,7 +86,8 @@ def reacao(D, partidas, pasta):
     for k, ds in sorted(_por_partida(duelos).items(), key=lambda x: (pm.get(x[0], {}).get('ordem') or x[0])):
         rs = sorted(d['reacao'] for d in ds if d['reacao'] is not None and d['reacao'] >= 0)
         p = pm.get(k, {})
-        por.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), ordem=p.get('ordem'), n=len(ds),
+        por.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), ordem=p.get('ordem'), n=len(ds), fora=fora[int(k)],
+                        n_tiro=sum(1 for d in ds if d['reacao'] is not None and d['reacao'] >= 0), n_dano=sum(1 for d in ds if d['ttd'] is not None and d['ttd'] >= 0),
                         mediana=round(rs[len(rs) // 2], 3) if rs else None,
                         mediana_dano=(lambda q: round(q[len(q) // 2], 3) if q else None)(sorted(d['ttd'] for d in ds if d['ttd'] is not None and d['ttd'] >= 0)),
                         lentas=sum(1 for d in ds if d['cls'] in ('lenta', 'sem')), prefire=sum(1 for d in ds if d['cls'] == 'prefire'),
@@ -313,9 +315,9 @@ def _rp(k, pasta):
             if p == eu:
                 trilha[r] = (';'.join(pts), morreu)
             elif adv_:
-                advs.setdefault(r, []).append(f"{nomes.get(p, '?')}|{';'.join(pts)}")
+                advs.setdefault(r, []).append((nomes.get(p, '?'), ';'.join(pts)))
             else:
-                colegas.setdefault(r, []).append(f"{nomes.get(p, '?')}|{';'.join(pts)}")
+                colegas.setdefault(r, []).append((nomes.get(p, '?'), ';'.join(pts)))
         _RP[k] = (mt, dict(radar=j.get('radar', ''), plant=plant, rounds=rr, trilha=trilha, colegas=colegas, advs=advs, escala=j.get('escala')))
     return _RP[k][1]
 
@@ -343,7 +345,7 @@ def rounds_busca(D, partidas, pasta):
             continue
         rp = _rp(k, pasta) or {}
         pr = str(x.get('primeiro') or '').split('|')
-        prim = 'matei' if len(pr) > 4 and pr[4] == 'eu' else 'morri' if len(pr) > 4 and pr[4] == 'eu_morri' else ''
+        prim = 'matei' if len(pr) > 4 and pr[-1] == 'eu' else 'morri' if len(pr) > 4 and pr[-1] == 'eu_morri' else ''
         cl = str(x.get('clutch') or '')
         out.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), radar=rp.get('radar', ''), r=r, lado=x.get('lado', ''),
                         ganhou=_b(x.get('ganhou')), placar=x.get('placar_antes', ''), compra_meu=x.get('compra_meu', ''),
@@ -351,7 +353,7 @@ def rounds_busca(D, partidas, pasta):
                         eu_morreu=_b(x.get('eu_morreu')), primeiro=prim, clutch=cl, motivo=x.get('motivo', ''),
                         site=_site(rp.get('radar', ''), (rp.get('plant') or {}).get(r)), plant=r in (rp.get('plant') or {}),
                         vant_desperdicada=_b(x.get('f_vant_desperdicada')), eq_inferior=_b(x.get('f_eq_inferior')),
-                        nota=nota.get((k, r)), colegas=[c.split('|')[0] for c in rp.get('colegas', {}).get(r, [])]))
+                        nota=nota.get((k, r)), colegas=[c[0] for c in rp.get('colegas', {}).get(r, [])]))
     out.sort(key=lambda o: (o['partida'], o['r']))
     return out
 
@@ -367,7 +369,7 @@ def trilhas(partidas, pasta):
             lado, ganhou = rp['rounds'].get(r, ('', False))
             if pts:
                 out.append(dict(partida=k, mapa=p.get('mapa', ''), radar=rp['radar'], r=r, lado=lado, ganhou=ganhou, morreu=morreu,
-                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts, col='#'.join(rp['colegas'].get(r, [])), adv='#'.join(rp['advs'].get(r, []))))
+                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts, col=[list(c) for c in rp['colegas'].get(r, [])], adv=[list(c) for c in rp['advs'].get(r, [])]))
     return out
 
 
@@ -415,7 +417,9 @@ def round_detalhe(k, r, pasta):
 
 
 def oportunidades(D, partidas, pasta):
-    """Oportunidades de troca: um colega morreu com você vivo a até 15 m. Acerto = você matou o assassino em até 5 s."""
+    """Oportunidades de troca: um colega morreu com você vivo a até 15 m dele (distância no radar, sem andar).
+    condicao = o assassino também estava a até 25 m de você (estimativa: a demo não diz se havia linha de visão).
+    Acerto = você matou o assassino em até 5 s. Mortes de colegas fora disso vêm com status 'fora' e o motivo."""
     from .motor.mapdata import MD
     eu = {int(x['partida']): x.get('nome') for x in D('placar') if _b(x.get('eu'))}
     ks = [k for k in D('kills_all') if _b(k.get('valida')) and not _b(k.get('pos_round'))]
@@ -430,27 +434,41 @@ def oportunidades(D, partidas, pasta):
             continue
         md = MD.get(rp['radar'], {})
         esc = float(md.get('scale', 5)) * 0.0254  # metros por pixel do radar
+        andar = rp['radar'] in ('de_nuke', 'de_vertigo')  # mapas de vários andares: a distância no radar pode enganar
         for r, (pts, _m) in rp['trilha'].items():
-            col = {c.split('|')[0]: c.split('|', 1)[1].split(';') for c in rp['colegas'].get(r, [])}
+            col = {n_: p_.split(';') for n_, p_ in rp['colegas'].get(r, [])}
+            adv = {n_: p_.split(';') for n_, p_ in rp['advs'].get(r, [])}
             meus = pts.split(';')
             for k in por_round.get((kp, r), []):
                 if k['v'] not in col:
                     continue
                 t = float(k['t'])
                 i = int(t)
+                base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar)
                 vp = [q for q in col[k['v']][:i + 1] if q]
-                if i >= len(meus) or not vp:  # você já tinha morrido (ou sem posição)
+                if i >= len(meus):
+                    out.append(dict(base, status='fora', motivo='você já tinha morrido'))
+                    continue
+                if not vp:
+                    out.append(dict(base, status='inconc', motivo='sem a posição do colega'))
                     continue
                 if not meus[i]:
-                    out.append(dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, status='inconc', motivo='sem a sua posição'))
+                    out.append(dict(base, status='inconc', motivo='sem a sua posição'))
                     continue
                 ex, ey = map(float, meus[i].split(','))
                 vx, vy = map(float, vp[-1].split(','))
                 d = ((ex - vx) ** 2 + (ey - vy) ** 2) ** 0.5 * esc
                 if d > 15:
+                    out.append(dict(base, dist=round(d, 1), status='fora', motivo='colega a mais de 15 m de você'))
                     continue
+                ap = [q for q in adv.get(k['a'], [])[:i + 1] if q]
+                da = None
+                if ap:
+                    ax, ay = map(float, ap[-1].split(','))
+                    da = round(((ex - ax) ** 2 + (ey - ay) ** 2) ** 0.5 * esc, 1)
                 troca = next((x for x in por_round.get((kp, r), []) if x['a'] == eu[kp] and x['v'] == k['a'] and t <= float(x['t']) <= t + 5), None)
-                out.append(dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=round(d, 1), status='ok' if troca else 'erro',
+                out.append(dict(base, dist=round(d, 1), dist_ass=da, condicao=None if da is None else da <= 25,
+                                status='ok' if troca else 'erro',
                                 motivo=f"trocou em {float(troca['t']) - t:.1f} s" if troca else 'não matou o assassino em 5 s'))
     return out
 
@@ -572,7 +590,7 @@ def leitura(D, partidas, pasta):
         jog = defaultdict(dict)  # nome -> r -> pts
         for r in rounds:
             for c in rp['advs'].get(r, []):
-                n, s_ = c.split('|', 1)
+                n, s_ = c
                 jog[n][r] = _pts(s_)
         for n, R in jog.items():
             por_lado = defaultdict(list)  # lado dele -> [(r, lugar aos 25 s)]
@@ -697,7 +715,7 @@ def quiz_economia(D, partidas, pasta):
         rp = _rp(kp, pasta) or {}
         pos = []
         for c in (rp.get('advs') or {}).get(r, []):
-            n, s_ = c.split('|', 1)
+            n, s_ = c
             q = _em(_pts(s_), 20)
             if q:
                 pos.append([round(q[0]), round(q[1]), n])
@@ -755,7 +773,7 @@ def relogio(D, partidas, pasta):
                 tarde = pl is not None and pl > 70
                 out.append(dict(base, tipo='tr_ct_gastou' if len(cedo) >= 2 and tarde else 'tr_outros', t=pl if pl is not None else 0, n=len(cedo), tarde=tarde))
                 # lurk: 20 s ou mais a mais de 30 m de todo colega vivo, entre 10 e 70 s
-                cols = [_pts(c.split('|', 1)[1]) for c in rp['colegas'].get(r, [])]
+                cols = [_pts(c[1]) for c in rp['colegas'].get(r, [])]
                 longe = 0
                 for i in range(10, min(70, len(pts))):
                     q = pts[i]

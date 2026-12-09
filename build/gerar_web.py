@@ -160,6 +160,7 @@ corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <section class="card" id="mais-jogadas" data-aba="execs"><h2>Mais jogadas por mapa</h2><div data-draw="app-jogadas"></div></section>
 <section class="card" id="execs" data-aba="execs"><h2>Execs e táticas</h2><div data-draw="ex-taticas"></div></section>
 <section class="card" data-aba="config"><h2>Configurações</h2><div data-draw="app-config"></div></section>
+<section class="card" id="meus-dados" data-aba="config"><h2>Meus dados</h2><div data-draw="app-meus-dados"></div></section>
 </div>
 <script>
 // dados vêm do programa (servidor local), carregados só quando uma aba pede
@@ -225,7 +226,7 @@ window.CS_RADAR_FB = { ''' + ", ".join(f"{m}: '/radar/{m}.png'" for m in MAPAS) 
 '''
 html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css">' + corpo +
         '<script src="/web/js/d3.min.js"></script>' + ''.join(f'<script src="/web/js/{s}"></script>' for s in SCRIPTS) +
-        '<script src="/web/novidades.js"></script><script src="/web/app.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
+        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/meusdados.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
         'document.querySelectorAll(".abas button").forEach((b)=>{b.onclick=()=>window.abMostrar(b.dataset.para);});})();'
         'abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
 open(os.path.join(WEB, 'index.html'), 'w', encoding='utf-8').write(html)

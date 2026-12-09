@@ -287,6 +287,7 @@
       topo.append(f);
     }
     box.append(topo);
+    if (window.csEvidencia) window.csEvidencia(box, window.csEvNota(x));
     const g = el('div', 'nt-pils');
     const fmtV = (i) => (i.v == null ? '–' : `${fmt(i.v, Number.isInteger(+i.v) || i.suf === '%' ? 0 : Math.abs(i.v) < 2 ? 2 : 1)}${i.suf === '%' ? '%' : i.suf || ''}`);
     for (const p of x.pilares) {
@@ -820,13 +821,14 @@
     const medH = hist.length ? hist.reduce((a, p) => a + p.mediana, 0) / hist.length : null;
     const tl = el('div', 'rc-top');
     const kpi = (rot, v, sub) => { const c = el('div', 'ai-kpi'); c.append(el('div', 'ai-kpi-l', rot), el('div', 'ai-kpi-v', v)); if (sub) c.append(el('div', 'ai-dica', sub)); tl.append(c); };
-    kpi('Reação mediana', pp && pp.mediana != null ? `${fmt(pp.mediana, 2)} s` : '—', medH != null ? `sua média: ${fmt(medH, 2)} s` : '');
+    kpi('Tempo estimado do contato ao 1º tiro', pp && pp.mediana != null ? `${fmt(pp.mediana, 2)} s` : '—', medH != null ? `sua média: ${fmt(medH, 2)} s` : '');
     const histD = R.data.partidas.filter((p) => p.mediana_dano != null);
     const medD = histD.length ? histD.reduce((a, p) => a + p.mediana_dano, 0) / histD.length : null;
     kpi('Tempo até o 1º dano', pp && pp.mediana_dano != null ? `${fmt(pp.mediana_dano, 2)} s` : '—', medD != null ? `sua média: ${fmt(medD, 2)} s · do inimigo aparecer até você acertar` : 'do inimigo aparecer até você acertar');
     kpi('Duelos medidos', String(ds.length), `${pp ? pp.prefire : 0} já atirando · ${pp ? pp.lentas : 0} lentos ou sem tiro`);
     kpi('Vitória reagindo rápido', pp && pp.venceu_rapida != null ? `${pp.venceu_rapida}%` : '—', pp && pp.venceu_lenta != null ? `reagindo devagar: ${pp.venceu_lenta}%` : '');
     box.append(tl);
+    if (window.csEvidencia) { const ev = el('div', 'ev-par'); window.csEvidencia(ev, window.csEvReacao('tiro', pp, ds)); const e2 = window.csEvidencia(ev, window.csEvReacao('dano', pp, ds)); e2.querySelector('summary').textContent = 'Como foi calculado? (1º dano)'; ev.firstChild.querySelector('summary').textContent = 'Como foi calculado? (1º tiro)'; box.append(ev); }
     const barra = el('div', 'rc-barra');
     for (const [c, [rot, cor]] of Object.entries(CLS_R)) {
       const n = ds.filter((d) => d.cls === c).length; if (!n) continue;
@@ -1256,7 +1258,7 @@
   const CR_PAL = ['#7cc4ff', '#f0a640', '#5fcf8a', '#e66a6a', '#c58cff', '#facc15', '#4dd0c8', '#ff8fb1', '#a3e635', '#fb923c'];
   const crCh = (x) => (x.nome_pro ? `${x.partida}|${x.r}|${x.nome_pro}` : `${x.partida}|${x.r}`);
   const crChR = (x) => `${x.partida}|${x.r}`;
-  const crSep = (txt) => String(txt || '').split('#').filter(Boolean).map((c) => { const i = c.indexOf('|'); return { nome: c.slice(0, i), pts: crPts(c.slice(i + 1)) }; });
+  const crSep = (v) => (Array.isArray(v) ? v.map(([nome, pts]) => ({ nome, pts: crPts(pts) })) : String(v || '').split('#').filter(Boolean).map((c) => { const i = c.lastIndexOf('|'); return { nome: c.slice(0, i), pts: crPts(c.slice(i + 1)) }; }));
   const crPts = (s) => String(s || '').split(';').map((p) => (p ? p.split(',').map(Number) : null));
   const dentroRet = (p, R) => p && p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.y0 && p[1] <= R.y1;
   const COMPRA_N = { pistol: 'pistol', eco: 'eco', force: 'force', semi: 'semi', full: 'cheia' };
@@ -1684,17 +1686,17 @@
     const info = {}; for (const x of B.data) info[crCh(x)] = x;
     const ORD = ord();
     const vazio = (v) => v == null || v === '' || v === 'None';
-    const out = [];
+    const out = []; const fora = [];
     const add = (o) => out.push({ ...o, ordem: ORD[+o.partida] != null ? ORD[+o.partida] : +o.partida, mapa: (info[crCh(o)] || {}).mapa || '' });
-    if (k === 'troca') for (const o of O.data) add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você · ${o.motivo}` });
+    if (k === 'troca') for (const o of O.data) { if (o.status === 'fora') { fora.push(o); continue; } add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, andar_incerto: o.andar_incerto, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${o.dist_ass != null ? ` · assassino a ${fmt(o.dist_ass, 0)} m` : ''} · ${o.motivo}` }); }
     else for (const l of L.data) {
       if (l.tipo !== 'duelo' || !info[crCh(l)]) continue;
       const base = { partida: l.partida, r: l.r, t: +l.t0 - 3, lid: l.id };
-      if (k === 'perto') { if (+l.vivos_meu < 2) continue; if (vazio(l.colega_m)) add({ ...base, status: 'inconc', txt: 'sem a posição do colega' }); else add({ ...base, status: +l.colega_m <= 10 ? 'ok' : 'erro', txt: `colega mais perto a ${fmt(+l.colega_m, 0)} m · ${l.resultado}` }); }
+      if (k === 'perto') { if (+l.vivos_meu < 2) { fora.push({ motivo: 'duelos sem colega vivo' }); continue; } if (vazio(l.colega_m)) add({ ...base, status: 'inconc', txt: 'sem a posição do colega' }); else add({ ...base, status: +l.colega_m <= 10 ? 'ok' : 'erro', txt: `colega mais perto a ${fmt(+l.colega_m, 0)} m · ${l.resultado}` }); }
       if (k === 'gran') { if (l.eu_gran === 'None') { add({ ...base, status: 'inconc', txt: 'inventário desconhecido' }); continue; } if (vazio(l.eu_gran)) continue; add({ ...base, status: !vazio(l.util_minha) ? 'ok' : 'erro', txt: `tinha ${l.eu_gran}${!vazio(l.util_minha) ? ' · ' + String(l.util_minha).split('|')[0] : ''} · ${l.resultado}` }); }
-      if (k === 'flash') { const i = info[crCh(l)]; if (i.lado !== 'TR') continue; const fl = G.data.find((g) => g.tipo === 'flash' && +g.partida === +l.partida && +g.r === +l.r && g.lado === 'TR' && +g.t >= +l.t0 - 3 && +g.t <= +l.t0 + 0.3); add({ ...base, status: fl ? 'ok' : 'erro', txt: fl ? `flash de ${fl.quem} estourou ${fmt(+l.t0 - +fl.t, 1)} s antes · ${l.resultado}` : `sem flash · ${l.resultado}` }); }
+      if (k === 'flash') { const i = info[crCh(l)]; if (i.lado !== 'TR') { fora.push({ motivo: 'duelos no lado CT (a meta é do lado TR)' }); continue; } const fl = G.data.find((g) => g.tipo === 'flash' && +g.partida === +l.partida && +g.r === +l.r && g.lado === 'TR' && +g.t >= +l.t0 - 3 && +g.t <= +l.t0 + 0.3); add({ ...base, status: fl ? 'ok' : 'erro', fl, txt: fl ? `flash de ${fl.quem} estourou ${fmt(+l.t0 - +fl.t, 1)} s antes · ${l.resultado}` : `sem flash · ${l.resultado}` }); }
     }
-    return out.sort((a, b) => a.ordem - b.ordem || a.r - b.r);
+    const r = out.sort((a, b) => a.ordem - b.ordem || a.r - b.r); r.fora = fora; return r;
   }
   const LST = { estudados: () => new Set(LS.le('cs-estudados', [])), marca: (id) => { const s_ = LS.le('cs-estudados', []); if (!s_.includes(id)) { s_.push(id); LS.grava('cs-estudados', s_); } } };
 
@@ -1953,7 +1955,9 @@
       det.append(el('b', null, `${rot} (${xs.length})`));
       for (const c of xs.slice(-8).reverse()) { const b = el('button', 'ai-linkb mt2-caso', `${c.mapa} · partida ${c.partida} round ${c.r} · ${c.txt}`); b.type = 'button'; b.onclick = () => verReplay(c.partida, c.r, c.t); det.append(b); }
     }
-    card.append(det); box.append(card);
+    card.append(det);
+    if (window.csEvidencia && window.csEvMeta) window.csEvidencia(card, window.csEvMeta(k, m, { usa, dep, ant, fora: cs.fora || [] }));
+    box.append(card);
   };
 
   // ======================================================================
@@ -2354,6 +2358,26 @@
     const L = Object.values(grupos).sort((a, b) => b.itens.length - a.itens.length);
     const top = el('div', 'cr-cont'); top.append(el('b', null, `${N} rounds de ${JR.lado} elegíveis`), el('span', 'ai-dica', ` · ${nP} ${JR.fonte === 'pro' ? 'demo' : 'partida'}${nP === 1 ? '' : 's'} · ${JR.fonte === 'meu' ? (JR.persp === 'nos' ? 'seu time' : JR.persp === 'eles' ? 'adversários' : 'os dois') : (JR.time || 'os dois times')} no ${JR.lado} · ordenado por quantas vezes apareceu`));
     box.append(top);
+    if (window.csEvidencia) {
+      const fs = (f) => J.data.filter((x) => x.fonte === f && x.mapa === JR.mapa).length;
+      const comTag = RS.filter((x) => jrTags(x, JR.lado).some((t) => !JR.fase || t.fase === JR.fase)).length;
+      const nCat = fichas.filter((f) => f.mapa === JR.mapa && f.lado === JR.lado).length;
+      const fix = Object.keys(LS.le('cs-jog-fix', {})).filter((c) => c.endsWith('|' + JR.lado)).length;
+      const ga = JR.aberto && grupos[JR.aberto];
+      window.csEvidencia(box, {
+        id: 'ranking-' + JR.fonte,
+        definicao: `Frequência = rounds de ${JR.lado} em que a jogada foi reconhecida ÷ rounds de ${JR.lado} elegíveis com os filtros. Um round pode ter mais de uma tag (por exemplo, "execução no B" e "com flash de entrada"), por isso as porcentagens somadas podem passar de 100%.`,
+        base: [['Fonte', JR.fonte === 'meu' ? 'suas partidas' : 'demos profissionais'], ['Mapa e lado', `${JR.mapa} · ${JR.lado}`], ['Compra', `${JR.compra || 'todas'} (do ${outro}: ${JR.compraOutro || 'todas'})`], ['Fase', JR.fase ? FASE_N[JR.fase] : 'todas'], ['Perspectiva', JR.fonte === 'meu' ? JR.persp : (JR.time || 'os dois times')]],
+        referencia: 'contagem simples, sem comparação',
+        num: comTag, den: N, partidas: nP, unidade: ['round classificado', 'rounds classificados'], estado: N ? undefined : 'zero_oport',
+        categorias: [{ rot: 'Rounds neste mapa nas suas partidas', n: fs('meu') }, { rot: 'Rounds neste mapa nas demos profissionais', n: fs('pro') },
+          { rot: 'Fichas do catálogo profissional neste mapa e lado', n: nCat, def: `o catálogo (${fichas.length} fichas ao todo) mede quanto conteúdo existe para estudar, não com que frequência a jogada é usada` },
+          { rot: 'Correções manuais de tags suas neste lado', n: fix, def: 'tags que você tirou ou pôs à mão entram na contagem' }],
+        excluidos: [{ motivo: 'rounds elegíveis sem nenhuma jogada reconhecida (cobertura da classificação)', n: N - comTag }],
+        natureza: ['registro', 'regra'], limites: ['As tags vêm de regras sobre posições, granadas, plant e mortes: são interpretação, não o que o time combinou.', ...(JR.mapa === 'Nuke' ? ['Na Nuke o programa não usa a distância até o centro do bomb (os bombs ficam um sobre o outro); usa o ponto do plant.'] : [])],
+        casos: ga ? ga.itens.map((o) => ({ k: o.x.k, r: o.x.r, t: +(o.t.t || 0), st: o.x.vencedor === JR.lado ? 'ok' : 'erro', rot: `${ga.rot} · ${o.x.k >= 900 ? 'pro' : 'partida'} ${o.x.k} · R${o.x.r}` })) : [],
+      });
+    }
     if (!L.length) { box.append(el('p', 'note', 'Nenhuma jogada com esses filtros.')); return; }
     const catN = (id) => { const tp = CAT_TIPO[id.split('_')[0]]; if (!tp) return null; return { tp, n: fichas.filter((f) => f.mapa === JR.mapa && f.lado === JR.lado && f.tipo === tp).length }; };
     const tab = el('div', 'jr-tab');

@@ -7,7 +7,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import analisador, atualizador, config
+from . import analisador, atualizador, backup, config
 from .motor.recursos import recurso, web
 from .versao import VERSAO
 
@@ -326,6 +326,10 @@ class H(BaseHTTPRequestHandler):
             return self._env(200, {'n': config.contar_demos((q.get('pasta') or [''])[0])})
         if p == '/api/atualizacao':
             return self._env(200, atualizador.verificar())
+        if p == '/api/assinaturas':  # k local → assinatura da demo (backup e religação de dados)
+            return self._env(200, backup.assinaturas())
+        if p == '/api/backup/lista':
+            return self._env(200, backup.lista())
         return self._env(404, {'erro': 'não encontrado'})
 
     def do_POST(self):
@@ -372,6 +376,22 @@ class H(BaseHTTPRequestHandler):
         if p == '/api/erro_js':  # erro na tela: vai para o registro.txt
             print('ERRO NA TELA:', str(corpo.get('msg', ''))[:2000])
             return self._env(200, {'ok': True})
+        if p == '/api/backup/salvar':
+            try:
+                r = backup.salvar(corpo.get('nome'), corpo.get('texto'))
+                if r.get('pasta') and corpo.get('abrir'):
+                    try:
+                        os.startfile(r['pasta'])  # só existe no Windows
+                    except Exception:
+                        pass
+                return self._env(200, r)
+            except OSError as e:
+                return self._env(200, {'erro': str(e)})
+        if p == '/api/backup/ler':
+            try:
+                return self._env(200, backup.ler(corpo.get('nome')))
+            except OSError as e:
+                return self._env(200, {'erro': str(e)})
         if p == '/api/analisar':
             return self._env(200, {'iniciou': analisador.analisar_tudo()})
         if p == '/api/atualizar':

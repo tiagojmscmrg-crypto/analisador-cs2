@@ -10,6 +10,7 @@ import traceback
 import numpy as np
 import pandas as pd
 
+from . import flash_efeito as FE
 from . import lugares
 from .recursos import recurso
 from .winprob import rounds_of
@@ -621,28 +622,23 @@ def granadas(c):
             o['ali_cego_s'] = round(float(ali.blind_duration.sum()), 1)
             o['eu_cego'] = round(float(b[b.user_name == quem].blind_duration.sum()), 1)
             o['cegos_nomes'] = ', '.join(f'{n} {dd:.1f}s' for n, dd in zip(b.user_name, b.blind_duration) if dd >= 1)
-            cont, ainda = [], 0
-            for n, dd, tb in zip(ini_.user_name, ini_.blind_duration, ini_.tick):
-                if dd < 1:
-                    continue
-                lim = t + 6 * 64
-                hh = hurt[(hurt.tick > t) & (hurt.tick <= lim) & (
-                    ((hurt.attacker_name == n) & pd.Series([tmv(v) == meu_tm for v in hurt.user_name], index=hurt.index, dtype=bool)) |
-                    ((hurt.user_name == n) & pd.Series([tmv(a_) == meu_tm for a_ in hurt.attacker_name], index=hurt.index, dtype=bool)))]
-                ff = tiros[(tiros.user_name == n) & (tiros.tick > t) & (tiros.tick <= lim)]
-                cs = [int(x_) for x_ in list(hh.tick[:1]) + list(ff.tick[:1])]
-                if not cs:
-                    cont.append(f'{n}: sem contato em 6 s')
-                    continue
-                cc = min(cs)
-                resta = (int(tb) + dd * 64 - cc) / 64
-                if resta > 0:
-                    ainda += 1
-                    cont.append(f'{n}: contato com {resta:.1f} s de cegueira restante'.replace('.', ','))
-                else:
-                    cont.append(f'{n}: a cegueira acabou {-resta:.1f} s antes do contato'.replace('.', ','))
-            o['cego_contato'] = '; '.join(cont)
-            o['contato_cego'] = ainda
+            lim = t + 6 * 64
+            hh = hurt[(hurt.tick > t) & (hurt.tick <= lim)]
+            ff = tiros[(tiros.tick > t) & (tiros.tick <= lim)]
+            mm = mortes[mortes.tick > t]
+            efs = FE.efeitos_flash(
+                t, ent, quem, meu_tm,
+                [dict(tick=int(x.tick), user=x.user_name, dur=float(x.blind_duration), ent=ent) for x in b.itertuples()],
+                [dict(tick=int(x.tick), att=x.attacker_name, vit=x.user_name) for x in hh.itertuples()],
+                [dict(tick=int(x.tick), user=x.user_name) for x in ff.itertuples()],
+                [dict(tick=int(x.tick), att=x.attacker_name, vit=x.user_name, assister=getattr(x, 'assister_name', None),
+                      flash=bool(getattr(x, 'assistedflash', False))) for x in mm.itertuples()],
+                tmv)
+            o['cego_contato'] = FE.texto_contato(efs)
+            o['contato_cego'] = sum(1 for e in efs if e['contato'] == 'cego')
+            o['mortos_cegos'] = sum(1 for e in efs if e['morto_cego'])
+            o['assist_oficial'] = sum(1 for e in efs if e['assist_oficial'])
+            o['efeitos'] = json.dumps(efs, ensure_ascii=False)
             o['ocorr'] = int(len(b))
             o['ocorr_ini'] = int(len(ini_))
             o['ocorr_ali'] = int(len(ali))

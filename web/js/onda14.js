@@ -67,6 +67,7 @@
   function toca(p, i) {
     PL.tocando = p.id; PL.i = Math.max(0, Math.min(i, p.itens.length - 1));
     const it = p.itens[PL.i]; if (!it) return;
+    if (typeof it.k === 'string') { const prox = p.itens.findIndex((x, j) => j > PL.i && typeof x.k !== 'string'); if (prox > 0) return toca(p, prox); return; } // lance de backup cuja partida ainda não está neste PC
     window.abMostrar('replay');
     window.rpIrPara(+it.r, +it.t, +it.k, false);
     const sec = document.getElementById('replay'); if (sec) sec.scrollIntoView({ block: 'start' });
@@ -117,7 +118,8 @@
         const ul = el('div', 'so-lista');
         p.itens.forEach((it, i) => {
           const r = el('div', 'so-it pl14-it');
-          r.append(el('span', 'so-sw', String(i + 1)), el('span', 'so-tx', `${it.rot || `#${it.k} R${it.r}`} · ${rel(it.k, it.r, it.t + 3)}`));
+          const ag = window.csPartidaAguardando && window.csPartidaAguardando(it.k);
+          r.append(el('span', 'so-sw', String(i + 1)), el('span', 'so-tx', ag ? `${it.rot || `R${it.r}`} · ⏳ Aguardando demo: ${ag}` : `${it.rot || `#${it.k} R${it.r}`} · ${rel(it.k, it.r, it.t + 3)}`));
           const mv = (d) => { const L2 = lista(); const q = L2.find((x) => x.id === p.id); const j = i + d; if (!q || j < 0 || j >= q.itens.length) return; [q.itens[i], q.itens[j]] = [q.itens[j], q.itens[i]]; grava(L2); };
           const up = el('button', 'db-mc-ver', '↑'); up.setAttribute('aria-label', 'Subir'); up.disabled = i === 0; up.onclick = () => mv(-1);
           const dn = el('button', 'db-mc-ver', '↓'); dn.setAttribute('aria-label', 'Descer'); dn.disabled = i === p.itens.length - 1; dn.onclick = () => mv(1);
