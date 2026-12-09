@@ -306,3 +306,15 @@ body.cs-sem-partidas #ab-ctl{display:none!important}
 .cs .rl-it{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03)}.cs .rl-it.al{border-left:3px solid #f0a640}
 .cs .rl-ih{display:flex;justify-content:space-between;gap:10px;font-size:13px}.cs .rl-ih b{font-size:15px;white-space:nowrap}
 .cs .rl-rs{display:flex;flex-wrap:wrap;gap:3px}.cs .la-r.v{border-color:rgba(95,207,138,.6)}.cs .la-r.d{border-color:rgba(230,106,106,.6)}
+
+.cs .jr-tab{display:flex;flex-direction:column;gap:4px}
+.cs .jr-row{display:grid;grid-template-columns:28px minmax(200px,1.6fr) 80px 1fr 170px 170px;gap:10px;align-items:center;width:100%;text-align:left;font:inherit;font-size:13px;color:inherit;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:7px 10px;cursor:pointer}
+.cs .jr-row:hover,.cs .jr-row.on{border-color:#e05a8a}.cs .jr-pos{font-weight:800;color:#9aa;text-align:center}.cs .jr-n{font-weight:700;font-variant-numeric:tabular-nums}.cs .jr-cat{color:#f3dc8a;font-size:12px}
+.cs .jr-bar{height:8px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden}.cs .jr-bar i{display:block;height:100%;background:#e05a8a}
+.cs .jr-v{font-size:12px}
+.cs .jr-det{margin:2px 0 8px 38px;padding:10px 12px;border-left:3px solid #e05a8a;background:rgba(224,90,138,.05);border-radius:0 8px 8px 0;display:flex;flex-direction:column;gap:8px}
+.cs .jr-det .pl3-bs{display:flex;flex-wrap:wrap;gap:6px}.cs .jr-det .ai-tre-b{width:auto}
+.cs .jr-rs{display:flex;flex-direction:column;gap:3px}.cs .jr-ri2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cs .jr-ri2.v .la-r:first-child{border-color:rgba(95,207,138,.6)}.cs .jr-ri2.d .la-r:first-child{border-color:rgba(230,106,106,.6)}
+.cs .jr-resp{display:flex;flex-direction:column;gap:3px}.cs .jr-ri{display:grid;grid-template-columns:1fr 50px 160px;gap:10px;font-size:13px;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.03)}
+.cs .jr-ed{padding:8px;border:1px dashed var(--color-border-line);border-radius:8px;display:flex;flex-direction:column;gap:6px}
+@media (max-width:900px){.cs .jr-row{grid-template-columns:24px 1fr 60px}.cs .jr-row .jr-bar,.cs .jr-row .jr-v,.cs .jr-row .ai-dica{grid-column:2/4}}

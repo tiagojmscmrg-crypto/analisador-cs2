@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit', 'leitura', 'quiz_eco', 'relogio']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit', 'leitura', 'quiz_eco', 'relogio', 'jogadas_rank']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -2283,6 +2283,158 @@
     const g = el('div', 'rl-g'); g.append(ct, tr); box.append(g);
     box.append(el('p', 'note', 'Os botões são os rounds que formam cada conta (verde = vencido, vermelho = perdido); clique para ver no replay. Com poucas partidas os números mudam bastante: trate como pista.'));
   });
+
+  // ---------- Mais jogadas por mapa (Execs e táticas) ----------
+  const JR = { fonte: 'meu', mapa: '', lado: 'TR', persp: 'todos', time: '', compra: '', compraOutro: '', fase: '', aberto: '', resp: false, edita: '' };
+  const FASE_N = { abertura: 'Abertura', meio: 'Meio do round', entrada: 'Entrada / contenção', posplant: 'Pós-plant' };
+  const CAT_TIPO = { exec: 'Execute', split: 'Split', pressao: 'Fake', rush: 'Rush' };
+  const jrFix = () => LS.le('cs-jog-fix', {});
+  const jrChave = (x, lado) => `${x.fonte}|${x.k}|${x.r}|${lado}`;
+  const jrTags = (x, lado) => {
+    const f = jrFix()[jrChave(x, lado)] || {};
+    const base = (x.tags[lado] || []).filter((t) => !(f.rem || []).includes(t.id));
+    for (const rot of f.add || []) base.push({ id: 'manual_' + norm(rot), rot, fase: 'meio', t: null, det: 'marcada por você' });
+    return base;
+  };
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\W+/g, '_');
+  const outroLado = (l) => (l === 'TR' ? 'CT' : 'TR');
+  const COMPRA_OP = [['', 'qualquer'], ['pistol', 'pistol'], ['eco', 'eco'], ['force', 'force'], ['cheia', 'cheia']];
+  dash.draw('app-jogadas', (box) => {
+    const J = dash.data('jogadas_rank'), C = dash.data('catalogo');
+    if (J.status !== 'ok' || !J.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const redes = () => dash.draw('app-jogadas');
+    const fz = el('div', 'cp-ctl');
+    for (const [v, r] of [['meu', 'Minhas partidas'], ['pro', 'Demos profissionais'], ['cat', 'Catálogo profissional']]) { const b = el('button', 'cp-bt' + (JR.fonte === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { JR.fonte = v; JR.aberto = ''; JR.time = ''; redes(); }; fz.append(b); }
+    box.append(fz);
+    const mk = (opts, val, on) => { const s_ = el('select'); for (const [v, r] of opts) s_.append(new Option(r, v)); s_.value = val; s_.onchange = () => { on(s_.value); JR.aberto = ''; redes(); }; return s_; };
+    const fichas = (C.status === 'ok' && C.data && C.data.fichas) || [];
+    // mapas da fonte
+    const rs0 = J.data.filter((x) => x.fonte === JR.fonte);
+    const cont = {}; if (JR.fonte === 'cat') for (const f of fichas) cont[f.mapa] = (cont[f.mapa] || 0) + 1; else for (const x of rs0) cont[x.mapa] = (cont[x.mapa] || 0) + 1;
+    const mapas = Object.keys(cont).sort((a, b) => cont[b] - cont[a]);
+    if (!mapas.length) { box.append(el('p', 'note', JR.fonte === 'pro' ? 'Nenhuma demo profissional na pasta ainda (além da de exemplo, que deveria aparecer aqui).' : 'Nenhuma partida analisada ainda.')); return; }
+    if (!mapas.includes(JR.mapa)) JR.mapa = mapas[0];
+    const f1 = el('div', 'br-ctl');
+    f1.append(mk(mapas.map((m) => [m, `${m} (${cont[m]} ${JR.fonte === 'cat' ? 'fichas' : 'rounds'})`]), JR.mapa, (v) => { JR.mapa = v; JR.time = ''; }));
+    f1.append(mk([['TR', 'lado TR'], ['CT', 'lado CT']], JR.lado, (v) => { JR.lado = v; }));
+    if (JR.fonte === 'cat') {
+      box.append(f1);
+      const F = fichas.filter((f) => f.mapa === JR.mapa && f.lado === JR.lado);
+      const tp = {}; for (const f of F) tp[f.tipo] = (tp[f.tipo] || 0) + 1;
+      const tab = el('div', 'jr-tab');
+      for (const [t, n] of Object.entries(tp).sort((a, b) => b[1] - a[1])) {
+        const it = el('div', 'jr-row'); it.append(el('b', null, t), el('span', 'jr-n', `${n} exemplo${n === 1 ? '' : 's'}`));
+        const b = el('button', 'ai-tre-b', 'Abrir no catálogo'); b.type = 'button'; b.onclick = () => abreCatalogo(JR.mapa, JR.lado, t); it.append(b); tab.append(it);
+      }
+      if (!F.length) tab.append(el('p', 'note', `Nenhuma ficha de ${JR.lado} na ${JR.mapa} no catálogo.`));
+      box.append(tab, el('p', 'note', `${F.length} fichas de ${JR.lado} na ${JR.mapa}. O catálogo diz quantos exemplos de cada jogada existem para estudar, não com que frequência ela é usada: para frequência, use Minhas partidas ou Demos profissionais.`));
+      return;
+    }
+    const outro = outroLado(JR.lado);
+    if (JR.fonte === 'meu') f1.append(mk([['todos', 'feitas por vocês e contra vocês'], ['nos', 'feitas pelo seu time'], ['eles', 'feitas contra vocês']], JR.persp, (v) => { JR.persp = v; }));
+    else { const times = [...new Set(rs0.filter((x) => x.mapa === JR.mapa).map((x) => x.times[JR.lado]))].filter(Boolean).sort(); f1.append(mk([['', 'os dois times'], ...times.map((t) => [t, t])], JR.time, (v) => { JR.time = v; })); }
+    f1.append(el('span', 'ai-dica', `compra do ${JR.lado}`), mk(COMPRA_OP, JR.compra, (v) => { JR.compra = v; }), el('span', 'ai-dica', `do ${outro}`), mk(COMPRA_OP, JR.compraOutro, (v) => { JR.compraOutro = v; }));
+    f1.append(mk([['', 'todas as fases'], ...Object.entries(FASE_N)], JR.fase, (v) => { JR.fase = v; }));
+    box.append(f1);
+    const ok = (x) => x.mapa === JR.mapa && (JR.fonte !== 'meu' || JR.persp === 'todos' || x.times[JR.lado] === (JR.persp === 'nos' ? 'Seu time' : 'Adversário')) && (JR.fonte !== 'pro' || !JR.time || x.times[JR.lado] === JR.time)
+      && (!JR.compra || x.compra[JR.lado] === JR.compra) && (!JR.compraOutro || x.compra[outro] === JR.compraOutro);
+    const RS = rs0.filter(ok);
+    const N = RS.length; const nP = new Set(RS.map((x) => x.k)).size;
+    const grupos = {};
+    for (const x of RS) {
+      const vistos = new Set();
+      for (const t of jrTags(x, JR.lado)) {
+        if (JR.fase && t.fase !== JR.fase) continue;
+        if (vistos.has(t.id)) continue; vistos.add(t.id);
+        const g = grupos[t.id] || (grupos[t.id] = { id: t.id, rot: t.rot, fase: t.fase, itens: [] });
+        g.itens.push({ x, t });
+      }
+    }
+    const L = Object.values(grupos).sort((a, b) => b.itens.length - a.itens.length);
+    const top = el('div', 'cr-cont'); top.append(el('b', null, `${N} rounds de ${JR.lado} elegíveis`), el('span', 'ai-dica', ` · ${nP} ${JR.fonte === 'pro' ? 'demo' : 'partida'}${nP === 1 ? '' : 's'} · ${JR.fonte === 'meu' ? (JR.persp === 'nos' ? 'seu time' : JR.persp === 'eles' ? 'adversários' : 'os dois') : (JR.time || 'os dois times')} no ${JR.lado} · ordenado por quantas vezes apareceu`));
+    box.append(top);
+    if (!L.length) { box.append(el('p', 'note', 'Nenhuma jogada com esses filtros.')); return; }
+    const catN = (id) => { const tp = CAT_TIPO[id.split('_')[0]]; if (!tp) return null; return { tp, n: fichas.filter((f) => f.mapa === JR.mapa && f.lado === JR.lado && f.tipo === tp).length }; };
+    const tab = el('div', 'jr-tab');
+    L.forEach((g, i) => {
+      const n = g.itens.length, v = g.itens.filter((o) => o.x.vencedor === JR.lado).length, np = new Set(g.itens.map((o) => o.x.k)).size;
+      const row = el('button', 'jr-row' + (JR.aberto === g.id ? ' on' : '')); row.type = 'button';
+      const bar = el('span', 'jr-bar'); const bi = el('i'); bi.style.width = (100 * n / Math.max(1, N)) + '%'; bar.append(bi);
+      row.append(el('span', 'jr-pos', String(i + 1)), el('span', 'jr-rot', null), el('span', 'jr-n', `${n} de ${N}`), bar, el('span', 'jr-v', `${v} de ${n} vencidos (${Math.round(100 * v / n)}%)`), el('span', 'ai-dica', `${np} ${JR.fonte === 'pro' ? 'demo' : 'partida'}${np === 1 ? '' : 's'} · ${FASE_N[g.fase]}`));
+      row.querySelector('.jr-rot').append(el('b', null, g.rot));
+      const cn = catN(g.id); if (cn && cn.n) row.querySelector('.jr-rot').append(el('span', 'jr-cat', ` · ${cn.n} no catálogo`));
+      row.onclick = () => { JR.aberto = JR.aberto === g.id ? '' : g.id; JR.resp = false; JR.edita = ''; redes(); };
+      tab.append(row);
+      if (JR.aberto === g.id) tab.append(detalhe(g, N, cn));
+    });
+    box.append(tab);
+    box.append(el('p', 'note', 'Reconhecido por regras, só com o que a demo registra: rush (plant antes de 35 s ou 3 TR juntos no primeiro contato antes de 20 s), exec (3 ou mais granadas do TR no bomb nos 20 s antes do plant), split (TR chegando ao bomb por 2 ou mais caminhos separados), pressão no outro bomb (2 ou mais granadas lá antes do plant; a intenção de enganar só você confirma), lurk (20 s a mais de 30 m de todo colega), formação do CT aos 20 s, avanço por informação, granadas para atrasar, rotação, retake (CTs indo para o bomb nos 12 s depois do plant) ou guardar. Um round pode ter várias etiquetas. Na Nuke, sem o andar, o programa não separa o A do B. Errou? Abra a jogada e use ✎ no round para corrigir.'));
+  });
+  function abreCatalogo(mapa, lado, tipo) {
+    const X = window.csExecs && window.csExecs.EX; if (!X) return;
+    X.secao = 'cat'; X.tat = null; X.cat = Object.assign({}, X.cat || {}, { mapa, lado, tipo, eco: '', cob: '', q: '', pag: 0, aberta: null });
+    window.abMostrar('execs'); dash.draw('ex-taticas');
+    setTimeout(() => { const s_ = document.getElementById('execs'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 150);
+  }
+  function detalhe(g, N, cn) {
+    const w = el('div', 'jr-det');
+    const outro = outroLado(JR.lado);
+    const bs = el('div', 'pl3-bs');
+    const b1 = el('button', 'hr-b1', JR.resp ? 'Ver os rounds' : `Como o ${outro} respondeu?`); b1.type = 'button'; b1.onclick = () => { JR.resp = !JR.resp; dash.draw('app-jogadas'); };
+    const b2 = el('button', 'ai-tre-b', 'Treinar contra isso'); b2.type = 'button'; b2.onclick = () => treinar(g);
+    const b3 = el('button', 'ai-tre-b', '+ Playlist'); b3.type = 'button';
+    b3.onclick = () => { const P = LS.le('cs-playlists-v1', []); P.unshift({ id: 'P' + Date.now(), nome: `${JR.mapa} · ${g.rot}`, em: new Date().toISOString(), itens: g.itens.slice(0, 60).map((o) => ({ k: o.x.k, r: o.x.r, t: Math.max(0, (o.t.t || 0) - 5), rot: `${o.x.data || ''} R${o.x.r} · ${g.rot}`, em: new Date().toISOString() })) }); LS.grava('cs-playlists-v1', P); try { dash.draw('pl14-lista'); } catch (e) { /* */ } b3.textContent = '✓ Playlist criada (aba Replay)'; };
+    bs.append(b1, b2, b3);
+    if (g.itens.length >= 2) { const b4 = el('button', 'ai-tre-b', 'Comparar 2 lado a lado'); b4.type = 'button'; b4.onclick = () => { const [a, b] = g.itens; CR.fonte = JR.fonte === 'pro' ? 'pro' : 'meu'; CR.mapa = JR.mapa; CR.ret = null; CR.ab = [`${a.x.k}|${a.x.r}`, `${b.x.k}|${b.x.r}`]; CR.t = 0; window.abMostrar('comparar'); setTimeout(() => { dash.draw('app-comparar-ab'); const s_ = document.getElementById('comparar-ab'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 300); }; bs.append(b4); }
+    if (cn && cn.n) { const b5 = el('button', 'ai-tre-b', `Ver os ${cn.n} exemplos no catálogo`); b5.type = 'button'; b5.onclick = () => abreCatalogo(JR.mapa, JR.lado, cn.tp); bs.append(b5); }
+    w.append(bs);
+    if (JR.resp) {
+      const rsp = {};
+      for (const o of g.itens) for (const t of jrTags(o.x, outro)) { const q = rsp[t.id] || (rsp[t.id] = { rot: t.rot, n: 0, v: 0 }); q.n += 1; if (o.x.vencedor === outro) q.v += 1; }
+      const L = Object.values(rsp).sort((a, b) => b.n - a.n).slice(0, 8);
+      w.append(el('div', 'ai-dica', `O que o ${outro} fez nesses mesmos ${g.itens.length} rounds (e quanto ganhou com cada resposta):`));
+      const t = el('div', 'jr-resp');
+      for (const q of L) { const r = el('div', 'jr-ri'); r.append(el('span', null, q.rot), el('b', null, `${q.n}x`), el('span', 'ai-dica', `${q.v} vencidos pelo ${outro}`)); t.append(r); }
+      w.append(t);
+      return w;
+    }
+    const lst = el('div', 'jr-rs');
+    for (const o of g.itens) {
+      const it = el('div', 'jr-ri2 ' + (o.x.vencedor === JR.lado ? 'v' : 'd'));
+      const b = el('button', 'la-r', `${o.x.data ? o.x.data + ' · ' : ''}R${o.x.r}${o.x.vencedor === JR.lado ? ' · V' : ' · D'}`); b.type = 'button'; b.title = 'Abrir no replay 5 s antes';
+      b.onclick = () => verReplay(o.x.k, o.x.r, Math.max(0, (o.t.t || 0) - 5));
+      it.append(b, el('span', 'ai-dica', [o.t.det, `${o.x.times[JR.lado]}`, `compra ${o.x.compra[JR.lado] || '?'} x ${o.x.compra[outroLado(JR.lado)] || '?'}`].filter(Boolean).join(' · ')));
+      const ed = el('button', 'la-r', '✎'); ed.type = 'button'; ed.title = 'Corrigir as etiquetas deste round'; ed.onclick = () => { JR.edita = JR.edita === jrChave(o.x, JR.lado) ? '' : jrChave(o.x, JR.lado); dash.draw('app-jogadas'); };
+      it.append(ed); lst.append(it);
+      if (JR.edita === jrChave(o.x, JR.lado)) lst.append(editor(o.x));
+    }
+    w.append(lst);
+    return w;
+  }
+  function editor(x) {
+    const ch = jrChave(x, JR.lado); const F = jrFix(); const f = F[ch] || { rem: [], add: [] };
+    const w = el('div', 'jr-ed');
+    w.append(el('div', 'ai-dica', `Etiquetas do ${JR.lado} neste round (clique para tirar ou devolver):`));
+    const c = el('div', 'br-chips');
+    for (const t of x.tags[JR.lado] || []) { const fora = (f.rem || []).includes(t.id); const b = el('button', 'cp-bt' + (fora ? '' : ' on'), (fora ? '✕ ' : '') + t.rot); b.type = 'button'; b.onclick = () => { f.rem = fora ? f.rem.filter((y) => y !== t.id) : [...(f.rem || []), t.id]; F[ch] = f; LS.grava('cs-jog-fix', F); dash.draw('app-jogadas'); }; c.append(b); }
+    for (const rot of f.add || []) { const b = el('button', 'cp-bt on', rot + ' ✕'); b.type = 'button'; b.onclick = () => { f.add = f.add.filter((y) => y !== rot); F[ch] = f; LS.grava('cs-jog-fix', F); dash.draw('app-jogadas'); }; c.append(b); }
+    const inp = el('input', 'mt2-in rv-txt'); inp.placeholder = 'acrescentar uma etiqueta (ex.: Fake A, confirmado na call)';
+    inp.onkeydown = (ev) => { if (ev.key === 'Enter' && inp.value.trim()) { f.add = [...(f.add || []), inp.value.trim()]; F[ch] = f; LS.grava('cs-jog-fix', F); dash.draw('app-jogadas'); } };
+    w.append(c, inp);
+    return w;
+  }
+  function treinar(g) {
+    const o = g.itens[Math.floor(Math.random() * g.itens.length)];
+    const L = dash.data('lances');
+    if (o.x.fonte === 'meu' && L.status === 'ok' && L.data) {
+      const l = L.data.filter((y) => +y.partida === +o.x.k && +y.r === +o.x.r && y.tipo === 'duelo').sort((a, b) => Math.abs(+a.t0 - (o.t.t || 0)) - Math.abs(+b.t0 - (o.t.t || 0)))[0];
+      if (l) { RV.modo = 'escolher'; RV.id = l.id; RV.fase = 'ler'; RV.resp = {}; RV.conf = ''; RV.aval = {}; RV.ajuste = ''; window.abMostrar('comparar'); setTimeout(() => { dash.draw('app-parecidos'); const s_ = document.getElementById('parecidos'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 300); return; }
+    }
+    if (window.csNeblina) window.csNeblina(true);
+    verReplay(o.x.k, o.x.r, Math.max(0, (o.t.t || 0) - 8));
+    setTimeout(() => { const st = window.rpSt; if (st && st.setPlay) st.setPlay(false); }, 900);
+  }
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------
   dash.draw('app-mortes-treino', (box) => {
