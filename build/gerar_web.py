@@ -127,6 +127,7 @@ corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
 <nav class="abas" data-x8="1" aria-label="Abas do programa">''' + ''.join(f'<button data-para="{a}">{t}</button>' for a, t in ABAS) + '''</nav>
 <div class="ctl" id="ab-ctl" hidden><div class="fld"><span class="fld-l">Partida</span><select class="dash-select" data-draw="ab-sel" aria-label="Partida"></select></div></div>
+<section class="card" id="hero" data-aba="inicio"><h2>Reveja esta jogada</h2><div data-draw="app-hero"></div></section>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
 <section class="card" id="semana" data-aba="inicio"><h2>Foco da semana</h2><div data-draw="app-semana"></div></section>
 <section class="card" id="metas" data-aba="inicio"><h2>Suas metas</h2><div data-draw="app-metas"></div></section>

@@ -208,3 +208,41 @@
 .cs .mt2-det summary{cursor:pointer;font-size:13px;color:#7cc4ff}.cs .mt2-det b{display:block;margin-top:6px;font-size:13px}.cs .mt2-caso{display:block;text-align:left;font-size:12px}
 #ai-acerto .ai-grava-c{display:flex;flex-direction:column;gap:10px}
 .cs .sm-por{grid-column:1/-1}
+
+/* ---- visual: contraste, números fixos, layout do replay ---- */
+.cs .rp2.rp15[data-rp15="desktop"]{grid-template-rows:auto auto 1fr}
+.cs .rp2-clock-t,.cs .rp2-tempo,.cs .rp2-din,.cs .rp15-pl,.cs .rp2-hpn,.cs .rp2-kad,.cs .rp2-arn,.cs .rp15-rl,.cs .cr-tlbl{font-variant-numeric:tabular-nums}
+.cs .ai-dica,.cs .note,.cs .rp15-ds,.cs .rp15-nota{color:#b7bfca}
+.cs .rp2-card.morto{opacity:.55;filter:grayscale(1)}.cs .rp2-card.morto .rp2-nm{opacity:1;color:#cfd5dd}
+.cs .rp2-card.sel-app{box-shadow:inset 0 0 0 2px #e05a8a,0 0 0 2px rgba(224,90,138,.35)!important;transition:box-shadow .2s}
+.cs .rp2-card.alvo-app{box-shadow:inset 0 0 0 2px #facc15!important}
+.cs .app-pulso{animation:appPulso 1.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes appPulso{0%{opacity:1}100%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.cs .app-pulso{animation:none}}
+/* linha do tempo: marcas agrupadas e prévia */
+.cs .rp2-marks .tl-mk{position:absolute;top:-2px;transform:translateX(-50%);min-width:16px;height:16px;padding:0 3px;border-radius:5px;border:0;font:700 10px/16px system-ui,sans-serif;color:#111;background:#cfd5dd;cursor:pointer;z-index:2}
+.cs .rp2-marks .tl-mk.eu{background:#7cc4ff}.cs .rp2-marks .tl-mk.k{background:#e66a6a}.cs .rp2-marks .tl-mk.b{background:#facc15}
+.cs .rp2-marks .tl-mk.g{background:#3a414c;color:#fff}.cs .rp2-marks .tl-mk.flash{color:#facc15}.cs .rp2-marks .tl-mk.molotov{color:#f0a640}.cs .rp2-marks .tl-mk.he{color:#e66a6a}
+.cs .rp2-marks .tl-mk.grp{background:#e05a8a;color:#fff;border-radius:999px}
+.cs .rp2-marks .tl-mk:hover,.cs .rp2-marks .tl-mk:focus-visible{outline:2px solid #fff}
+.cs .tl-pop{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);background:#1b1f26;border:1px solid #e05a8a;border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:2px;min-width:220px;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.cs .tl-pi{display:flex;gap:6px;align-items:center;text-align:left;font:13px system-ui,sans-serif;color:#e6e6e6;background:none;border:0;padding:5px 6px;border-radius:5px;cursor:pointer;white-space:nowrap}.cs .tl-pi:hover{background:rgba(224,90,138,.18)}
+.cs .tl-pic{min-width:18px;text-align:center;border-radius:4px;font-weight:700;font-size:11px;color:#111;background:#cfd5dd}.cs .tl-pic.eu{background:#7cc4ff}.cs .tl-pic.k{background:#e66a6a}.cs .tl-pic.b{background:#facc15}.cs .tl-pic.g{background:#3a414c;color:#fff}
+.cs .rp2-tl{position:relative}.cs .tl-prev{position:absolute;bottom:100%;transform:translateX(-50%);margin-bottom:26px;background:#111;border:1px solid #e05a8a;border-radius:8px;padding:4px;z-index:15;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.cs .tl-prev canvas{display:block;border-radius:5px}.cs .tl-prev-t{text-align:center;font:700 12px system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;margin-top:2px}
+/* ficha do coach no radar */
+.cs .ch-ficha{position:absolute;right:10px;bottom:10px;max-width:min(340px,60%);background:rgba(20,23,29,.94);border:1px solid rgba(224,90,138,.6);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;z-index:6;box-shadow:0 4px 16px rgba(0,0,0,.45);animation:chEntra .18s ease-out}
+.cs .ch-ficha>b,.cs .ch-ficha>div{flex-basis:100%;padding-right:18px}
+.cs .ch-a{font:inherit;font-size:12px;padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;cursor:pointer}.cs .ch-a:hover{border-color:#e05a8a}.cs .ch-rv{border-color:#e05a8a;color:#ff9cc0}
+.cs .ch-x{position:absolute;top:4px;right:6px;background:none;border:0;color:#9aa;cursor:pointer;font:inherit}
+@keyframes chEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* Início: jogada para rever */
+.cs .hr-card{display:flex;gap:16px;align-items:center;padding:12px;border-radius:12px;background:linear-gradient(90deg,rgba(224,90,138,.10),rgba(255,255,255,.02));border:1px solid rgba(224,90,138,.35)}
+.cs .hr-card.repetir{background:linear-gradient(90deg,rgba(95,207,138,.10),rgba(255,255,255,.02));border-color:rgba(95,207,138,.35)}
+.cs .hr-fig{flex:none;border-radius:10px;overflow:hidden;background:#111;line-height:0}.cs .hr-svg{display:block}
+.cs .hr-tx{display:flex;flex-direction:column;gap:6px;min-width:0}.cs .hr-k{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#ff9cc0}.cs .hr-card.repetir .hr-k{color:#8fe3ae}
+.cs .hr-t{font-size:18px;font-weight:800}.cs .hr-q{font-size:16px;line-height:1.35}
+.cs .hr-bs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cs .hr-bs .ai-tre-b{width:auto}
+.cs .hr-b1{font:inherit;font-weight:700;padding:7px 16px;border-radius:999px;border:0;background:#e05a8a;color:#fff;cursor:pointer}.cs .hr-b1:hover{filter:brightness(1.1)}
+@media (max-width:640px){.cs .hr-card{flex-direction:column;align-items:stretch}.cs .hr-fig svg{width:100%;height:auto}}
+@media (max-width:640px){.cs .ch-ficha{left:8px;right:8px;bottom:8px;max-width:none;font-size:12px;padding:6px 8px}.cs .ch-ficha>div{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}

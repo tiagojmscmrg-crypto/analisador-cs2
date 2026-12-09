@@ -1762,6 +1762,189 @@
     card.append(det); box.append(card);
   };
 
+  // ======================================================================
+  // Visual e interação: lance de abertura no Início, linha do tempo agrupada com prévia,
+  // clique ligado (radar + cartões + ficha) e coach dentro do replay
+  // ======================================================================
+  const SEL = '#e05a8a';
+  // pergunta para um lance, a partir do que a demo registrou
+  const perguntaLance = (l) => {
+    const vz = (v) => !v || v === 'None';
+    if (l.resultado === 'venceu') return l.quem_tiro1 === 'eu' ? 'Você atirou primeiro e venceu. O que deixou você pronto para esse tiro?' : 'Ele atirou primeiro e mesmo assim você venceu. O que você fez de certo que vale repetir?';
+    if (+l.vivos_meu >= 2 && l.colega_m !== '' && +l.colega_m > 15) return `Quando você entrou no duelo, o colega mais perto estava a ${fmt(+l.colega_m, 0)} m. Dava para esperar alguém acompanhar?`;
+    if (!vz(l.eu_gran) && vz(l.util_minha)) return `Você tinha ${l.eu_gran} e não usou antes do contato. Uma granada teria mudado esse duelo?`;
+    if (l.quem_tiro1 === 'adv') return 'Ele atirou primeiro. Você sabia que ele podia estar ali?';
+    return 'O que você sabia antes desse contato, e o que faria diferente?';
+  };
+  const miniRadar = (l, W) => {
+    const pts = String(l.outros || '').split(';').map((s) => s.split(':')).filter((p) => p.length >= 4);
+    let g = `<image href="/radar/${l.radar}.png" width="1024" height="1024" opacity=".9"/>`;
+    for (const p of pts) g += `<circle cx="${p[2]}" cy="${p[3]}" r="13" fill="${p[1] === 'c' ? '#5fcf8a' : '#e66a6a'}" opacity=".85"><title>${p[0]}</title></circle>`;
+    if (l.adv_x !== '') g += `<circle cx="${l.adv_x}" cy="${l.adv_y}" r="18" fill="#e66a6a" stroke="#fff" stroke-width="4"><title>${l.adv}</title></circle><line x1="${l.eu_x}" y1="${l.eu_y}" x2="${l.adv_x}" y2="${l.adv_y}" stroke="#fff" stroke-width="4" stroke-dasharray="14 10" opacity=".7"/>`;
+    g += `<circle cx="${l.eu_x}" cy="${l.eu_y}" r="30" fill="none" stroke="#7cc4ff" stroke-width="5"/><circle cx="${l.eu_x}" cy="${l.eu_y}" r="18" fill="#7cc4ff" stroke="#111" stroke-width="4"/>`;
+    // recorta em volta do lance
+    const xs = [+l.eu_x, +l.adv_x || +l.eu_x, ...pts.map((p) => +p[2])], ys = [+l.eu_y, +l.adv_y || +l.eu_y, ...pts.map((p) => +p[3])];
+    const cx = (+l.eu_x + (+l.adv_x || +l.eu_x)) / 2, cy = (+l.eu_y + (+l.adv_y || +l.eu_y)) / 2;
+    const span = Math.max(260, Math.abs(+l.eu_x - (+l.adv_x || +l.eu_x)) + 220, Math.abs(+l.eu_y - (+l.adv_y || +l.eu_y)) + 220);
+    void xs; void ys;
+    const x0 = Math.max(0, Math.min(1024 - span, cx - span / 2)), y0 = Math.max(0, Math.min(1024 - span, cy - span / 2));
+    return `<svg viewBox="${x0} ${y0} ${span} ${span}" width="${W}" height="${W}" class="hr-svg">${g}</svg>`;
+  };
+  dash.draw('app-hero', (box) => {
+    const L = dash.data('lances'), PA = dash.data('partidas');
+    if ([L, PA].some((d) => d.status !== 'ok' || !d.data)) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const ult = [...PA.data].sort((a, b) => (+b.ts || 0) - (+a.ts || 0))[0]; if (!ult) return;
+    const ls = L.data.filter((l) => +l.partida === +ult.partida && l.tipo === 'duelo' && l.eu_x !== '');
+    if (!ls.length) { box.append(el('p', 'note', 'Nenhum duelo registrado na última partida.')); return; }
+    const rever = ls.filter((l) => l.resultado === 'morreu').sort((a, b) => (+b.prob_antes || 0) - (+a.prob_antes || 0));
+    const repetir = ls.filter((l) => l.resultado === 'venceu' && (l.coach_tipo === 'ok' || +l.vivos_meu <= +l.vivos_adv));
+    const i = LS.le('cs-hero-i', 0);
+    const lista = [];
+    for (let j = 0; j < Math.max(rever.length, repetir.length); j++) { if (rever[j]) lista.push(['rever', rever[j]]); if (repetir[j]) lista.push(['repetir', repetir[j]]); }
+    const [tipo, l] = lista[i % lista.length];
+    const card = el('div', 'hr-card ' + tipo);
+    const fig = el('div', 'hr-fig'); fig.innerHTML = miniRadar(l, 220);
+    const tx = el('div', 'hr-tx');
+    tx.append(el('div', 'hr-k', `${tipo === 'rever' ? 'Uma decisão para rever' : 'Um acerto para repetir'} · última partida`),
+      el('div', 'hr-t', `${ult.mapa} · round ${l.r} · ${String(l.lugar || '').replace(/^no /, '')}`),
+      el('div', 'hr-q', perguntaLance(l)),
+      el('div', 'ai-dica', `${l.vivos_meu}v${l.vivos_adv} aos ${fmt(+l.t0, 0)} s · você com ${l.eu_arma} · azul = você, verde = seu time, vermelho = adversários`));
+    const bs = el('div', 'hr-bs');
+    const b1 = el('button', 'hr-b1', '▶ Rever a jogada'); b1.type = 'button'; b1.onclick = () => { verReplay(l.partida, l.r, +l.t0 - 6); setTimeout(() => { const st = window.rpSt; if (st && st.setPlay) st.setPlay(false); }, 900); };
+    const b2 = el('button', 'ai-tre-b', 'Treinar sem ver o desfecho'); b2.type = 'button'; b2.onclick = () => { RV.modo = 'escolher'; RV.id = l.id; RV.fase = 'ler'; RV.resp = {}; RV.conf = ''; RV.aval = {}; RV.ajuste = ''; window.abMostrar('comparar'); setTimeout(() => { const s_ = document.getElementById('parecidos'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 300); };
+    const b3 = el('button', 'ai-linkb', 'outra jogada ›'); b3.type = 'button'; b3.onclick = () => { LS.grava('cs-hero-i', i + 1); dash.draw('app-hero'); };
+    bs.append(b1, b2, b3); tx.append(bs);
+    card.append(fig, tx); box.append(card);
+  });
+
+  // ---- linha do tempo agrupada + prévia ao passar/arrastar
+  const ICO_T = { kill: '✕', plant: 'C4', defuse: 'D', explode: '💥', flash: '✦', smoke: '●', he: '◆', molotov: '▲' };
+  function marcasApp(st) {
+    if (!st.marks || !window.cs15) return;
+    st.marks.replaceChildren();
+    if (st.root && st.root.classList.contains('td13-oculto')) return; // treino: nada do futuro
+    const evs = (window.cs15.eventos(st.r) || []).filter((e) => e.t != null);
+    const dur = st.dur || 1, larg = st.marks.clientWidth || 400, gap = Math.max(1.2, dur * 22 / larg);
+    const grupos = [];
+    for (const e of evs.sort((a, b) => a.t - b.t)) { const g = grupos[grupos.length - 1]; if (g && e.t - g[g.length - 1].t <= gap) g.push(e); else grupos.push([e]); }
+    const cls = (e) => (e.tipo === 'kill' ? (e.eu ? 'eu' : 'k') : ['plant', 'defuse', 'explode'].includes(e.tipo) ? 'b' : 'g ' + e.tipo);
+    for (const g of grupos) {
+      const m = el('button', 'tl-mk ' + (g.length > 1 ? 'grp' : cls(g[0])), g.length > 1 ? String(g.length) : ICO_T[g[0].tipo] || '•');
+      m.type = 'button'; m.style.left = (100 * g[0].t / dur) + '%';
+      m.title = g.map((e) => `${rpMmss(115 - e.t)} ${e.tx}`).join('\n');
+      m.onclick = (ev) => {
+        ev.stopPropagation();
+        document.querySelectorAll('.tl-pop').forEach((x) => x.remove());
+        if (g.length === 1) { window.cs15.seleciona(g[0]); return; }
+        const pop = el('div', 'tl-pop');
+        for (const e of g) { const b = el('button', 'tl-pi'); b.type = 'button'; b.append(el('span', 'tl-pic ' + cls(e), ICO_T[e.tipo] || '•'), el('span', null, `${rpMmss(115 - e.t)} · ${e.tx}`)); b.onclick = (x) => { x.stopPropagation(); pop.remove(); window.cs15.seleciona(e); }; pop.append(b); }
+        m.append(pop);
+      };
+      st.marks.append(m);
+    }
+  }
+  document.addEventListener('click', () => document.querySelectorAll('.tl-pop').forEach((x) => x.remove()));
+  function previa(st) {
+    if (st.app_prev || !st.range) return; st.app_prev = true;
+    const tip = el('div', 'tl-prev'); tip.hidden = true;
+    const cv = document.createElement('canvas'); cv.width = 150; cv.height = 150; const lb = el('div', 'tl-prev-t');
+    tip.append(cv, lb); st.range.parentElement.append(tip);
+    let img = null, imgSrc = '';
+    const mostra = (ev) => {
+      const o = st.idx && st.idx.get(st.r); if (!o) return;
+      if (st.root && st.root.classList.contains('td13-oculto')) { tip.hidden = true; return; }
+      const r = st.range.getBoundingClientRect(); const f = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)); const T = f * (st.dur || 0);
+      const im = st.svg && st.svg.select('image').attr('href'); if (im && im !== imgSrc) { imgSrc = im; img = new Image(); img.src = im; }
+      const g = cv.getContext('2d'); g.clearRect(0, 0, 150, 150); g.fillStyle = '#111'; g.fillRect(0, 0, 150, 150);
+      if (img && img.complete) g.drawImage(img, 0, 0, 150, 150);
+      for (const [p, arr] of o.players) { const s_ = rpAt(arr, T); if (!s_ || s_[4] <= 0) continue; const info = st.names.get(p) || {};
+        g.beginPath(); g.arc(s_[1] * 150 / 1024, s_[2] * 150 / 1024, info.eu ? 5 : 3.5, 0, 7); g.fillStyle = s_[5] === 3 ? '#5c9cec' : '#e8963c'; g.fill(); if (info.eu) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } }
+      lb.textContent = rpMmss(115 - T);
+      tip.style.left = (f * 100) + '%'; tip.hidden = false;
+    };
+    st.range.addEventListener('pointermove', mostra);
+    st.range.addEventListener('pointerdown', mostra);
+    st.range.addEventListener('pointerleave', () => { tip.hidden = true; });
+    st.range.addEventListener('pointerup', () => { tip.hidden = true; if (st.setPlay) st.setPlay(false); });
+  }
+
+  // ---- clique ligado: destaque no radar e nos cartões do lance selecionado
+  let selApp = null;
+  const ligaSelecao = () => {
+    if (!window.cs15 || window.cs15.app) return;
+    const orig = window.cs15.seleciona;
+    window.cs15.seleciona = (ev) => { selApp = ev || null; const r = orig(ev); const st = window.rpSt; if (st && st.render) st.render(); return r; };
+    window.cs15.app = true;
+  };
+  function desenhaSelecao(st, T) {
+    if (!st.svg) return;
+    let g = st.svg.select('g.app-sel'); if (g.empty()) g = st.svg.append('g').attr('class', 'app-sel').attr('pointer-events', 'none');
+    g.selectAll('*').remove();
+    if (st.cards) for (const c of st.cards.values()) { c.c.classList.remove('sel-app', 'alvo-app'); }
+    const s_ = selApp; if (!s_ || +s_.r !== +st.r || (st.k != null && s_.k != null && +s_.k !== +st.k)) return;
+    const perto = Math.abs(T - s_.t) < 6;
+    const cardDe = (nomeOuP) => { if (!st.cards) return null; for (const [p, c] of st.cards) { const n = (st.names.get(p) || {}).nome; if (+p === +nomeOuP || n === nomeOuP) return c; } return null; };
+    if (['flash', 'smoke', 'he', 'molotov'].includes(s_.tipo)) {
+      const c = cardDe(s_.p); if (c) c.c.classList.add('sel-app');
+      for (const h of s_.hits || []) if (h.dur >= 1) { const ch = cardDe(h.p); if (ch) ch.c.classList.add('alvo-app'); }
+      if (!isNaN(s_.lx) && s_.lx) g.append('line').attr('x1', s_.lx).attr('y1', s_.ly).attr('x2', s_.x).attr('y2', s_.y).attr('stroke', SEL).attr('stroke-width', 4).attr('stroke-dasharray', '12 8').attr('opacity', perto ? 0.9 : 0.4);
+      g.append('circle').attr('cx', s_.x).attr('cy', s_.y).attr('r', 26).attr('fill', 'none').attr('stroke', SEL).attr('stroke-width', 5).attr('class', 'app-pulso');
+    } else if (s_.tipo === 'kill') {
+      const ca = cardDe(s_.a), cv = cardDe(s_.v); if (ca) ca.c.classList.add('sel-app'); if (cv) cv.c.classList.add('alvo-app');
+      if (!isNaN(s_.ox) && s_.ox) g.append('line').attr('x1', s_.ox).attr('y1', s_.oy).attr('x2', s_.x).attr('y2', s_.y).attr('stroke', SEL).attr('stroke-width', 4).attr('opacity', perto ? 0.9 : 0.4);
+      g.append('circle').attr('cx', s_.x).attr('cy', s_.y).attr('r', 24).attr('fill', 'none').attr('stroke', SEL).attr('stroke-width', 5).attr('class', 'app-pulso');
+    } else if (!isNaN(s_.x)) g.append('circle').attr('cx', s_.x).attr('cy', s_.y).attr('r', 24).attr('fill', 'none').attr('stroke', SEL).attr('stroke-width', 5).attr('class', 'app-pulso');
+  }
+
+  // ---- coach dentro do replay: ficha pequena na borda do radar durante os seus duelos
+  function fichaCoach(st, T) {
+    if (!st.mapBox) return;
+    let f = st.mapBox.querySelector('.ch-ficha');
+    const L = dash.data('lances');
+    const oculto = st.root && st.root.classList.contains('td13-oculto');
+    const l = !oculto && L.status === 'ok' && L.data ? L.data.find((x) => +x.partida === +st.k && +x.r === +st.r && x.tipo === 'duelo' && T >= +x.t0 - 6 && T <= (+x.t_fim || +x.t0) + 4) : null;
+    if (!l || st.app_fichaOff === `${l && l.id}`) { if (f) f.remove(); return; }
+    const fase = T < +l.t0 ? 'antes' : 'depois';
+    const chave = `${l.id}|${fase}`;
+    if (f && f.dataset.k === chave) return;
+    if (!f) { f = el('div', 'ch-ficha'); st.mapBox.append(f); }
+    f.dataset.k = chave; f.replaceChildren();
+    const x = el('button', 'ch-x', '✕'); x.type = 'button'; x.title = 'Fechar'; x.onclick = (e) => { e.stopPropagation(); st.app_fichaOff = l.id; f.remove(); };
+    if (fase === 'antes') {
+      f.append(x, el('b', null, '🧠 Antes do contato'), el('div', null, perguntaLance(l)));
+      const p = el('button', 'ch-a', '❚❚ Pausar aqui e pensar'); p.type = 'button'; p.onclick = () => st.setPlay && st.setPlay(false);
+      f.append(p);
+    } else {
+      const vz = (v) => !v || v === 'None';
+      f.append(x, el('b', null, `O que a demo registrou · ${l.resultado}`));
+      const ir = (rot, t) => { if (t === '' || t == null || isNaN(+t)) return; const b = el('button', 'ch-a', `${rot} (${rpMmss(115 - +t)})`); b.type = 'button'; b.onclick = () => { st.t = Math.max(0, +t - 0.5); st.setPlay && st.setPlay(false); st.render(); }; f.append(b); };
+      ir('contato', l.t0);
+      ir(l.quem_tiro1 === 'eu' ? 'seu 1º tiro' : '1º tiro dele', l.t_tiro1);
+      ir('1º dano', l.t_dano1);
+      if (!vz(l.util_col) || !vz(l.util_minha)) { const m = String(l.util_minha || l.util_col).match(/estourou ([\d,]+) s (antes|depois)/); if (m) ir('granada estourou', +l.t0 + (m[2] === 'antes' ? -1 : 1) * parseFloat(m[1].replace(',', '.'))); }
+      ir(l.resultado === 'morreu' ? 'sua morte' : 'eliminação', l.t_elim);
+      if (l.t_troca !== '') ir(`troca por ${l.quem_troca}`, l.t_troca);
+      const rv = el('button', 'ch-a ch-rv', 'Rever esta decisão ›'); rv.type = 'button'; rv.onclick = () => { RV.modo = 'escolher'; RV.id = l.id; RV.fase = 'ler'; RV.resp = {}; RV.conf = ''; RV.aval = {}; RV.ajuste = ''; window.abMostrar('comparar'); setTimeout(() => { const s_ = document.getElementById('parecidos'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 300); };
+      f.append(rv);
+    }
+  }
+
+  // liga tudo no replay quando ele existir
+  const ligaReplay = () => {
+    const st = window.rpSt; if (!st || !st.idx) return;
+    ligaSelecao();
+    if (!st.app_marks && st.drawMarks) { st.app_marks = true; st.drawMarks = () => marcasApp(st); try { marcasApp(st); } catch (e) { /* */ } }
+    previa(st);
+  };
+  setInterval(ligaReplay, 700);
+  const extraAntes = window.rpExtraRender;
+  window.rpExtraRender = function (st, o, T) {
+    const r = extraAntes ? extraAntes.apply(this, arguments) : undefined;
+    try { desenhaSelecao(st, T); fichaCoach(st, T); } catch (e) { /* */ }
+    return r;
+  };
+
   // ---------- treinar uma morte no servidor local (aba Mira) ----------
   dash.draw('app-mortes-treino', (box) => {
     const M = dash.data('mortes_treino');

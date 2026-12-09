@@ -1,12 +1,7 @@
-Rever decisão, metas por oportunidade, foco da semana e acertos sem kill.
+Visual mais limpo e um replay mais interativo.
 
-- Comparar rounds › Rever decisão (substitui "Situações parecidas"):
-  - "Lance inédito" sorteia um duelo seu que você ainda não estudou; ou escolha um.
-  - Veja os 8 s antes do contato com a neblina de guerra, responda o que sabe, o que pretende fazer e o que faria você mudar de ideia, e marque a sua confiança (baixa, média, alta).
-  - Depois de revelar: "Por que esse lance ficou difícil?" em 3 fases clicáveis (preparação, compromisso, execução), o primeiro ajuste treinável (com sugestões do programa), nota separada para decisão e execução, "repetiria / mudaria porque…" e a call do Discord como relato seu.
-  - Outras vezes parecidas, com "Treinar este (sem ver o desfecho)".
-  - Com 3 revisões ou mais: como a sua confiança bate com a sua avaliação depois.
-- Início › Foco da semana: o ajuste escolhido vira um cartão com o que fazer antes da partida, durante e o que rever na próxima demo (um caso em que funcionou e um em que não).
-- Suas metas › Comportamentos: metas medidas por oportunidade real (trocar o colega quando está a até 15 m, duelar com colega perto, usar a granada antes de abrir, entrar com flash como TR). Mostra acertos sobre oportunidades avaliáveis, casos inconclusivos, quantas partidas contribuíram e o antes e depois; cada caso abre no replay.
-- Replay › ⭐ Salvar acerto sem kill: preservei a vantagem, protegi um colega, abandonei um duelo ruim ou esperei informação. Vai para a playlist "Acertos sem kill" e para a lista "Acertos para repetir".
-- Correção: os links da linha de atalhos do replay (gravar vídeo, neblina de guerra) estavam escondidos dentro do ⓘ e voltaram a aparecer.
+- Início › Reveja esta jogada: um lance da última partida com miniatura do radar (você, seu time e o adversário), uma pergunta e "▶ Rever a jogada" (abre pausado antes do contato). Alterna entre uma decisão para rever e um acerto para repetir; "outra jogada" troca o lance e "Treinar sem ver o desfecho" leva para Rever decisão.
+- Replay › linha do tempo: além das kills e da bomba, mostra as granadas; eventos muito próximos viram um marcador só, que abre a lista para escolher. Passando o mouse (ou arrastando) aparece uma prévia com o relógio e um radar pequeno daquele instante. No modo Treinar, nada do futuro aparece.
+- Replay › clique ligado: ao escolher um lance (na linha do tempo ou na lista), o replay pausa, o cartão de quem lançou ou matou fica em destaque (rosa), quem foi atingido fica em amarelo e o radar mostra a trajetória e o ponto de estouro.
+- Replay › coach no radar: durante os seus duelos aparece uma ficha pequena na borda do mapa. Antes do contato, uma pergunta e "Pausar aqui e pensar"; depois, "O que a demo registrou" com atalhos clicáveis (contato, 1º tiro, 1º dano, granada, morte, troca) e "Rever esta decisão".
+- Visual: mais contraste nos textos cinza, números de largura fixa (relógio, placar, dinheiro, vida), jogador eliminado desbotado e o espaço vazio acima do replay sumiu.
