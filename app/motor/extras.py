@@ -1119,7 +1119,77 @@ def visao(c, lances):
     return dict(lances_vis=vis, lances_traj=traj)
 
 
-PARTES = [('placar', placar), ('economia', economia), ('granadas', granadas), ('mira', mira), ('duelos', duelos)]
+# ---------------------------------------------------------------- spray
+SPRAY_ARMA = {'ak47': 'AK-47', 'm4a1': 'M4A4', 'm4a1_silencer': 'M4A1-S', 'galilar': 'Galil/FAMAS', 'famas': 'Galil/FAMAS',
+              'aug': 'AUG/SG', 'sg556': 'AUG/SG', 'mac10': 'SMG', 'mp9': 'SMG', 'mp7': 'SMG', 'mp5sd': 'SMG', 'ump45': 'SMG',
+              'p90': 'SMG', 'bizon': 'SMG'}
+BALA_MAX = 15
+
+
+def spray(c):
+    """Acerto por bala da rajada (1ª, 2ª, …) e quanto a mira foi puxada para baixo, seu e do lobby, por arma."""
+    p, ME = c.p, c.ME
+    dentro = lambda t: any(x['t0'] <= t <= x['t1'] for x in c.R)  # noqa: E731
+    wf = p.parse_event('weapon_fire')
+    wf['sid'] = wf.user_steamid.map(s)
+    wf['w'] = wf.weapon.str.replace('weapon_', '', regex=False)
+    wf = wf[wf.w.isin(SPRAY_ARMA) & wf.tick.map(dentro)].sort_values(['sid', 'tick'])
+    if not len(wf):
+        return dict(spray=[])
+    hu = p.parse_event('player_hurt')
+    hu['a'] = hu.attacker_steamid.map(s)
+    hu['u'] = hu.user_steamid.map(s)
+    st = p.parse_ticks(['pitch', 'team_num'], ticks=sorted(set(wf.tick.astype(int))))
+    st['steamid'] = st.steamid.astype(str)
+    pit = {(int(t), sid): (pt, tm) for t, sid, pt, tm in zip(st.tick, st.steamid, st.pitch, st.team_num)}
+    acertos = {}
+    for a, u, t in zip(hu.a, hu.u, hu.tick):
+        if a != u:
+            acertos.setdefault(a, []).append((int(t), u))
+    agg = {}
+    for sid, g in wf.groupby('sid'):
+        hs = acertos.get(sid, [])
+        raj, ult, uw = [], None, None
+        rajadas = []
+        for t, w in zip(g.tick.astype(int), g.w):
+            if ult is None or t - ult > 12 or w != uw:
+                if raj:
+                    rajadas.append(raj)
+                raj = []
+            raj.append((t, w))
+            ult, uw = t, w
+        if raj:
+            rajadas.append(raj)
+        for rj in rajadas:
+            pt0, tm = pit.get((rj[0][0], sid), (None, None))
+            # acerto de cada bala: dano num inimigo até 3 ticks depois do tiro
+            bal = []
+            for t, w in rj:
+                hit = any(t <= ht <= t + 3 and pit.get((t, u), (None, tm))[1] != tm for ht, u in hs)
+                bal.append(hit)
+            if not any(bal) or len(rj) < 2:  # só rajadas de duelo (acertou alguém)
+                continue
+            arma = SPRAY_ARMA[rj[0][1]]
+            quem = 'eu' if sid == ME else 'lobby'
+            for i, ((t, w), hit) in enumerate(zip(rj, bal)):
+                b = min(i + 1, BALA_MAX)
+                o = agg.setdefault((quem, arma, b), dict(partida=c.k, mapa=c.mapa, quem=quem, arma=arma, bala=b, n=0, acertos=0, puxada=0.0, n_p=0, rajadas=0))
+                o['n'] += 1
+                o['acertos'] += int(hit)
+                if i == 0:
+                    o['rajadas'] += 1
+                pt = pit.get((t, sid), (None,))[0]
+                if pt is not None and pt0 is not None and not (pd.isna(pt) or pd.isna(pt0)):
+                    o['puxada'] += float(pt - pt0)
+                    o['n_p'] += 1
+    out = []
+    for o in agg.values():
+        o['puxada'] = round(o['puxada'] / o['n_p'], 2) if o['n_p'] else None
+        out.append(o)
+    return dict(spray=out)
+
+
+PARTES = [('placar', placar), ('economia', economia), ('granadas', granadas), ('mira', mira), ('duelos', duelos), ('spray', spray)]
 
 
 def gera(dem, k, sid, d, lances):

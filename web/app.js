@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -794,6 +794,164 @@
     }
     box.append(grade);
     box.append(el('p', 'note', 'Conta cada acerto de arma de fogo (granadas e fogo ficam de fora) pela parte do corpo que o jogo registrou; pescoço entra como cabeça. Quanto mais forte a cor, mais acertos naquela parte. "Geral" é a média de todas as suas partidas. Muitos acertos no peito e na barriga costumam indicar mira baixa; muita cabeça em "onde você leva tiro" costuma indicar que você ficou parado na altura da mira do adversário.'));
+  });
+
+  // ---------- análise de spray (aba Mira) ----------
+  const SPR = { arma: '', todas: true };
+  dash.draw('app-spray', (box) => {
+    const S = dash.data('spray');
+    if (S.status !== 'ok' || !S.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const k = partidaAtual();
+    const base = S.data.filter((x) => SPR.todas || String(x.partida) === k);
+    const rajEu = {}; for (const x of base) if (x.quem === 'eu' && x.bala === 1) rajEu[x.arma] = (rajEu[x.arma] || 0) + x.rajadas;
+    const armas = Object.keys(rajEu).sort((a, b) => rajEu[b] - rajEu[a]);
+    const ctl = el('div', 'cp-ctl');
+    for (const [v, rot] of [[false, 'Esta partida'], [true, 'Todas as partidas']]) {
+      const b = el('button', 'cp-bt' + (SPR.todas === v ? ' on' : ''), rot); b.type = 'button';
+      b.onclick = () => { SPR.todas = v; dash.draw('app-spray'); }; ctl.append(b);
+    }
+    box.append(ctl);
+    if (!armas.length) { box.append(el('p', 'note', 'Ainda não há rajadas suas em duelo com fuzil ou SMG aqui (a contagem chega quando o programa termina de completar a partida).')); return; }
+    if (!armas.includes(SPR.arma)) SPR.arma = armas[0];
+    const ar = el('div', 'cp-ctl');
+    for (const a of armas) { const b = el('button', 'cp-bt' + (SPR.arma === a ? ' on' : ''), `${a} · ${rajEu[a]}`); b.type = 'button'; b.onclick = () => { SPR.arma = a; dash.draw('app-spray'); }; ar.append(b); }
+    box.append(ar);
+    const soma = (quem) => { const o = {}; for (const x of base) if (x.quem === quem && x.arma === SPR.arma) { const q = o[x.bala] || (o[x.bala] = { n: 0, a: 0, p: 0, np: 0 }); q.n += x.n; q.a += x.acertos; if (x.puxada != null) { q.p += x.puxada * x.n; q.np += x.n; } } return o; };
+    const E = soma('eu'), L = soma('lobby');
+    const tx = (q) => (q && q.n >= 3 ? 100 * q.a / q.n : null);
+    const px = (q) => (q && q.np >= 3 ? q.p / q.np : null);
+    const balas = []; for (let b = 1; b <= 15; b++) if ((E[b] && E[b].n) || (L[b] && L[b].n >= 3)) balas.push(b);
+    // até qual bala você segura o spray: última bala (com amostra) em que seu acerto fica em pelo menos 2/3 do da 1ª bala ou do lobby
+    let ate = 0;
+    for (const b of balas) { const e = tx(E[b]), l = tx(L[b]); if (e == null) break; if (e >= Math.min(25, 0.66 * (l == null ? e : l))) ate = b; else if (b > 1) break; }
+    const pe = px(E[6] || E[5] || E[4]), pl = px(L[6] || L[5] || L[4]);
+    const tl = el('div', 'rc-top');
+    const kpi = (rot, v, sub) => { const c = el('div', 'ai-kpi'); c.append(el('div', 'ai-kpi-l', rot), el('div', 'ai-kpi-v', v)); if (sub) c.append(el('div', 'ai-dica', sub)); tl.append(c); };
+    kpi('Você segura o spray até', ate ? `a ${ate}ª bala` : '—', 'acerto parecido com o do lobby até ali');
+    kpi('Acerto da 1ª bala', tx(E[1]) == null ? '—' : `${fmt(tx(E[1]), 0)}%`, tx(L[1]) == null ? '' : `lobby: ${fmt(tx(L[1]), 0)}%`);
+    kpi('Quanto você puxa a mira para baixo', pe == null ? '—' : `${fmt(pe, 1)}°`, pl == null ? 'até a 5ª–6ª bala' : `lobby: ${fmt(pl, 1)}° · até a 5ª–6ª bala`);
+    box.append(tl);
+    // gráfico: barras de acerto por bala (você x lobby) e linha da puxada
+    const W = 760, H = 230, m = { l: 40, r: 44, t: 14, b: 34 };
+    const bw = (W - m.l - m.r) / Math.max(balas.length, 1);
+    const pmax = Math.max(4, ...balas.map((b) => Math.max(px(E[b]) || 0, px(L[b]) || 0)));
+    const y = (v) => m.t + (H - m.t - m.b) * (1 - v / 100), yp = (v) => m.t + (H - m.t - m.b) * (1 - v / pmax);
+    let g = '';
+    for (const v of [0, 25, 50, 75, 100]) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="#9aa">${v}%</text>`;
+    let le = '', ll = '';
+    balas.forEach((b, i) => {
+      const x0 = m.l + i * bw; const e = tx(E[b]), l = tx(L[b]);
+      if (l != null) g += `<rect x="${x0 + bw * 0.12}" y="${y(l)}" width="${bw * 0.36}" height="${y(0) - y(l)}" fill="#5c6675"><title>Lobby, ${b}ª bala: ${fmt(l, 0)}% de acerto (${L[b].n} tiros)</title></rect>`;
+      if (e != null) g += `<rect x="${x0 + bw * 0.5}" y="${y(e)}" width="${bw * 0.36}" height="${y(0) - y(e)}" fill="${b <= ate ? '#5fcf8a' : '#f0a640'}"><title>Você, ${b}ª bala: ${fmt(e, 0)}% de acerto (${E[b].n} tiros)</title></rect>`;
+      else if (E[b] && E[b].n) g += `<text x="${x0 + bw * 0.68}" y="${y(0) - 4}" text-anchor="middle" font-size="10" fill="#9aa">${E[b].n}</text>`;
+      g += `<text x="${x0 + bw / 2}" y="${H - m.b + 15}" text-anchor="middle" font-size="11" fill="#9aa">${b === 15 ? '15+' : b}</text>`;
+      const pe_ = px(E[b]), pl_ = px(L[b]);
+      if (pe_ != null) le += `${le ? 'L' : 'M'}${x0 + bw / 2},${yp(pe_)}`;
+      if (pl_ != null) ll += `${ll ? 'L' : 'M'}${x0 + bw / 2},${yp(pl_)}`;
+    });
+    g += `<path d="${ll}" fill="none" stroke="#9aa" stroke-width="2" stroke-dasharray="4 4"/><path d="${le}" fill="none" stroke="#7cc4ff" stroke-width="2.5"/>`;
+    for (let v = 0; v <= pmax; v += pmax > 8 ? 4 : 2) g += `<text x="${W - m.r + 6}" y="${yp(v) + 4}" font-size="11" fill="#7cc4ff">${v}°</text>`;
+    g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#9aa">bala da rajada</text>`;
+    const fig = el('div', 'sp-fig'); fig.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`; box.append(fig);
+    const lg = el('div', 'rc-lg');
+    for (const [rot, cor] of [['seu acerto (verde enquanto segura o spray)', '#5fcf8a'], ['acerto do lobby', '#5c6675'], ['sua puxada para baixo (eixo da direita)', '#7cc4ff'], ['puxada do lobby (tracejada)', '#9aa']]) { const i = el('span'); const q = el('i'); q.style.background = cor; i.append(q, document.createTextNode(rot)); lg.append(i); }
+    box.append(lg);
+    let dica = '';
+    if (ate && ate <= 3) dica = `Seu spray com ${SPR.arma} se perde cedo. Em duelos de média e longa distância, prefira rajadas de 2–3 balas e pare de atirar para a mira voltar.`;
+    else if (ate >= 6) dica = `Você segura bem o spray com ${SPR.arma}. Dá para confiar em sprays mais longos quando o inimigo está perto.`;
+    if (pe != null && pl != null && pe < pl * 0.6) dica += ' Você puxa a mira para baixo bem menos que o lobby: as balas sobem e passam por cima da cabeça. Treine o padrão de recuo num mapa de treino.';
+    else if (pe != null && pl != null && pe > pl * 1.6) dica += ' Você puxa a mira para baixo bem mais que o lobby: cuidado para não descer demais e acertar o corpo ou o chão.';
+    if (dica) box.append(el('div', 'mt-causa', '💡 ' + dica.trim()));
+    box.append(el('p', 'note', 'Conta só rajadas em duelo (em que pelo menos uma bala acertou um inimigo). Uma bala "acertou" se causou dano até 3 ticks depois do tiro. "Puxada" é quanto a sua mira desceu desde a 1ª bala (graus). As barras só aparecem com pelo menos 3 tiros naquela bala; os números pequenos são balas com amostra menor.'));
+  });
+
+  // ---------- busca de rounds (aba Replay) ----------
+  const BR = { f: new Set(), mapa: '', lado: '' };
+  const FILTROS_R = [
+    ['ganhou', 'Vencidos', (x) => x.ganhou], ['perdeu', 'Perdidos', (x) => !x.ganhou],
+    ['morri1', 'Morri primeiro', (x) => x.primeiro === 'morri'], ['matei1', 'Matei primeiro', (x) => x.primeiro === 'matei'],
+    ['multi', '3+ kills', (x) => x.eu_k >= 3], ['zero', 'Sem kill', (x) => x.eu_k === 0], ['vivo', 'Sobrevivi', (x) => !x.eu_morreu],
+    ['clutch', 'Clutch', (x) => !!x.clutch], ['pistol', 'Pistol', (x) => x.compra_meu === 'pistol'], ['eco', 'Eco / force nosso', (x) => ['eco', 'force', 'semi'].includes(x.compra_meu)],
+    ['eco_ganho', 'Eco que ganhamos', (x) => x.ganhou && x.eq_inferior], ['vant', 'Vantagem desperdiçada', (x) => x.vant_desperdicada],
+    ['A', 'Bomba no A', (x) => x.site === 'A'], ['B', 'Bomba no B', (x) => x.site === 'B'], ['semplant', 'Sem bomba plantada', (x) => !x.plant],
+  ];
+  const COMPRA = { pistol: 'pistol', eco: 'eco', force: 'force', semi: 'semi', full: 'cheio' };
+  dash.draw('app-busca', (box) => {
+    const B = dash.data('rounds_busca');
+    if (B.status !== 'ok' || !B.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const mapas = [...new Set(B.data.map((x) => x.mapa))].sort();
+    const ctl = el('div', 'br-ctl');
+    const sm = el('select'); sm.append(new Option('Todos os mapas', '')); for (const m of mapas) sm.append(new Option(m, m)); sm.value = BR.mapa; sm.onchange = () => { BR.mapa = sm.value; dash.draw('app-busca'); };
+    const sl = el('select'); for (const [v, r] of [['', 'CT e TR'], ['CT', 'só CT'], ['TR', 'só TR']]) sl.append(new Option(r, v)); sl.value = BR.lado; sl.onchange = () => { BR.lado = sl.value; dash.draw('app-busca'); };
+    ctl.append(sm, sl);
+    if (BR.f.size) { const lp = el('button', 'ai-linkb', 'limpar filtros'); lp.type = 'button'; lp.onclick = () => { BR.f.clear(); dash.draw('app-busca'); }; ctl.append(lp); }
+    box.append(ctl);
+    const chips = el('div', 'br-chips');
+    for (const [id, rot] of FILTROS_R) { const b = el('button', 'cp-bt' + (BR.f.has(id) ? ' on' : ''), rot); b.type = 'button'; b.onclick = () => { BR.f.has(id) ? BR.f.delete(id) : BR.f.add(id); dash.draw('app-busca'); }; chips.append(b); }
+    box.append(chips);
+    const fs = FILTROS_R.filter(([id]) => BR.f.has(id)).map((f) => f[2]);
+    const res = B.data.filter((x) => (!BR.mapa || x.mapa === BR.mapa) && (!BR.lado || x.lado === BR.lado) && fs.every((f) => f(x)));
+    const vit = res.filter((x) => x.ganhou).length;
+    box.append(el('div', 'ai-dica br-n', `${res.length} round${res.length === 1 ? '' : 's'}${res.length ? ` · o time venceu ${vit} (${fmt(100 * vit / res.length, 0)}%)` : ''} · todos os filtros marcados valem ao mesmo tempo`));
+    const lst = el('div', 'br-lst');
+    for (const x of res.slice().reverse().slice(0, 200)) {
+      const b = el('button', 'br-it' + (x.ganhou ? ' v' : ' d')); b.type = 'button';
+      const tags = [];
+      if (x.primeiro === 'morri') tags.push('morri primeiro'); if (x.primeiro === 'matei') tags.push('matei primeiro');
+      if (x.clutch) tags.push(`clutch ${x.clutch.replace('x', 'v')}`); if (x.site) tags.push(`bomba no ${x.site}`);
+      b.append(el('span', 'br-res', x.ganhou ? 'V' : 'D'),
+        el('span', null, `${x.mapa} ${x.data ? '· ' + x.data + ' ' : ''}· round ${x.r} · ${x.lado} · ${x.placar}`),
+        el('span', 'br-k', `${x.eu_k} kill${x.eu_k === 1 ? '' : 's'} · ${x.eu_dano} dano${x.eu_morreu ? '' : ' · vivo'}`),
+        el('span', 'ai-dica', `compra ${COMPRA[x.compra_meu] || x.compra_meu || '?'} contra ${COMPRA[x.compra_adv] || x.compra_adv || '?'}${tags.length ? ' · ' + tags.join(' · ') : ''}`));
+      b.onclick = () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(+x.r, 0, x.partida, true); const rp = document.getElementById('replay'); if (rp) rp.scrollIntoView({ behavior: 'smooth' }); };
+      lst.append(b);
+    }
+    if (res.length > 200) lst.append(el('p', 'note', `Mostrando os 200 mais recentes de ${res.length}.`));
+    box.append(lst);
+  });
+
+  // ---------- rounds sobrepostos (aba Duelos e mapa) ----------
+  const SB = { mapa: '', lado: 'TR', cor: 'res' };
+  dash.draw('app-sobrepostos', (box) => {
+    const T = dash.data('trilhas');
+    if (T.status !== 'ok' || !T.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    if (!T.data.length) { box.append(el('p', 'note', 'Nenhum round com o seu caminho registrado.')); return; }
+    const cont = {}; for (const x of T.data) cont[x.mapa] = (cont[x.mapa] || 0) + 1;
+    const mapas = Object.keys(cont).sort((a, b) => cont[b] - cont[a]);
+    if (!mapas.includes(SB.mapa)) { const atual = (window.csAba && window.csAba.partida) ? (T.data.find((x) => String(x.partida) === partidaAtual()) || {}).mapa : ''; SB.mapa = atual && mapas.includes(atual) ? atual : mapas[0]; }
+    const ctl = el('div', 'br-ctl');
+    const sm = el('select'); for (const m of mapas) sm.append(new Option(`${m} (${cont[m]} rounds)`, m)); sm.value = SB.mapa; sm.onchange = () => { SB.mapa = sm.value; dash.draw('app-sobrepostos'); };
+    const sl = el('select'); for (const [v, r] of [['TR', 'lado TR'], ['CT', 'lado CT']]) sl.append(new Option(r, v)); sl.value = SB.lado; sl.onchange = () => { SB.lado = sl.value; dash.draw('app-sobrepostos'); };
+    const sc = el('select'); for (const [v, r] of [['res', 'cor: venceu / perdeu'], ['site', 'cor: bomba no A / B'], ['part', 'cor: uma por partida']]) sc.append(new Option(r, v)); sc.value = SB.cor; sc.onchange = () => { SB.cor = sc.value; dash.draw('app-sobrepostos'); };
+    ctl.append(sm, sl, sc); box.append(ctl);
+    const rs = T.data.filter((x) => x.mapa === SB.mapa && x.lado === SB.lado);
+    if (!rs.length) { box.append(el('p', 'note', 'Nenhum round neste lado.')); return; }
+    const radar = rs[0].radar;
+    const ks = [...new Set(rs.map((x) => x.partida))];
+    const PAL = ['#7cc4ff', '#f0a640', '#5fcf8a', '#e66a6a', '#c58cff', '#facc15', '#4dd0c8', '#ff8fb1'];
+    const cor = (x) => SB.cor === 'res' ? (x.ganhou ? '#5fcf8a' : '#e66a6a') : SB.cor === 'site' ? (x.site === 'A' ? '#f0a640' : x.site === 'B' ? '#c58cff' : '#8a94a3') : PAL[ks.indexOf(x.partida) % PAL.length];
+    let g = `<image href="/radar/${radar}.png" x="0" y="0" width="1024" height="1024" opacity=".85"/>`;
+    for (const x of rs) {
+      const pts = x.pts.split(';').filter(Boolean).map((p) => p.split(',').map(Number));
+      if (pts.length < 2) continue;
+      const d = 'M' + pts.map((p) => p.join(',')).join('L');
+      const c = cor(x); const fim = pts[pts.length - 1];
+      g += `<path class="sb-p" d="${d}" fill="none" stroke="${c}" stroke-width="3" stroke-opacity=".55" stroke-linejoin="round" data-k="${x.partida}" data-r="${x.r}"><title>Partida ${x.partida} · round ${x.r} · ${x.ganhou ? 'venceu' : 'perdeu'}${x.site ? ' · bomba no ' + x.site : ''} — clique para abrir no replay</title></path>`;
+      g += x.morreu ? `<path d="M${fim[0] - 7},${fim[1] - 7}L${fim[0] + 7},${fim[1] + 7}M${fim[0] + 7},${fim[1] - 7}L${fim[0] - 7},${fim[1] + 7}" stroke="${c}" stroke-width="3"/>` : `<circle cx="${fim[0]}" cy="${fim[1]}" r="5" fill="${c}"/>`;
+    }
+    const fig = el('div', 'sb-fig'); fig.innerHTML = `<svg viewBox="0 0 1024 1024" width="100%">${g}</svg>`;
+    fig.querySelectorAll('.sb-p').forEach((p) => { p.onclick = () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(+p.dataset.r, 0, +p.dataset.k, true); }; });
+    const lado = el('div', 'sb-lado');
+    const v = rs.filter((x) => x.ganhou).length, mo = rs.filter((x) => x.morreu).length;
+    lado.append(el('div', 'ai-kpi-v', `${rs.length} rounds`), el('div', 'ai-dica', `${ks.length} partida${ks.length === 1 ? '' : 's'} · time venceu ${v} · você morreu em ${mo}`));
+    const lg = el('div', 'rc-lg');
+    const itens = SB.cor === 'res' ? [['venceu', '#5fcf8a'], ['perdeu', '#e66a6a']] : SB.cor === 'site' ? [['bomba no A', '#f0a640'], ['bomba no B', '#c58cff'], ['sem bomba', '#8a94a3']] : ks.map((k, i) => [`partida ${k}`, PAL[i % PAL.length]]);
+    for (const [rot, c] of itens) { const i = el('span'); const q = el('i'); q.style.background = c; i.append(q, document.createTextNode(rot)); lg.append(i); }
+    lado.append(lg, el('p', 'note', 'Cada linha é o seu caminho em um round, do início até morrer (✕) ou o round acabar (●). Linhas que se repetem mostram rotas previsíveis; os ✕ agrupados mostram onde você costuma morrer. Clique numa linha para abrir o round no replay.'));
+    const wrap = el('div', 'sb-wrap'); wrap.append(fig, lado); box.append(wrap);
   });
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------

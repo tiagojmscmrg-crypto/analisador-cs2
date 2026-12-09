@@ -99,6 +99,7 @@ SECOES = '''
 <section class="card" id="nota" data-aba="nota"><h2>Nota de impacto por round</h2><div data-draw="ab-nota"></div></section>
 <section class="card" id="mira" data-aba="mira"><h2>Sua mira nesta partida</h2><div data-draw="mi-tiles"></div></section>
 <section class="card" id="corpo" data-aba="mira"><h2>Onde os tiros acertam</h2><div data-draw="app-corpo"></div></section>
+<section class="card" id="spray" data-aba="mira"><h2>Análise de spray</h2><div data-draw="app-spray"></div></section>
 <section class="card" id="reacao" data-aba="mira"><h2>Tempo de reação</h2><div data-draw="app-reacao"></div></section>
 <section class="card" data-aba="mira"><h2>Evolução partida a partida</h2><div data-draw="mi-evol"></div></section>
 <section class="card" id="mira-trilha" data-aba="mira"><h2>Sua mira por dentro: o último segundo antes do tiro</h2><p class="note">Para cada duelo desta partida em que você atirou: o caminho da sua mira em volta da cabeça do inimigo, de 1 segundo antes do 1º tiro até ele. Mira que vem de baixo e sobe mostra crosshair baixo; mira que passa do alvo e volta mostra flick exagerado. A cabeça é calculada pela posição em pé ou agachado, então o valor é aproximado.</p><div data-draw="mi-trilha"></div></section>
@@ -114,6 +115,7 @@ SECOES = '''
 <section class="card" id="situacoes" data-aba="duelos"><h2>Situações numéricas</h2><div data-draw="app-situacoes"></div></section>
 <section class="card" id="duelos" data-aba="duelos"><h2>Onde você ganha e onde perde duelos</h2><p class="note">Cada kill e cada morte sua contra um inimigo, agrupada pela posição onde você estava (nomes oficiais do radar ou os seus nomes).</p><div data-draw="du-mapa"></div></section>
 <section class="card" id="posicao" data-aba="mapa"><h2>Onde você fica em cada momento do round</h2><p class="note">Mapa de calor das suas posições em 5 momentos do round, ao lado de onde seus colegas estavam nos rounds que o time venceu. Diferenças grandes mostram hábito de posicionamento: chegar cedo demais, ficar longe do time ou ir sempre para o mesmo lugar.</p><div data-draw="pc-calor"></div></section>
+<section class="card" id="sobrepostos" data-aba="mapa"><h2>Seus caminhos sobrepostos</h2><div data-draw="app-sobrepostos"></div></section>
 <section class="card" id="prancheta-lance" data-aba="prancheta"><h2>Prancheta do lance</h2><p class="note">Instantes congelados do replay ou de um cartão de lance, com a jogada real e uma alternativa desenhadas por cima.</p><div data-draw="pl-lance"></div></section>
 <section class="card" id="prancheta" data-aba="prancheta"><h2>Prancheta tática</h2><p class="note">Desenhe jogadas sobre o radar com os nomes das posições. Os desenhos ficam salvos neste computador; para mandar ao time, use "Baixar imagem".</p><div data-draw="pt-quadro"></div></section>
 <section class="card" data-aba="evolucao"><h2>Sua evolução</h2><div data-draw="app-evolucao"></div></section>
@@ -128,6 +130,7 @@ corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
 <section class="card" id="decisoes-todas" data-aba="treino"><h2>Treinar decisões</h2><div data-draw="td-lista"></div></section>
 ''' + SECOES + '''<section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><p class="note ai-dica-at">Atalhos: espaço toca/pausa · ← → 5 s · ↑ ↓ round · 1 a 6 velocidade · F tela cheia · <button type="button" class="ai-linkb" onclick="window.csAjudaAtalhos()">ver todos (?)</button> · <button type="button" class="ai-linkb" onclick="window.csGravarLance &amp;&amp; window.csGravarLance()">🎬 Gravar vídeo deste trecho</button> · <button type="button" class="ai-linkb neb-bt" onclick="window.csNeblina()">🌫 Neblina de guerra</button></p><div data-draw="replay"></div></section>
+<section class="card" id="busca-rounds" data-aba="replay"><h2>Buscar rounds</h2><p class="note">Marque os filtros para achar os rounds que quer rever; clique num round para abri-lo no replay acima.</p><div data-draw="app-busca"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>
 <section class="card" id="execs" data-aba="execs"><h2>Execs e táticas</h2><div data-draw="ex-taticas"></div></section>

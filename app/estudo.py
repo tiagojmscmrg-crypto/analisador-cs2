@@ -244,3 +244,100 @@ def mortes_treino(D, partidas):
                         causa=c.get('texto', ''), dica=c.get('dica', ''), lado=meu,
                         comandos=[f'map {radar}', cfg, bot_pos, eu_pos]))
     return out
+
+
+# ---------------------------------------------------------------- busca de rounds e rounds sobrepostos
+_RP = {}
+
+
+def _rp(k, pasta):
+    """Do pacote do replay: radar, onde a bomba foi plantada e o seu caminho em cada round (1 ponto por segundo)."""
+    import os
+    from .motor.pacote import ler_json
+    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        return None
+    if _RP.get(k, (None,))[0] != mt:
+        j = ler_json(f)
+        t = j['tabelas']
+        eu = next((int(v[0]) for v in t['replay_jogadores']['v'] if str(v[2]) == 'True'), None)
+        ev = t['replay_eventos']
+        c = ev['c']
+        plant = {}
+        for v in ev['v']:
+            if v[c.index('tipo')] == 'plant':
+                plant[int(v[c.index('r')])] = (float(v[c.index('x')]), float(v[c.index('y')]))
+        rr = {int(v[0]): ('TR' if v[1] in ('T', 'TR') else v[1], str(v[2]) == 'True') for v in t['replay_rounds']['v']}
+        trilha = {}
+        for q in j['quadros']:
+            r, p, tm, t0, dt, xs, ys, ws, hs = q[:9]
+            if p != eu:
+                continue
+            passo = max(1, round(1 / dt)) if dt else 4
+            pts, morreu = [], False
+            for i in range(0, len(xs), passo):
+                if hs[i] is not None and hs[i] <= 0:
+                    morreu = True
+                    break
+                if xs[i] is not None and ys[i] is not None:
+                    pts.append(f'{xs[i]:.0f},{ys[i]:.0f}')
+            if not morreu and any(h is not None and h <= 0 for h in hs):
+                morreu = True
+            if len(xs) and not morreu and xs[-1] is not None:
+                pts.append(f'{xs[-1]:.0f},{ys[-1]:.0f}')
+            trilha[int(r)] = (';'.join(pts), morreu)
+        _RP[k] = (mt, dict(radar=j.get('radar', ''), plant=plant, rounds=rr, trilha=trilha))
+    return _RP[k][1]
+
+
+def _site(radar, xy):
+    if not xy:
+        return ''
+    try:
+        from .motor import lugares
+        n = lugares.nome(radar, xy[0], xy[1]) or ''
+    except Exception:
+        n = ''
+    n = n.replace('Bombsite', '').strip()
+    return n if n in ('A', 'B') else (n[-1] if n[-1:] in ('A', 'B') and len(n) <= 3 else '')
+
+
+def rounds_busca(D, partidas, pasta):
+    pm = {int(p['partida']): p for p in partidas}
+    nota = {(int(x['partida']), int(x['round'])): _n(x.get('nota')) for x in D('nota_rounds') if _b(x.get('eu'))}
+    out = []
+    for x in D('rounds_deb'):
+        k, r = int(x['partida']), int(x['r'])
+        p = pm.get(k)
+        if not p:
+            continue
+        rp = _rp(k, pasta) or {}
+        pr = str(x.get('primeiro') or '').split('|')
+        prim = 'matei' if len(pr) > 4 and pr[4] == 'eu' else 'morri' if len(pr) > 4 and pr[4] == 'eu_morri' else ''
+        cl = str(x.get('clutch') or '')
+        out.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), radar=rp.get('radar', ''), r=r, lado=x.get('lado', ''),
+                        ganhou=_b(x.get('ganhou')), placar=x.get('placar_antes', ''), compra_meu=x.get('compra_meu', ''),
+                        compra_adv=x.get('compra_adv', ''), eu_k=int(_n(x.get('eu_k')) or 0), eu_dano=int(_n(x.get('eu_dano')) or 0),
+                        eu_morreu=_b(x.get('eu_morreu')), primeiro=prim, clutch=cl, motivo=x.get('motivo', ''),
+                        site=_site(rp.get('radar', ''), (rp.get('plant') or {}).get(r)), plant=r in (rp.get('plant') or {}),
+                        vant_desperdicada=_b(x.get('f_vant_desperdicada')), eq_inferior=_b(x.get('f_eq_inferior')),
+                        nota=nota.get((k, r))))
+    out.sort(key=lambda o: (o['partida'], o['r']))
+    return out
+
+
+def trilhas(partidas, pasta):
+    out = []
+    for p in partidas:
+        k = int(p['partida'])
+        rp = _rp(k, pasta)
+        if not rp:
+            continue
+        for r, (pts, morreu) in sorted(rp['trilha'].items()):
+            lado, ganhou = rp['rounds'].get(r, ('', False))
+            if pts:
+                out.append(dict(partida=k, mapa=p.get('mapa', ''), radar=rp['radar'], r=r, lado=lado, ganhou=ganhou, morreu=morreu,
+                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts))
+    return out

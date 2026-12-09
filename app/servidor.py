@@ -78,7 +78,7 @@ def _treino(n=10):
 
 _CACHE_DEB = {}
 DEB = ('lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'nota_rounds', 'economia', 'eco_jog', 'compras_conselho',
-       'posicao_tempo', 'lineups', 'mira_jogadores', 'mortes_causa', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'neblina', 'corpo')
+       'posicao_tempo', 'lineups', 'mira_jogadores', 'mortes_causa', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'neblina', 'corpo', 'spray')
 # tabelas do Coach de cada partida, juntas (o painel chama de all_momentos, all_resumo e all_prob)
 ALL = {'all_momentos': 'replay_momentos', 'all_resumo': 'replay_resumo', 'all_prob': 'replay_prob'}
 # conjuntos do painel online que o programa não gera: vazios, para as telas mostrarem o aviso em vez de "Carregando"
@@ -170,9 +170,13 @@ def _dados(nome):
         return analisador.partidas()
     if nome in DEB:
         return _deb(nome)
-    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino'):  # telas de estudo
+    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas'):  # telas de estudo
         from . import estudo, notas
         P = analisador.partidas()
+        if nome == 'rounds_busca':
+            return estudo.rounds_busca(_deb, P, config.pasta_dados())
+        if nome == 'trilhas':
+            return estudo.trilhas(P, config.pasta_dados())
         if nome == 'reacao':
             return estudo.reacao(_deb, P, config.pasta_dados())
         if nome == 'situacoes':

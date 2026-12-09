@@ -161,3 +161,13 @@
 .cs .cp-lst{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
 .cs .cp-it{display:grid;grid-template-columns:12px 1fr auto auto;gap:2px 8px;align-items:center;font-size:13px}.cs .cp-it i{width:12px;height:12px;border-radius:3px}.cs .cp-it b{font-size:15px}
 .cs .cp-it .cp-ger{grid-column:2/5}
+
+.cs .sp-fig{margin:6px 0}
+.cs .br-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.cs .br-ctl select{font:inherit;font-size:13px;padding:4px 8px;border-radius:7px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--color-border-line)}
+.cs .br-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.cs .br-n{margin-bottom:6px}
+.cs .br-lst{display:flex;flex-direction:column;gap:5px;max-height:460px;overflow:auto}
+.cs .br-it{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:2px 10px;text-align:left;font:inherit;font-size:13px;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:6px 10px;color:inherit;cursor:pointer}
+.cs .br-it:hover{border-color:#7cc4ff}.cs .br-it .ai-dica{grid-column:2/4}.cs .br-k{font-weight:700}
+.cs .br-res{grid-row:span 2;align-self:center;text-align:center;border-radius:6px;color:#111;font-weight:800;padding:4px 0}.cs .br-it.v .br-res{background:#5fcf8a}.cs .br-it.d .br-res{background:#e66a6a}
+.cs .sb-wrap{display:grid;grid-template-columns:minmax(0,620px) minmax(200px,1fr);gap:14px;align-items:start}.cs .sb-fig{background:#111;border-radius:10px;overflow:hidden}.cs .sb-p{cursor:pointer}.cs .sb-p:hover{stroke-opacity:1;stroke-width:6}
+@media (max-width:900px){.cs .sb-wrap{grid-template-columns:1fr}}
