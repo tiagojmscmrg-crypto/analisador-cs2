@@ -170,6 +170,10 @@ def _dados(nome):
         return analisador.partidas()
     if nome in DEB:
         return _deb(nome)
+    m_ = re.match(r'rt_(\d+)_(\d+)$', nome)
+    if m_:  # um round completo (Comparar rounds, A/B)
+        from . import estudo
+        return estudo.round_detalhe(int(m_.group(1)), int(m_.group(2)), pd_)
     if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas'):  # telas de estudo
         from . import estudo, notas
         P = analisador.partidas()

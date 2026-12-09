@@ -179,3 +179,14 @@
 .cs .mt2-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cs .mt2-add select,.cs .mt2-in{font:inherit;font-size:13px;padding:4px 8px;border-radius:7px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--color-border-line)}.cs .mt2-in{width:90px}
 .cs .mm-it{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:6px 10px}.cs .mm-ico{font-size:20px;text-align:center}
 .cs .mt2-add .ai-tre-b{width:auto;flex:none}.cs .mm-it .pl3-bs{display:flex;flex-direction:row;gap:6px;flex-wrap:nowrap}.cs .mm-it .ai-tre-b{width:auto;white-space:nowrap}
+
+.cs .cr-cont{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(124,196,255,.07);border:1px solid rgba(124,196,255,.25)}
+.cs .cr-reg{color:#facc15;font-size:13px;font-weight:700}
+.cs .cr-wrap{display:grid;grid-template-columns:minmax(0,600px) minmax(260px,1fr);gap:14px;align-items:start}@media (max-width:980px){.cs .cr-wrap{grid-template-columns:1fr}}
+.cs .cr-fig svg{cursor:crosshair;touch-action:none;display:block}.cs .cr-op{display:block;font-size:13px;margin:6px 0}
+.cs .cr-lst{max-height:560px}.cs .cr-it{display:grid;grid-template-columns:auto 10px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:5px 8px}.cs .cr-it.on{border-color:#facc15}.cs .cr-sw{width:10px;height:28px;border-radius:3px}.cs .cr-it .ai-tre-b{width:auto}
+.cs .cr-dir .pl3-bs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.cs .cr-dir .pl3-bs .ai-tre-b{width:auto}
+.cs .cr-tim{display:flex;flex-direction:column;gap:14px}.cs .cr-hist{display:flex;gap:2px;height:70px;align-items:flex-end;margin-top:4px}.cs .cr-bin{flex:1;height:100%;display:flex;align-items:flex-end;background:rgba(255,255,255,.03);border:0;padding:0;cursor:pointer;border-radius:3px}.cs .cr-bin i{display:block;width:100%;border-radius:3px}.cs .cr-bin.on{outline:2px solid #facc15}
+.cs .cr-ax{position:relative;height:14px;font-size:11px;color:#9aa}.cs .cr-ax span{position:absolute;transform:translateX(-50%)}.cs .cr-ax span:first-child{transform:none}
+.cs .cr-ab{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cs .cr-abp{display:flex;flex-direction:column;gap:6px}.cs .cr-sl{flex:1;min-width:200px}.cs .cr-tlbl{font-variant-numeric:tabular-nums;min-width:110px;font-weight:700}
+.cs #comparar-ab .br-ctl .ai-tre-b{width:auto}

@@ -270,10 +270,13 @@ def _rp(k, pasta):
             if v[c.index('tipo')] == 'plant':
                 plant[int(v[c.index('r')])] = (float(v[c.index('x')]), float(v[c.index('y')]))
         rr = {int(v[0]): ('TR' if v[1] in ('T', 'TR') else v[1], str(v[2]) == 'True') for v in t['replay_rounds']['v']}
-        trilha = {}
+        nomes = {int(v[0]): v[1] for v in t['replay_jogadores']['v']}
+        tm_eu = {int(q[0]): q[2] for q in j['quadros'] if q[1] == eu}
+        trilha, colegas = {}, {}
         for q in j['quadros']:
             r, p, tm, t0, dt, xs, ys, ws, hs = q[:9]
-            if p != eu:
+            r = int(r)
+            if p != eu and tm != tm_eu.get(r):
                 continue
             passo = max(1, round(1 / dt)) if dt else 4
             pts, morreu = [], False
@@ -281,14 +284,14 @@ def _rp(k, pasta):
                 if hs[i] is not None and hs[i] <= 0:
                     morreu = True
                     break
-                if xs[i] is not None and ys[i] is not None:
-                    pts.append(f'{xs[i]:.0f},{ys[i]:.0f}')
+                pts.append(f'{xs[i]:.0f},{ys[i]:.0f}' if xs[i] is not None and ys[i] is not None else '')
             if not morreu and any(h is not None and h <= 0 for h in hs):
                 morreu = True
-            if len(xs) and not morreu and xs[-1] is not None:
-                pts.append(f'{xs[-1]:.0f},{ys[-1]:.0f}')
-            trilha[int(r)] = (';'.join(pts), morreu)
-        _RP[k] = (mt, dict(radar=j.get('radar', ''), plant=plant, rounds=rr, trilha=trilha))
+            if p == eu:
+                trilha[r] = (';'.join(pts), morreu)
+            else:
+                colegas.setdefault(r, []).append(f"{nomes.get(p, '?')}|{';'.join(pts)}")
+        _RP[k] = (mt, dict(radar=j.get('radar', ''), plant=plant, rounds=rr, trilha=trilha, colegas=colegas, escala=j.get('escala')))
     return _RP[k][1]
 
 
@@ -323,7 +326,7 @@ def rounds_busca(D, partidas, pasta):
                         eu_morreu=_b(x.get('eu_morreu')), primeiro=prim, clutch=cl, motivo=x.get('motivo', ''),
                         site=_site(rp.get('radar', ''), (rp.get('plant') or {}).get(r)), plant=r in (rp.get('plant') or {}),
                         vant_desperdicada=_b(x.get('f_vant_desperdicada')), eq_inferior=_b(x.get('f_eq_inferior')),
-                        nota=nota.get((k, r))))
+                        nota=nota.get((k, r)), colegas=[c.split('|')[0] for c in rp.get('colegas', {}).get(r, [])]))
     out.sort(key=lambda o: (o['partida'], o['r']))
     return out
 
@@ -339,5 +342,37 @@ def trilhas(partidas, pasta):
             lado, ganhou = rp['rounds'].get(r, ('', False))
             if pts:
                 out.append(dict(partida=k, mapa=p.get('mapa', ''), radar=rp['radar'], r=r, lado=lado, ganhou=ganhou, morreu=morreu,
-                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts))
+                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts, col='#'.join(rp['colegas'].get(r, []))))
     return out
+
+
+def round_detalhe(k, r, pasta):
+    """Todos os jogadores de um round a cada 0,5 s, as granadas e as kills: para a comparação A/B."""
+    import os
+    from .motor.pacote import ler_json
+    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
+    if not os.path.exists(f):
+        return None
+    j = ler_json(f)
+    t = j['tabelas']
+    nomes = {int(v[0]): v[1] for v in t['replay_jogadores']['v']}
+    eu = next((int(v[0]) for v in t['replay_jogadores']['v'] if str(v[2]) == 'True'), None)
+    qs = [q for q in j['quadros'] if int(q[0]) == r]
+    tm_eu = next((q[2] for q in qs if q[1] == eu), None)
+    jog = []
+    for q in qs:
+        _, p, tm, t0, dt, xs, ys, ws, hs = q[:9]
+        passo = max(1, round(0.5 / dt)) if dt else 2
+        pts = []
+        for i in range(0, len(xs), passo):
+            pts.append('' if xs[i] is None else f'{xs[i]:.0f},{ys[i]:.0f},{0 if hs[i] is None else int(hs[i])}')
+        jog.append(dict(nome=nomes.get(p, '?'), eu=p == eu, meu=tm == tm_eu, t0=t0, dt=dt * passo, pts=';'.join(pts)))
+    ev = t['replay_eventos']
+    c = ev['c']
+    eventos = []
+    for v in ev['v']:
+        if int(v[c.index('r')]) != r:
+            continue
+        o = dict(zip(c, v))
+        eventos.append({kk: o.get(kk) for kk in ('t', 'tipo', 'x', 'y', 'ox', 'oy', 'a', 'v', 'arma')})
+    return dict(partida=k, r=r, radar=j.get('radar', ''), jog=jog, eventos=eventos)

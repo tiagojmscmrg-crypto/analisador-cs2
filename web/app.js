@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -1109,6 +1109,260 @@
     }
     box.append(lst);
     box.append(el('p', 'note', 'Ordenados do mais impressionante para o menos: ACE, 4 kills, clutches vencidos (quanto mais inimigos, mais alto), 3 kills e kills de abertura. "Gravar MP4" abre o round no replay e já prepara o gravador do início ao fim do lance; o vídeo vai para Vídeos › Analisador CS2.'));
+  });
+
+  // ---------- Comparar rounds: uma seleção (filtros + região do radar + janela de tempo) estudada de vários jeitos ----------
+  const CR = { mapa: '', lado: '', f: new Set(), nos: '', eles: '', colega: '', quem: 'eu', jan: [0, 115], ret: null, modo: 'caminhos', calor: 'rounds', gq: 'time', cols: false, ab: [], tf: null, alin: 'inicio', t: 0 };
+  const CR_PAL = ['#7cc4ff', '#f0a640', '#5fcf8a', '#e66a6a', '#c58cff', '#facc15', '#4dd0c8', '#ff8fb1', '#a3e635', '#fb923c'];
+  const crCh = (x) => `${x.partida}|${x.r}`;
+  const crPts = (s) => String(s || '').split(';').map((p) => (p ? p.split(',').map(Number) : null));
+  const dentroRet = (p, R) => p && p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.y0 && p[1] <= R.y1;
+  const COMPRA_N = { pistol: 'pistol', eco: 'eco', force: 'force', semi: 'semi', full: 'cheia' };
+  function crSelecao() {
+    const B = dash.data('rounds_busca'), T = dash.data('trilhas');
+    if (B.status !== 'ok' || !B.data || T.status !== 'ok' || !T.data) return null;
+    const tri = {}; for (const x of T.data) tri[crCh(x)] = x;
+    const mapas = {}; for (const x of B.data) mapas[x.mapa] = (mapas[x.mapa] || 0) + 1;
+    const lista = Object.keys(mapas).sort((a, b) => mapas[b] - mapas[a]);
+    if (!lista.includes(CR.mapa)) CR.mapa = lista[0] || '';
+    const fs = FILTROS_R.filter(([id]) => CR.f.has(id)).map((f) => f[2]);
+    const base = B.data.filter((x) => x.mapa === CR.mapa && (!CR.lado || x.lado === CR.lado) && (!CR.nos || x.compra_meu === CR.nos) && (!CR.eles || x.compra_adv === CR.eles)
+      && (!CR.colega || (x.colegas || []).includes(CR.colega)) && fs.every((f) => f(x)));
+    const [a, b] = CR.jan;
+    const sel = [], semDados = [];
+    for (const x of base) {
+      const t = tri[crCh(x)];
+      if (!t) { semDados.push(x); continue; }
+      const eu = crPts(t.pts);
+      const cols = String(t.col || '').split('#').filter(Boolean).map((c) => { const i = c.indexOf('|'); return { nome: c.slice(0, i), pts: crPts(c.slice(i + 1)) }; });
+      let chegada = null, quemCh = '';
+      if (CR.ret) {
+        const cand = CR.quem === 'eu' ? [{ nome: 'você', pts: eu }] : CR.quem === 'col' && CR.colega ? cols.filter((c) => c.nome === CR.colega) : [{ nome: 'você', pts: eu }, ...cols];
+        for (const c of cand) for (let i = Math.max(0, Math.floor(a)); i <= Math.min(c.pts.length - 1, b); i++) if (dentroRet(c.pts[i], CR.ret)) { if (chegada == null || i < chegada) { chegada = i; quemCh = c.nome; } break; }
+        if (chegada == null) continue;
+      }
+      sel.push({ ...x, eu, cols, morreuT: t.morreu ? eu.length - 1 : null, chegada, quemCh, radar: t.radar || x.radar });
+    }
+    return { sel, base, semDados, mapas, lista, radar: (sel[0] || base[0] || B.data.find((x) => x.mapa === CR.mapa) || {}).radar };
+  }
+  function crTimings(S) {
+    const K = dash.data('kills_all'), RD = dash.data('rounds_deb');
+    const ks = {}; if (K.status === 'ok' && K.data) for (const k of K.data) { if (k.valida === false || k.valida === 'False') continue; const c = crCh(k); if (ks[c] == null || k.t < ks[c]) ks[c] = +k.t; }
+    const pl = {}; if (RD.status === 'ok' && RD.data) for (const r of RD.data) if (r.plant !== '' && r.plant != null) pl[crCh(r)] = +r.plant;
+    const ev = [['contato', 'Primeira kill do round', (x) => ks[crCh(x)]], ['plant', 'Plant da bomba', (x) => pl[crCh(x)]], ['morte', 'Sua morte', (x) => x.morreuT]];
+    if (CR.ret) ev.unshift(['chegada', 'Chegada à região marcada', (x) => x.chegada]);
+    return ev.map(([k, rot, f]) => ({ k, rot, v: S.sel.map((x) => ({ x, t: f(x) })).filter((o) => o.t != null && !isNaN(o.t)) }));
+  }
+  function crSvgPonto(svg, ev) { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return [Math.max(0, Math.min(1024, q.x)), Math.max(0, Math.min(1024, q.y))]; }
+  dash.draw('app-comparar', (box) => {
+    const S0 = crSelecao();
+    if (!S0) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    if (!S0.lista.length) { box.append(el('p', 'note', 'Nenhuma partida analisada ainda.')); return; }
+    const redesenha = () => dash.draw('app-comparar');
+    let S = S0;
+    // filtro de tempo vindo do gráfico de timings
+    if (CR.tf) { const TM = crTimings(S).find((e) => e.k === CR.tf.k); const ok = new Set((TM ? TM.v : []).filter((o) => o.t >= CR.tf.lo && o.t < CR.tf.hi).map((o) => crCh(o.x))); S = { ...S, sel: S.sel.filter((x) => ok.has(crCh(x))) }; }
+    // ---- barra de filtros
+    const f1 = el('div', 'br-ctl');
+    const mk = (opts, val, on) => { const s_ = el('select'); for (const [v, r] of opts) s_.append(new Option(r, v)); s_.value = val; s_.onchange = () => { on(s_.value); CR.ab = []; CR.tf = null; redesenha(); }; return s_; };
+    f1.append(mk(S0.lista.map((m) => [m, `${m} (${S0.mapas[m]} rounds)`]), CR.mapa, (v) => { CR.mapa = v; CR.ret = null; CR.colega = ''; }));
+    f1.append(mk([['', 'CT e TR'], ['CT', 'só CT'], ['TR', 'só TR']], CR.lado, (v) => { CR.lado = v; }));
+    const cp = [['', 'qualquer'], ['pistol', 'pistol'], ['eco', 'eco'], ['force', 'force'], ['semi', 'semi'], ['full', 'cheia']];
+    f1.append(el('span', 'ai-dica', 'nossa compra'), mk(cp, CR.nos, (v) => { CR.nos = v; }), el('span', 'ai-dica', 'deles'), mk(cp, CR.eles, (v) => { CR.eles = v; }));
+    const colegas = {}; for (const x of S0.base.length ? S0.base : []) for (const c of x.colegas || []) colegas[c] = (colegas[c] || 0) + 1;
+    for (const x of (dash.data('rounds_busca').data || []).filter((y) => y.mapa === CR.mapa)) for (const c of x.colegas || []) colegas[c] = colegas[c] || 0;
+    f1.append(el('span', 'ai-dica', 'com'), mk([['', 'qualquer colega'], ...Object.keys(colegas).sort((a, b) => colegas[b] - colegas[a]).map((c) => [c, c])], CR.colega, (v) => { CR.colega = v; if (!v && CR.quem === 'col') CR.quem = 'eu'; }));
+    box.append(f1);
+    const chips = el('div', 'br-chips');
+    for (const [id, rot] of FILTROS_R) { const b = el('button', 'cp-bt' + (CR.f.has(id) ? ' on' : ''), rot); b.type = 'button'; b.onclick = () => { CR.f.has(id) ? CR.f.delete(id) : CR.f.add(id); CR.ab = []; CR.tf = null; redesenha(); }; chips.append(b); }
+    box.append(chips);
+    // janela de tempo e região
+    const f2 = el('div', 'br-ctl');
+    const ja = el('input'), jb = el('input'); for (const [i, v] of [[ja, CR.jan[0]], [jb, CR.jan[1]]]) { i.type = 'number'; i.min = 0; i.max = 115; i.step = 5; i.value = v; i.className = 'mt2-in'; i.onchange = () => { CR.jan = [Math.max(0, +ja.value || 0), Math.max(+ja.value || 0, +jb.value || 115)]; CR.tf = null; redesenha(); }; }
+    f2.append(el('span', 'ai-dica', 'janela do round: de'), ja, el('span', 'ai-dica', 'a'), jb, el('span', 'ai-dica', 's após o congelamento'));
+    for (const [a, b, r] of [[0, 25, 'primeiros 25 s'], [0, 115, 'round todo']]) { const q = el('button', 'ai-linkb', r); q.type = 'button'; q.onclick = () => { CR.jan = [a, b]; CR.tf = null; redesenha(); }; f2.append(q); }
+    if (CR.ret) {
+      f2.append(el('span', 'cr-reg', '▭ região marcada'), mk([['eu', 'passei eu'], ['todos', 'passou eu ou um colega'], ...(CR.colega ? [['col', `passou ${CR.colega}`]] : [])], CR.quem, (v) => { CR.quem = v; }));
+      const lp = el('button', 'ai-linkb', 'tirar região'); lp.type = 'button'; lp.onclick = () => { CR.ret = null; CR.tf = null; redesenha(); }; f2.append(lp);
+    } else f2.append(el('span', 'ai-dica', '· arraste no radar para marcar uma região'));
+    box.append(f2);
+    // recortes salvos
+    const rec = LS.le('cs-recortes', []);
+    if (rec.length) {
+      const rr = el('div', 'br-chips'); rr.append(el('span', 'ai-dica', 'Recortes salvos:'));
+      for (const r of rec) { const b = el('button', 'cp-bt', `★ ${r.nome}`); b.type = 'button'; b.title = 'Aplicar de novo (inclui as partidas novas)';
+        b.onclick = () => { Object.assign(CR, r.cr, { f: new Set(r.cr.f || []), ab: [], tf: null }); redesenha(); };
+        const x = el('button', 'mt2-x', '✕'); x.type = 'button'; x.title = 'Apagar recorte'; x.onclick = () => { LS.grava('cs-recortes', rec.filter((y) => y !== r)); redesenha(); };
+        rr.append(b, x); }
+      box.append(rr);
+    }
+    // contadores
+    const np = new Set(S.sel.map((x) => x.partida)).size, vit = S.sel.filter((x) => x.ganhou).length;
+    const cont = el('div', 'cr-cont');
+    cont.append(el('b', null, `${S.sel.length} round${S.sel.length === 1 ? '' : 's'} de ${np} partida${np === 1 ? '' : 's'}`),
+      el('span', null, S.sel.length ? ` · time venceu ${vit} (${fmt(100 * vit / S.sel.length, 0)}%)` : ''),
+      el('span', 'ai-dica', `${S0.base.length} passaram nos filtros${CR.ret ? `, ${S0.sel.length} passaram pela região` : ''}${S0.semDados.length ? ` · ${S0.semDados.length} sem caminho registrado (fora da conta)` : ''}${CR.tf ? ` · só os de ${CR.tf.rot}` : ''}`));
+    if (CR.tf) { const q = el('button', 'ai-linkb', 'tirar filtro de tempo'); q.type = 'button'; q.onclick = () => { CR.tf = null; redesenha(); }; cont.append(q); }
+    box.append(cont);
+    // modos
+    const md = el('div', 'cp-ctl');
+    for (const [v, r] of [['caminhos', 'Caminhos'], ['calor', 'Mapa de calor'], ['timings', 'Timings'], ['granadas', 'Granadas']]) { const b = el('button', 'cp-bt' + (CR.modo === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.modo = v; redesenha(); }; md.append(b); }
+    box.append(md);
+    const wrap = el('div', 'cr-wrap');
+    const esq = el('div', 'cr-esq'), dir = el('div', 'cr-dir');
+    wrap.append(esq, dir); box.append(wrap);
+    const [ja_, jb_] = CR.jan;
+    const corR = (x, i) => (S.sel.length <= 10 ? CR_PAL[i % CR_PAL.length] : x.ganhou ? '#5fcf8a' : '#e66a6a');
+    // ---- radar
+    const radarSvg = (conteudo) => {
+      const fig = el('div', 'sb-fig cr-fig');
+      fig.innerHTML = `<svg viewBox="0 0 1024 1024" width="100%"><image href="/radar/${S.radar}.png" x="0" y="0" width="1024" height="1024" opacity=".85"/>${conteudo}${CR.ret ? `<rect x="${CR.ret.x0}" y="${CR.ret.y0}" width="${CR.ret.x1 - CR.ret.x0}" height="${CR.ret.y1 - CR.ret.y0}" fill="rgba(250,204,21,.08)" stroke="#facc15" stroke-width="3" stroke-dasharray="10 6" pointer-events="none"/>` : ''}<rect class="cr-drag" x="0" y="0" width="0" height="0" fill="rgba(250,204,21,.15)" stroke="#facc15" stroke-width="3" pointer-events="none"/></svg>`;
+      const svg = fig.querySelector('svg'), dr = svg.querySelector('.cr-drag');
+      let ini = null;
+      svg.addEventListener('pointerdown', (ev) => { if (ev.target.closest('[data-k]') && CR.modo !== 'calor') return; ini = crSvgPonto(svg, ev); svg.setPointerCapture(ev.pointerId); });
+      svg.addEventListener('pointermove', (ev) => { if (!ini) return; const p = crSvgPonto(svg, ev); dr.setAttribute('x', Math.min(ini[0], p[0])); dr.setAttribute('y', Math.min(ini[1], p[1])); dr.setAttribute('width', Math.abs(p[0] - ini[0])); dr.setAttribute('height', Math.abs(p[1] - ini[1])); });
+      svg.addEventListener('pointerup', (ev) => { if (!ini) return; const p = crSvgPonto(svg, ev); const a = ini; ini = null;
+        if (Math.abs(p[0] - a[0]) > 12 && Math.abs(p[1] - a[1]) > 12) { CR.ret = { x0: Math.min(a[0], p[0]), y0: Math.min(a[1], p[1]), x1: Math.max(a[0], p[0]), y1: Math.max(a[1], p[1]) }; CR.ab = []; CR.tf = null; redesenha(); }
+        else { const t = ev.target.closest('[data-k]'); if (t) t.dispatchEvent(new CustomEvent('escolhe')); } });
+      return fig;
+    };
+    const abToggle = (ch) => { CR.ab = CR.ab.includes(ch) ? CR.ab.filter((y) => y !== ch) : [...CR.ab, ch].slice(-2); redesenha(); };
+    if (CR.modo === 'caminhos') {
+      let g = '';
+      S.sel.forEach((x, i) => {
+        const c = corR(x, i), on = !CR.ab.length || CR.ab.includes(crCh(x));
+        const trecho = (pts) => { const q = pts.slice(Math.floor(ja_), Math.ceil(jb_) + 1).filter(Boolean); return q.length > 1 ? 'M' + q.map((p) => p.join(',')).join('L') : ''; };
+        if (CR.cols) for (const col of x.cols) { const d = trecho(col.pts); if (d) g += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-opacity="${on ? 0.3 : 0.08}" stroke-dasharray="6 5" pointer-events="none"/>`; }
+        const d = trecho(x.eu); if (!d) return;
+        g += `<path class="sb-p" data-k="${crCh(x)}" d="${d}" fill="none" stroke="${c}" stroke-width="${CR.ab.includes(crCh(x)) ? 6 : 3}" stroke-opacity="${on ? 0.75 : 0.12}" stroke-linejoin="round"><title>Partida ${x.partida} · round ${x.r} · ${x.ganhou ? 'venceu' : 'perdeu'} — clique para marcar na comparação A/B</title></path>`;
+        if (x.morreuT != null && x.morreuT >= ja_ && x.morreuT <= jb_) { const p = x.eu[x.morreuT] || x.eu.filter(Boolean).slice(-1)[0]; if (p) g += `<path d="M${p[0] - 8},${p[1] - 8}L${p[0] + 8},${p[1] + 8}M${p[0] + 8},${p[1] - 8}L${p[0] - 8},${p[1] + 8}" stroke="${c}" stroke-width="3" opacity="${on ? 1 : 0.2}" pointer-events="none"/>`; }
+        if (x.chegada != null) { const p = (x.quemCh === 'você' ? x.eu : (x.cols.find((y) => y.nome === x.quemCh) || {}).pts || [])[x.chegada]; if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="none" stroke="${c}" stroke-width="3" opacity="${on ? 1 : 0.2}" pointer-events="none"/>`; }
+      });
+      const fig = radarSvg(g); esq.append(fig);
+      fig.querySelectorAll('.sb-p').forEach((p) => p.addEventListener('escolhe', () => abToggle(p.dataset.k)));
+      const op = el('label', 'cr-op'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = CR.cols; cb.onchange = () => { CR.cols = cb.checked; redesenha(); }; op.append(cb, document.createTextNode(' mostrar os colegas (tracejado)')); esq.append(op);
+      esq.append(el('div', 'ai-dica', S.sel.length <= 10 ? 'Uma cor por round (lista ao lado). ✕ = onde você morreu; ○ = chegada à região.' : 'Verde = round vencido, vermelho = perdido. ✕ = onde você morreu; ○ = chegada à região.'));
+    } else if (CR.modo === 'calor') {
+      const C = 32, N = S.sel.length; const vis = {}, seg = {};
+      for (const x of S.sel) { const vi = new Set(); const fontes = CR.quem === 'todos' ? [x.eu, ...x.cols.map((c) => c.pts)] : CR.quem === 'col' && CR.colega ? [(x.cols.find((c) => c.nome === CR.colega) || {}).pts || []] : [x.eu];
+        for (const pts of fontes) for (let i = Math.floor(ja_); i <= Math.min(pts.length - 1, jb_); i++) { const p = pts[i]; if (!p) continue; const k = `${Math.floor(p[0] / C)},${Math.floor(p[1] / C)}`; vi.add(k); seg[k] = (seg[k] || 0) + 1; }
+        for (const k of vi) vis[k] = (vis[k] || 0) + 1; }
+      const val = CR.calor === 'rounds' ? vis : seg; const mx = Math.max(1, ...Object.values(val));
+      let g = '';
+      for (const [k, v] of Object.entries(val)) { const [cx, cy] = k.split(',').map(Number); const f = v / mx;
+        g += `<rect class="cr-cel" data-cel="${k}" x="${cx * C}" y="${cy * C}" width="${C}" height="${C}" fill="rgb(${Math.round(255 * Math.min(1, 0.4 + f))},${Math.round(200 * (1 - f))},40)" fill-opacity="${0.15 + 0.6 * f}"><title>Visitado em ${vis[k] || 0} de ${N} rounds · ${seg[k] || 0} s no total — clique para marcar como região</title></rect>`; }
+      const fig = radarSvg(g); esq.append(fig);
+      fig.querySelectorAll('.cr-cel').forEach((r) => r.addEventListener('click', () => { const [cx, cy] = r.dataset.cel.split(',').map(Number); CR.ret = { x0: cx * C - C, y0: cy * C - C, x1: cx * C + 2 * C, y1: cy * C + 2 * C }; CR.tf = null; redesenha(); }));
+      const cc = el('div', 'cp-ctl'); for (const [v, r] of [['rounds', 'em quantos rounds passou'], ['tempo', 'tempo parado ali']]) { const b = el('button', 'cp-bt' + (CR.calor === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.calor = v; redesenha(); }; cc.append(b); }
+      esq.append(cc, el('div', 'ai-dica', `${CR.quem === 'todos' ? 'Você e os colegas' : CR.quem === 'col' ? CR.colega : 'Você'}. "Em quantos rounds" conta cada round uma vez; "tempo parado" soma os segundos e pode esquentar um lugar onde você ficou muito tempo em um único round. Passe o mouse num quadrado para ver os dois números; clique para marcar a região.`));
+    } else if (CR.modo === 'timings') {
+      const TM = crTimings(S0.sel.length && CR.tf ? { sel: S0.sel } : S);
+      const tab = el('div', 'cr-tim');
+      for (const e of TM) {
+        const row = el('div', 'cr-tr'); row.append(el('b', null, `${e.rot}`), el('span', 'ai-dica', e.v.length ? ` ${e.v.length} rounds · mediana ${fmt(e.v.map((o) => o.t).sort((a, b) => a - b)[Math.floor(e.v.length / 2)], 0)} s` : ' sem casos'));
+        const bins = {}; for (const o of e.v) { const b = Math.min(22, Math.floor(o.t / 5)); (bins[b] = bins[b] || []).push(o); }
+        const mx = Math.max(1, ...Object.values(bins).map((v) => v.length));
+        const bar = el('div', 'cr-hist');
+        for (let b = 0; b <= 22; b++) { const v = bins[b] || []; const c = el('button', 'cr-bin' + (CR.tf && CR.tf.k === e.k && CR.tf.lo === b * 5 ? ' on' : '')); c.type = 'button'; c.title = `${b * 5}–${b * 5 + 5} s: ${v.length} round${v.length === 1 ? '' : 's'} — clique para estudar só estes`;
+          const i = el('i'); i.style.height = (100 * v.length / mx) + '%'; i.style.background = v.length ? `rgba(124,196,255,${0.35 + 0.65 * v.length / mx})` : 'transparent'; c.append(i);
+          if (v.length) c.onclick = () => { CR.tf = { k: e.k, lo: b * 5, hi: b * 5 + 5, rot: `${e.rot.toLowerCase()} entre ${b * 5} e ${b * 5 + 5} s` }; redesenha(); };
+          bar.append(c); }
+        const ax = el('div', 'cr-ax'); for (const t of [0, 25, 50, 75, 100]) { const q = el('span', null, `${t}s`); q.style.left = (100 * t / 115) + '%'; ax.append(q); }
+        row.append(bar, ax); tab.append(row);
+      }
+      esq.append(tab, el('div', 'ai-dica', 'Cada barra = 5 segundos do relógio do round (após o congelamento). Clique numa barra para ver só aqueles rounds na lista e nos outros modos.'));
+    } else {
+      const G = dash.data('gran_efeito');
+      const chs = new Set(S.sel.map(crCh)); const lado = {}; for (const x of S.sel) lado[crCh(x)] = x.lado;
+      const gs = G.status === 'ok' && G.data ? G.data.filter((g) => chs.has(crCh(g)) && +g.t >= ja_ && +g.t <= jb_ && (CR.gq === 'todas' || (CR.gq === 'eu' ? (g.eu === true || g.eu === 'True') : g.lado === lado[crCh(g)]))) : [];
+      const COR = { smoke: '#d6dde6', flash: '#facc15', he: '#e66a6a', molotov: '#f0a640', incendiary: '#f0a640', decoy: '#9aa' };
+      let g = '';
+      for (const x of gs) { const c = COR[x.tipo] || '#fff'; const temO = x.lx != null && x.lx !== '';
+        if (temO) g += `<line x1="${x.lx}" y1="${x.ly}" x2="${x.x}" y2="${x.y}" stroke="${c}" stroke-width="2" stroke-opacity=".45" pointer-events="none"/>`;
+        g += `<circle class="cr-g" data-k="${crCh(x)}" data-t="${x.t}" cx="${x.x}" cy="${x.y}" r="${x.tipo === 'smoke' ? 14 : 9}" fill="${c}" fill-opacity=".7" stroke="#111" stroke-width="2"><title>${x.tipo} de ${x.quem} · partida ${x.partida} round ${x.r} · ${fmt(+x.t, 0)} s${x.origem ? ` · de ${x.origem}` : ''}${x.destino ? ` para ${x.destino}` : ''} — clique para ver no replay</title></circle>`; }
+      const fig = radarSvg(g); esq.append(fig);
+      fig.querySelectorAll('.cr-g').forEach((c) => c.addEventListener('escolhe', () => { const [k, r] = c.dataset.k.split('|').map(Number); window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(r, Math.max(0, +c.dataset.t - 3), k, true); }));
+      const gc = el('div', 'cp-ctl'); for (const [v, r] of [['eu', 'só as minhas'], ['time', 'do meu time'], ['todas', 'todas']]) { const b = el('button', 'cp-bt' + (CR.gq === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.gq = v; redesenha(); }; gc.append(b); }
+      const cnt = {}; for (const x of gs) cnt[x.tipo] = (cnt[x.tipo] || 0) + 1;
+      esq.append(gc, el('div', 'ai-dica', `${gs.length} granadas nesses rounds e nessa janela: ${Object.entries(cnt).map(([k, v]) => `${v} ${k}`).join(', ') || 'nenhuma'}. Linha = de onde foi lançada até onde caiu.`));
+    }
+    // ---- lista dos rounds
+    const acoes = el('div', 'pl3-bs');
+    const bAB = el('button', 'ai-tre-b', CR.ab.length === 2 ? '⇆ Comparar A/B' : `Marque 2 rounds para A/B (${CR.ab.length}/2)`); bAB.type = 'button'; bAB.disabled = CR.ab.length !== 2;
+    bAB.onclick = () => { CR.t = 0; dash.draw('app-comparar-ab'); const s_ = document.getElementById('comparar-ab'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); };
+    const bPL = el('button', 'ai-tre-b', '+ Salvar como playlist'); bPL.type = 'button';
+    bPL.onclick = () => { if (!S.sel.length) return; const nome = prompt('Nome da playlist', `${CR.mapa}${CR.lado ? ' ' + CR.lado : ''}${CR.ret ? ' · região' : ''}`); if (!nome) return;
+      const L = LS.le('cs-playlists-v1', []); L.unshift({ id: 'P' + Date.now(), nome, em: new Date().toISOString(), itens: S.sel.slice(0, 60).map((x) => ({ k: x.partida, r: x.r, t: Math.max(0, (x.chegada != null ? x.chegada : CR.jan[0]) - 3), rot: `${x.mapa} · round ${x.r} · ${x.ganhou ? 'venceu' : 'perdeu'}`, em: new Date().toISOString() })) });
+      LS.grava('cs-playlists-v1', L); try { dash.draw('pl14-lista'); } catch (e) { /* */ } bPL.textContent = `✓ Playlist "${nome}" criada (aba Replay)`; };
+    const bRC = el('button', 'ai-tre-b', '★ Salvar este recorte'); bRC.type = 'button';
+    bRC.onclick = () => { const nome = prompt('Nome do recorte (ex.: Entrada pelo Fundo)'); if (!nome) return; const r = LS.le('cs-recortes', []); r.unshift({ nome, cr: { ...CR, f: [...CR.f], ab: [], tf: null } }); LS.grava('cs-recortes', r.slice(0, 20)); redesenha(); };
+    acoes.append(bAB, bPL, bRC); dir.append(acoes);
+    const lst = el('div', 'br-lst cr-lst');
+    S.sel.slice().reverse().forEach((x) => {
+      const i = S.sel.indexOf(x);
+      const it = el('div', 'cr-it' + (CR.ab.includes(crCh(x)) ? ' on' : ''));
+      const sw = el('i', 'cr-sw'); sw.style.background = corR(x, i);
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = CR.ab.includes(crCh(x)); cb.title = 'Marcar para comparar A/B'; cb.onchange = () => abToggle(crCh(x));
+      const tx = el('div'); tx.append(el('b', null, `${x.data || ''} · round ${x.r} · ${x.lado} · ${x.ganhou ? 'V' : 'D'} ${x.placar}`),
+        el('div', 'ai-dica', `${x.eu_k} kill${x.eu_k === 1 ? '' : 's'} · compra ${COMPRA_N[x.compra_meu] || x.compra_meu} x ${COMPRA_N[x.compra_adv] || x.compra_adv}${x.chegada != null ? ` · ${x.quemCh === 'você' ? 'chegou' : x.quemCh + ' chegou'} à região aos ${x.chegada} s` : ''}${x.site ? ` · bomba ${x.site}` : ''}`));
+      const v = el('button', 'ai-tre-b', '▶'); v.type = 'button'; v.title = 'Abrir no replay'; v.onclick = () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(+x.r, Math.max(0, (x.chegada != null ? x.chegada : CR.jan[0]) - 3), x.partida, true); };
+      it.append(cb, sw, tx, v); lst.append(it);
+    });
+    if (!S.sel.length) lst.append(el('p', 'note', 'Nenhum round com essa seleção. Tire algum filtro ou aumente a região.'));
+    dir.append(lst);
+    if (CR.ab.length === 2) dash.draw('app-comparar-ab');
+  });
+  // ---- comparação A/B: dois rounds lado a lado, sincronizados
+  let crTimer = null;
+  dash.draw('app-comparar-ab', (box) => {
+    if (CR.ab.length !== 2) { box.replaceChildren(el('p', 'note', 'Marque dois rounds na lista acima (ou clique em dois caminhos no radar) para vê-los lado a lado, no mesmo relógio.')); return; }
+    const ds = CR.ab.map((ch) => { const [k, r] = ch.split('|'); return dash.data(`rt_${k}_${r}`); });
+    if (ds.some((d) => d.status !== 'ok' || !d.data)) { box.replaceChildren(el('p', 'note', ds.some((d) => d.status === 'missing') ? 'Não foi possível carregar um dos rounds.' : 'Carregando os dois rounds…')); return; }
+    const R = ds.map((d) => d.data);
+    // alinhamento: início do round ou primeira flash do meu time
+    const off = R.map((d) => { if (CR.alin !== 'flash') return 0; const meus = new Set(d.jog.filter((j) => j.meu).map((j) => j.nome)); const f = d.eventos.filter((e) => e.tipo === 'flash' && meus.has(e.a)).map((e) => +e.t).sort((a, b) => a - b)[0]; return f == null ? 0 : f; });
+    const dur = Math.max(...R.map((d, i) => Math.max(...d.jog.map((j) => j.pts.split(';').length * j.dt)) - off[i]));
+    const tmin = -Math.max(...off);
+    if (CR.t < tmin || CR.t > dur) CR.t = Math.max(tmin, 0);
+    box.replaceChildren();
+    const ctl = el('div', 'br-ctl');
+    const play = el('button', 'ai-tre-b', crTimer ? '❚❚ Pausar' : '▶ Tocar'); play.type = 'button';
+    const sl = el('input'); sl.type = 'range'; sl.min = tmin; sl.max = dur; sl.step = 0.5; sl.value = CR.t; sl.className = 'cr-sl';
+    const lbl = el('span', 'cr-tlbl');
+    const al = el('select'); for (const [v, r] of [['inicio', 'alinhar pelo início do round'], ['flash', 'alinhar pela 1ª flash do meu time']]) al.append(new Option(r, v)); al.value = CR.alin; al.onchange = () => { CR.alin = al.value; CR.t = 0; dash.draw('app-comparar-ab'); };
+    ctl.append(play, sl, lbl, al); box.append(ctl);
+    const grade = el('div', 'cr-ab');
+    const paineis = R.map((d, i) => {
+      const c = el('div', 'cr-abp'); const B = (dash.data('rounds_busca').data || []).find((x) => x.partida === d.partida && x.r === d.r) || {};
+      c.append(el('b', null, `${'AB'[i]} · ${B.data || ''} round ${d.r} · ${B.lado || ''} · ${B.ganhou ? 'venceu' : 'perdeu'}`));
+      const f = el('div', 'sb-fig'); f.innerHTML = `<svg viewBox="0 0 1024 1024" width="100%"><image href="/radar/${d.radar}.png" width="1024" height="1024" opacity=".85"/><g class="cr-cam"></g></svg>`; c.append(f);
+      const vb = el('button', 'ai-linkb', 'abrir no replay'); vb.type = 'button'; vb.onclick = () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(d.r, Math.max(0, CR.t + off[i]), d.partida, true); }; c.append(vb);
+      grade.append(c);
+      return { d, g: f.querySelector('.cr-cam'), jog: d.jog.map((j) => ({ ...j, P: j.pts.split(';').map((p) => (p ? p.split(',').map(Number) : null)) })) };
+    });
+    box.append(grade);
+    const desenha = () => {
+      lbl.textContent = `${CR.t < 0 ? '−' : ''}${fmt(Math.abs(CR.t), 1)} s${CR.alin === 'flash' ? ' da 1ª flash' : ''}`;
+      paineis.forEach((P, i) => {
+        const t = CR.t + off[i]; let g = '';
+        for (const j of P.jog) {
+          const idx = Math.floor((t - (j.t0 || 0)) / j.dt); if (idx < 0) continue;
+          const tr = P.jog && j.P.slice(Math.max(0, idx - 10), idx + 1).filter(Boolean);
+          const cor = j.eu ? '#7cc4ff' : j.meu ? '#5fcf8a' : '#e66a6a';
+          if (tr.length > 1) g += `<path d="M${tr.map((p) => p[0] + ',' + p[1]).join('L')}" fill="none" stroke="${cor}" stroke-width="3" stroke-opacity=".5"/>`;
+          const p = j.P[Math.min(idx, j.P.length - 1)]; if (!p) continue;
+          const vivo = p[2] > 0 && idx < j.P.length;
+          g += vivo ? `<circle cx="${p[0]}" cy="${p[1]}" r="${j.eu ? 13 : 10}" fill="${cor}" stroke="#111" stroke-width="2"><title>${j.nome} · ${p[2]} HP</title></circle>` : `<path d="M${p[0] - 8},${p[1] - 8}L${p[0] + 8},${p[1] + 8}M${p[0] + 8},${p[1] - 8}L${p[0] - 8},${p[1] + 8}" stroke="${cor}" stroke-width="3" opacity=".6"/>`;
+        }
+        for (const e of P.d.eventos) { const te = +e.t; if (['smoke', 'flash', 'he', 'molotov'].includes(e.tipo) && te <= t && t - te < (e.tipo === 'smoke' ? 18 : e.tipo === 'molotov' ? 7 : 1.5)) g += `<circle cx="${e.x}" cy="${e.y}" r="${e.tipo === 'smoke' ? 28 : 16}" fill="${e.tipo === 'smoke' ? '#d6dde6' : e.tipo === 'flash' ? '#facc15' : '#f0a640'}" fill-opacity="${e.tipo === 'smoke' ? 0.55 : 0.7}"/>`; }
+        P.g.innerHTML = g;
+      });
+    };
+    sl.oninput = () => { CR.t = +sl.value; desenha(); };
+    play.onclick = () => { if (crTimer) { clearInterval(crTimer); crTimer = null; play.textContent = '▶ Tocar'; return; } play.textContent = '❚❚ Pausar'; crTimer = setInterval(() => { CR.t += 0.25; if (CR.t > dur) { CR.t = tmin; } sl.value = CR.t; desenha(); if (!document.body.contains(sl)) { clearInterval(crTimer); crTimer = null; } }, 125); };
+    desenha();
+    box.append(el('div', 'ai-dica', 'Azul = você · verde = seu time · vermelho = adversários · rastro = últimos 5 s. Os dois rounds andam no mesmo relógio (2x a velocidade real). Alinhar pela 1ª flash do seu time coloca o estouro dela no 0 s nos dois lados.'));
   });
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------

@@ -1,5 +1,7 @@
-Metas e melhores momentos.
+Nova aba: Comparar rounds.
 
-- Início › Suas metas: escolha um número para melhorar (nota da partida, acertos na cabeça, 1ª bala, parado ao atirar, tempo de reação, mortes sem troca, ADR…) e um alvo. O programa acompanha partida a partida e marca quando você bate a meta na média das 3 últimas partidas. Tem também um botão que sugere 3 metas pelos seus pontos mais fracos.
-- Replay › Seus melhores momentos: ACEs, 4 e 3 kills, clutches vencidos e kills de abertura, do mais impressionante para o menos. "Gravar MP4" abre o round e já prepara o gravador com o trecho certo.
-- O que você marca na tela (metas e o plano em 3 passos) agora fica guardado entre uma abertura e outra do programa.
+- Uma seleção só para estudar de vários jeitos: mapa, lado, filtros da busca (morri primeiro, clutch, eco que ganhamos…), compra nossa e deles, "com o colega X", janela de tempo do round e uma região que você arrasta no radar ("rounds em que passei por aqui").
+- Mostra quantos rounds e partidas entraram e quantos ficaram de fora por falta de dados.
+- Quatro modos sobre a mesma seleção: Caminhos (você e, se quiser, os colegas), Mapa de calor ("em quantos rounds passou" ou "tempo parado ali"), Timings (chegada à região, primeira kill, plant e sua morte no relógio do round; clique numa barra para estudar só aqueles rounds) e Granadas (só as desses rounds, de onde saíram e onde caíram).
+- Comparação A/B: marque dois rounds e veja os dois lado a lado no mesmo relógio, com todos os jogadores e as granadas, alinhados pelo início do round ou pela 1ª flash do seu time.
+- Salvar como playlist (vai para a aba Replay) e salvar o recorte para aplicar de novo depois das próximas partidas.

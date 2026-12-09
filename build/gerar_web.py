@@ -82,7 +82,7 @@ head = open('/home/claude/prev/deb3.html', encoding='utf-8').read().split('</sty
 head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2</title><meta name="viewport" content="width=device-width,initial-scale=1">', 1)
 
 ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('placar', 'Estatísticas'), ('economia', 'Economia'), ('util', 'Utilitárias'),
-        ('nota', 'Nota por round'), ('replay', 'Replay 2D'), ('treino', 'Treinar decisões'), ('mira', 'Mira'), ('duelos', 'Duelos e mapa'),
+        ('nota', 'Nota por round'), ('replay', 'Replay 2D'), ('comparar', 'Comparar rounds'), ('treino', 'Treinar decisões'), ('mira', 'Mira'), ('duelos', 'Duelos e mapa'),
         ('mapa', 'Mapa de erros e acertos'), ('evolucao', 'Evolução'), ('execs', 'Execs e táticas'), ('lineups', 'Lineups'),
         ('prancheta', 'Prancheta'), ('config', '⚙ Configurações')]
 SECOES = '''
@@ -131,6 +131,8 @@ corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <section class="card" id="metas" data-aba="inicio"><h2>Suas metas</h2><div data-draw="app-metas"></div></section>
 <section class="card" id="decisoes-todas" data-aba="treino"><h2>Treinar decisões</h2><div data-draw="td-lista"></div></section>
 ''' + SECOES + '''<section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><p class="note ai-dica-at">Atalhos: espaço toca/pausa · ← → 5 s · ↑ ↓ round · 1 a 6 velocidade · F tela cheia · <button type="button" class="ai-linkb" onclick="window.csAjudaAtalhos()">ver todos (?)</button> · <button type="button" class="ai-linkb" onclick="window.csGravarLance &amp;&amp; window.csGravarLance()">🎬 Gravar vídeo deste trecho</button> · <button type="button" class="ai-linkb neb-bt" onclick="window.csNeblina()">🌫 Neblina de guerra</button></p><div data-draw="replay"></div></section>
+<section class="card" id="comparar" data-aba="comparar"><h2>Comparar rounds</h2><p class="note">Escolha os rounds (filtros, uma região arrastando no radar e uma janela de tempo) e estude a mesma seleção de quatro jeitos: caminhos sobrepostos, mapa de calor, timings e granadas. Marque dois rounds para vê-los lado a lado no mesmo relógio, salve a seleção como playlist ou como recorte para aplicar de novo depois das próximas partidas.</p><div data-draw="app-comparar"></div></section>
+<section class="card" id="comparar-ab" data-aba="comparar"><h2>Comparação A/B</h2><div data-draw="app-comparar-ab"></div></section>
 <section class="card" id="momentos" data-aba="replay"><h2>Seus melhores momentos</h2><div data-draw="app-momentos"></div></section>
 <section class="card" id="busca-rounds" data-aba="replay"><h2>Buscar rounds</h2><p class="note">Marque os filtros para achar os rounds que quer rever; clique num round para abri-lo no replay acima.</p><div data-draw="app-busca"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
