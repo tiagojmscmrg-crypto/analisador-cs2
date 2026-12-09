@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -726,6 +726,74 @@
     }
     box.append(lst);
     box.append(el('p', 'note', 'Reação = do instante em que o inimigo apareceu para você (registro de avistamento do jogo) até o seu primeiro tiro. "Já atirando" = você atirou antes ou no mesmo instante (prefire). Abaixo de 0,25 s é rápido; acima de 0,5 s, quase sempre a mira estava fora do lugar. Clique num duelo para vê-lo no replay.'));
+  });
+
+  // ---------- onde os tiros acertam (aba Mira) ----------
+  const PARTES_C = [['cabeca', 'Cabeça', 1], ['peito', 'Peito', 2], ['barriga', 'Barriga', 3], ['bracos', 'Braços', 4], ['pernas', 'Pernas', 5]];
+  const IMG_C = {};
+  const imgC = (n) => IMG_C[n] || (IMG_C[n] = new Promise((ok, err) => { const i = new Image(); i.onload = () => ok(i); i.onerror = err; i.src = `/recursos/${n}.png`; }));
+  const COR_C = (f) => { const a = [52, 60, 72], b = [255, 92, 52]; return a.map((v, i) => Math.round(v + (b[i] - v) * f)); };
+  const CORPO = { todas: false };
+  async function pintaCorpo(cv, lado, pct) {
+    const [rot, lin] = await Promise.all([imgC(`corpo_${lado}_rot`), imgC(`corpo_${lado}_linha`)]);
+    cv.width = rot.width; cv.height = rot.height;
+    const g = cv.getContext('2d');
+    g.clearRect(0, 0, cv.width, cv.height); g.drawImage(rot, 0, 0);
+    const im = g.getImageData(0, 0, cv.width, cv.height); const d = im.data;
+    const mx = Math.max(1, ...Object.values(pct));
+    const cor = {}; for (const [k, , id] of PARTES_C) cor[id] = COR_C(Math.sqrt((pct[k] || 0) / mx));
+    cor[6] = [46, 54, 66];
+    const W = cv.width, ids = new Uint8Array(d.length / 4);
+    for (let i = 0; i < ids.length; i++) ids[i] = Math.round(d[i * 4] / 40);
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i], o = i * 4;
+      if (!id || !cor[id]) { d[o + 3] = 0; continue; }
+      const borda = (ids[i + 1] && ids[i + 1] !== id) || (ids[i + W] && ids[i + W] !== id);
+      const c = cor[id]; const f = borda ? 0.45 : 1;
+      d[o] = c[0] * f; d[o + 1] = c[1] * f; d[o + 2] = c[2] * f; d[o + 3] = 240;
+    }
+    g.putImageData(im, 0, 0); g.drawImage(lin, 0, 0);
+  }
+  const somaC = (rows) => { const o = { cabeca: 0, peito: 0, barriga: 0, bracos: 0, pernas: 0, n: 0, dano: 0, CT: 0, TR: 0 };
+    for (const r of rows) { let n = 0; for (const [k] of PARTES_C) { o[k] += +r[k] || 0; n += +r[k] || 0; } o.n += n; o.dano += +r.dano || 0; o[r.lado] += n; } return o; };
+  const pctC = (o) => { const p = {}; for (const [k] of PARTES_C) p[k] = o.n ? 100 * o[k] / o.n : 0; return p; };
+  dash.draw('app-corpo', (box) => {
+    const C = dash.data('corpo');
+    if (C.status !== 'ok' || !C.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const k = partidaAtual();
+    const ctl = el('div', 'cp-ctl');
+    for (const [v, rot] of [[false, 'Esta partida'], [true, 'Todas as partidas']]) {
+      const b = el('button', 'cp-bt' + (CORPO.todas === v ? ' on' : ''), rot); b.type = 'button';
+      b.onclick = () => { CORPO.todas = v; dash.draw('app-corpo'); }; ctl.append(b);
+    }
+    box.append(ctl);
+    const daqui = C.data.filter((r) => CORPO.todas || String(r.partida) === k);
+    if (!daqui.length) { box.append(el('p', 'note', 'Esta partida ainda não tem a contagem por parte do corpo (chega quando o programa termina de completar a partida).')); return; }
+    const grade = el('div', 'cp-grade');
+    for (const [tipo, tit, sub] of [['dado', 'Onde seus tiros acertam', 'acertos seus nos inimigos'], ['recebido', 'Onde você leva tiro', 'acertos que você levou']]) {
+      const o = somaC(daqui.filter((r) => r.tipo === tipo));
+      const geral = pctC(somaC(C.data.filter((r) => r.tipo === tipo)));
+      const lado = o.CT >= o.TR ? 'CT' : 'TR';
+      const card = el('div', 'cp-card');
+      card.append(el('h3', 'ev-h3', tit));
+      card.append(el('div', 'ai-dica', o.n ? `${o.n} ${sub} · ${o.dano} de dano · silhueta ${lado === 'CT' ? 'CT' : 'TR'} (${lado === 'CT' ? o.CT : o.TR} de ${o.n})` : `nenhum acerto`));
+      const fig = el('div', 'cp-fig');
+      const cv = document.createElement('canvas'); cv.className = 'cp-cv';
+      const p = pctC(o);
+      const lst = el('div', 'cp-lst');
+      for (const [kk, rot] of PARTES_C) {
+        const it = el('div', 'cp-it');
+        const q = el('i'); const c = COR_C(Math.sqrt(p[kk] / Math.max(1, ...Object.values(p)))); q.style.background = `rgb(${c})`;
+        it.append(q, el('span', null, rot), el('b', null, `${fmt(p[kk], 0)}%`), el('span', 'ai-dica', `${o[kk]}`));
+        if (!CORPO.todas) it.append(el('span', 'ai-dica cp-ger', `geral ${fmt(geral[kk], 0)}%`));
+        lst.append(it);
+      }
+      fig.append(cv, lst); card.append(fig); grade.append(card);
+      if (o.n) pintaCorpo(cv, lado, p).catch(() => {});
+    }
+    box.append(grade);
+    box.append(el('p', 'note', 'Conta cada acerto de arma de fogo (granadas e fogo ficam de fora) pela parte do corpo que o jogo registrou; pescoço entra como cabeça. Quanto mais forte a cor, mais acertos naquela parte. "Geral" é a média de todas as suas partidas. Muitos acertos no peito e na barriga costumam indicar mira baixa; muita cabeça em "onde você leva tiro" costuma indicar que você ficou parado na altura da mira do adversário.'));
   });
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------

@@ -31,6 +31,8 @@ for m in MAPAS:
     if os.path.exists(f'{RADARES}/{m}.png'):
         shutil.copy(f'{RADARES}/{m}.png', f'{REC}/radares/{m}.png')
 shutil.copy('/home/claude/maps/map_data.json', f'{REC}/map_data.json')
+for _f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpo')):  # contornos dos agentes (aba Mira)
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpo', _f), f'{REC}/{_f}')
 shutil.copy('/_blob/0f55b949f27996840fd1ddc01e72df42', f'{REC}/icones.json')
 shutil.copy('/_blob/2e06c94f43a3d03750a5445c12ff559e', f'{REC}/sprite.png')
 # estudos prontos e catálogo profissional (conteúdo geral, sem dados pessoais)
@@ -96,6 +98,7 @@ SECOES = '''
 <section class="card" id="utilitarias" data-aba="util"><h2>Utilitárias de todos os jogadores</h2><div data-draw="ab-util"></div></section>
 <section class="card" id="nota" data-aba="nota"><h2>Nota de impacto por round</h2><div data-draw="ab-nota"></div></section>
 <section class="card" id="mira" data-aba="mira"><h2>Sua mira nesta partida</h2><div data-draw="mi-tiles"></div></section>
+<section class="card" id="corpo" data-aba="mira"><h2>Onde os tiros acertam</h2><div data-draw="app-corpo"></div></section>
 <section class="card" id="reacao" data-aba="mira"><h2>Tempo de reação</h2><div data-draw="app-reacao"></div></section>
 <section class="card" data-aba="mira"><h2>Evolução partida a partida</h2><div data-draw="mi-evol"></div></section>
 <section class="card" id="mira-trilha" data-aba="mira"><h2>Sua mira por dentro: o último segundo antes do tiro</h2><p class="note">Para cada duelo desta partida em que você atirou: o caminho da sua mira em volta da cabeça do inimigo, de 1 segundo antes do 1º tiro até ele. Mira que vem de baixo e sobe mostra crosshair baixo; mira que passa do alvo e volta mostra flick exagerado. A cabeça é calculada pela posição em pé ou agachado, então o valor é aproximado.</p><div data-draw="mi-trilha"></div></section>

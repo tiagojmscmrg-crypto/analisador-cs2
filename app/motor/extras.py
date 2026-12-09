@@ -699,6 +699,33 @@ def _classe(w):
     return 'pistola'
 
 
+PARTE_CORPO = {'head': 'cabeca', 'neck': 'cabeca', 'chest': 'peito', 'stomach': 'barriga', 'left_arm': 'bracos', 'right_arm': 'bracos',
+               'left_leg': 'pernas', 'right_leg': 'pernas'}
+
+
+def _corpo(c, hh):
+    """Onde os tiros acertam: seus acertos nos inimigos e os acertos que você levou, por parte do corpo e lado da vítima."""
+    ME = c.ME
+    h = hh[(hh.a != hh.u) & ((hh.a == ME) | (hh.u == ME))].copy()
+    h['parte'] = h.hitgroup.astype(str).str.lower().map(PARTE_CORPO)
+    h = h[h.parte.notna()]
+    if not len(h):
+        return []
+    tks = sorted(set(h.tick.astype(int)))
+    st = c.p.parse_ticks(['team_num'], ticks=tks)
+    st['steamid'] = st.steamid.astype(str)
+    tm = {(int(t), sid): v for t, sid, v in zip(st.tick, st.steamid, st.team_num)}
+    out = {}
+    for a, u, t, pt, dn in zip(h.a, h.u, h.tick, h.parte, h.dmg_health):
+        tipo = 'dado' if a == ME else 'recebido'
+        lado = 'TR' if tm.get((int(t), u)) == 2 else 'CT'
+        k = (tipo, lado)
+        o = out.setdefault(k, dict(partida=c.k, mapa=c.mapa, tipo=tipo, lado=lado, cabeca=0, peito=0, barriga=0, bracos=0, pernas=0, dano=0))
+        o[pt] += 1
+        o['dano'] += int(dn or 0)
+    return list(out.values())
+
+
 def mira(c):
     p, ME, partida, R = c.p, c.ME, c.k, c.R
     dentro = lambda t: any(x['t0'] <= t <= x['t1'] for x in R)  # noqa: E731
@@ -856,7 +883,7 @@ def mira(c):
         mortes.append(dict(partida=partida, mapa=c.mapa, radar=c.mp, round=R0['r'] if R0 else None, t=round((t - R0['t0']) / TR, 2) if R0 else None,
                            x=mx, y=my, lugar=lg, causa=causa, texto=txt, dica=dica, assassino=an, arma=s(d.weapon), sozinho=sozinho,
                            trocado=bool(trocado), dist_colega=round(dist_col) if dist_col is not None else None))
-    return dict(mira_jogadores=jog, mortes_causa=mortes, neblina=neblina)
+    return dict(mira_jogadores=jog, mortes_causa=mortes, neblina=neblina, corpo=_corpo(c, hh))
 
 
 def _neblina(c, sp):

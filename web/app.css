@@ -153,3 +153,11 @@
 
 .cs .neb-av{position:absolute;left:50%;transform:translateX(-50%);bottom:8px;z-index:4;background:rgba(14,18,23,.9);border:1px solid #7cc4ff;border-radius:999px;padding:4px 12px;font-size:12px;color:#E6EDF3;pointer-events:none;white-space:nowrap}
 .cs .ai-linkb.on{color:#F2C35B;font-weight:700}
+
+.cs .cp-ctl{display:flex;gap:6px;margin-bottom:10px}.cs .cp-bt{font:inherit;font-size:13px;padding:4px 12px;border-radius:999px;border:1px solid var(--color-border-line);background:transparent;color:inherit;cursor:pointer}.cs .cp-bt.on{background:#7cc4ff;color:#111;border-color:#7cc4ff;font-weight:700}
+.cs .cp-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.cs .cp-card{background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px}
+.cs .cp-fig{display:flex;gap:14px;align-items:center;margin-top:8px}.cs .cp-cv{height:340px;width:auto;flex:none}
+.cs .cp-lst{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
+.cs .cp-it{display:grid;grid-template-columns:12px 1fr auto auto;gap:2px 8px;align-items:center;font-size:13px}.cs .cp-it i{width:12px;height:12px;border-radius:3px}.cs .cp-it b{font-size:15px}
+.cs .cp-it .cp-ger{grid-column:2/5}
