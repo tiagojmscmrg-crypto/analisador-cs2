@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -984,7 +984,8 @@
     let metas = LS.le('cs-metas', []);
     const salva = () => { LS.grava('cs-metas', metas); dash.draw('app-metas'); };
     const ativas = metas.filter((m) => cat[m.k]);
-    if (!ativas.length) box.append(el('p', 'note', 'Escolha 1 a 3 números para melhorar. O programa acompanha cada um partida a partida e avisa quando você chega lá (média das 3 últimas partidas).'));
+    const opm = metas.filter((m) => String(m.k).startsWith('op:'));
+    if (!ativas.length && !opm.length) box.append(el('p', 'note', 'Escolha 1 a 3 números para melhorar. O programa acompanha cada um partida a partida e avisa quando você chega lá (média das 3 últimas partidas).'));
     const grade = el('div', 'mt2-grade');
     for (const m of ativas) {
       const c = cat[m.k]; m.menor = c.menor;
@@ -1021,23 +1022,25 @@
       card.append(el('div', 'ai-dica', `${nb} de ${desde.length} partida${desde.length === 1 ? '' : 's'} desde a criação dentro da meta`));
       grade.append(card);
     }
-    if (ativas.length) box.append(grade);
+    for (const m of opm) window.csMetaOp(m, grade, () => { metas = metas.filter((y) => y !== m); salva(); });
+    if (ativas.length || opm.length) box.append(grade);
     // adicionar
-    if (ativas.length < 5) {
+    if (ativas.length + opm.length < 5) {
       const add = el('div', 'mt2-add');
       const sel = el('select');
       const disp = Object.values(cat).filter((c) => !ativas.some((m) => m.k === c.k) && c.pts.length);
       for (const c of disp) { const a = media(c.pts.slice(-3).map((x) => x.v)); sel.append(new Option(`${c.nome} (hoje ${fmt(a, casas(c))}${c.suf})`, c.k)); }
+      const og = document.createElement('optgroup'); og.label = 'Comportamentos (acertos por oportunidade)'; for (const [k, o] of Object.entries(OPS)) if (!opm.some((m) => m.k === 'op:' + k)) og.append(new Option(o.tit, 'op:' + k)); sel.append(og);
       const inp = el('input'); inp.type = 'number'; inp.step = 'any'; inp.className = 'mt2-in'; inp.setAttribute('aria-label', 'Alvo');
       const rot = el('span', 'ai-dica');
-      const sugere = () => { const c = cat[sel.value]; if (!c) return; const a = media(c.pts.slice(-3).map((x) => x.v)); let alvo;
+      const sugere = () => { if (sel.value.startsWith('op:')) { inp.value = 70; rot.textContent = '% de acerto nas oportunidades'; return; } const c = cat[sel.value]; if (!c) return; const a = media(c.pts.slice(-3).map((x) => x.v)); let alvo;
         if (c.suf === '%') alvo = c.menor ? Math.max(0, Math.round(a - 5)) : Math.min(100, Math.round(a + 5));
         else if (c.suf === ' s') alvo = Math.max(0.1, +(a - 0.03).toFixed(2));
         else alvo = Math.round(c.menor ? a * 0.9 : a * 1.1);
         inp.value = alvo; rot.textContent = c.menor ? 'quanto menor, melhor' : 'quanto maior, melhor'; };
       sel.onchange = sugere; sugere();
       const b = el('button', 'ai-tre-b', '+ Criar meta'); b.type = 'button';
-      b.onclick = () => { const c = cat[sel.value]; const v = parseFloat(String(inp.value).replace(',', '.')); if (!c || isNaN(v)) return;
+      b.onclick = () => { if (sel.value.startsWith('op:')) { const v = parseFloat(String(inp.value).replace(',', '.')); metas.push({ k: sel.value, alvo: isNaN(v) ? 70 : v, criada: Date.now() }); salva(); return; } const c = cat[sel.value]; const v = parseFloat(String(inp.value).replace(',', '.')); if (!c || isNaN(v)) return;
         metas.push({ k: c.k, alvo: v, menor: c.menor, inicio: media(c.pts.slice(-3).map((x) => x.v)), desde: (c.pts[c.pts.length - 1] || {}).ordem + 1 || 0, criada: Date.now() }); salva(); };
       add.append(el('b', null, 'Nova meta:'), sel, inp, rot, b);
       if (!ativas.length && disp.length) {
@@ -1459,52 +1462,305 @@
     }
   });
 
-  // ---------- Rounds parecidos (aba Comparar rounds) ----------
-  const RP = { id: '', revela: new Set() };
   const classeArma = (a) => { a = String(a || '').toLowerCase(); return /awp|ssg|scout/.test(a) ? 'sniper' : /ak|m4|galil|famas|aug|sg/.test(a) ? 'fuzil' : /mac|mp|ump|p90|bizon/.test(a) ? 'smg' : 'pistola'; };
+  // ======================================================================
+  // Rever decisão · acerto sem kill · metas por oportunidade · cartão da semana
+  // ======================================================================
+  const AJUSTES = {
+    esperar2: { tit: 'Esperar o segundo jogador antes de abrir', fase: 'prep', op: 'perto', antes: 'No servidor de treino, alternem quem entra primeiro e quem acompanha; o segundo sai logo atrás, a no máximo 1 s.', durante: 'Antes de abrir um ângulo, olhe o radar: se não houver um colega a até 10 m, espere ou chame alguém.' },
+    flash: { tit: 'Entrar só com flash (pedir e confirmar)', fase: 'prep', op: 'flash', antes: 'Combinem uma palavra para "pronto" e outra para "lançou" e treinem 10 entradas com flash no mesmo bomb.', durante: 'Só abra depois de ouvir "lançou" ou de ver o estouro.' },
+    granada: { tit: 'Usar a minha granada antes de abrir', fase: 'prep', op: 'gran', antes: 'Escolha 2 granadas por lado neste mapa e treine os lineups no servidor local até caírem sempre no mesmo lugar.', durante: 'Se você tem granada e vai abrir, lance primeiro.' },
+    troca: { tit: 'Acompanhar o primeiro contato para trocar', fase: 'prep', op: 'troca', antes: 'Em dupla: um abre, o outro conta 1 s e sai para trocar. Repitam até o segundo chegar sempre com a mira no ângulo.', durante: 'Quando um colega à sua frente entrar em contato, vá junto com a arma pronta.' },
+    info: { tit: 'Esperar informação antes de rotacionar ou avançar', fase: 'prep', op: null, antes: 'Reveja 3 rounds seus em que você saiu cedo e marque qual informação teria feito você esperar.', durante: 'Antes de sair, pergunte: o que eu sei agora que não sabia há 5 s?' },
+    mira: { tit: 'Deixar a mira pronta na quina', fase: 'exec', op: null, antes: '10 min de prefire num mapa de treino, mirando na altura da cabeça em cada quina.', durante: 'Ao andar, mantenha a mira onde o inimigo vai aparecer, não no chão.' },
+    parado: { tit: 'Parar antes de atirar', fase: 'exec', op: null, antes: 'Deathmatch só com counter-strafe: solte a tecla e aperte a oposta antes de cada tiro.', durante: 'No contato, pare primeiro e atire depois.' },
+    distancia: { tit: 'Não duelar na distância errada para a minha arma', fase: 'comp', op: null, antes: 'Reveja as mortes com pistola/SMG de longe e marque onde daria para encurtar a distância.', durante: 'Com pistola ou SMG, procure ângulos curtos; de longe, espere o time.' },
+  };
+  const OPS = {
+    perto: { tit: 'Duelar com um colega a até 10 m (para ter troca)', ok: 'colega a até 10 m no contato', erro: 'colega a mais de 10 m' },
+    gran: { tit: 'Usar a granada antes de abrir, quando tenho uma', ok: 'usou granada antes do duelo', erro: 'tinha granada e não usou' },
+    flash: { tit: 'Entrar com flash no lado TR (sua ou do time)', ok: 'flash estourou até 3 s antes', erro: 'entrou sem flash' },
+    troca: { tit: 'Trocar o colega quando estou a até 15 m dele', ok: 'matou o assassino em até 5 s', erro: 'não trocou' },
+  };
+  const ord = () => { const N = dash.data('notas'); const o = {}; if (N.status === 'ok' && N.data) for (const p of N.data.partidas || []) o[+p.partida] = +p.ordem; return o; };
+  // casos de cada comportamento, a partir das demos
+  function casosOp(k) {
+    const L = dash.data('lances'), B = dash.data('rounds_busca'), G = dash.data('gran_efeito'), O = dash.data('oportunidades');
+    if ([L, B, G, O].some((d) => d.status !== 'ok' || !d.data)) return null;
+    const info = {}; for (const x of B.data) info[crCh(x)] = x;
+    const ORD = ord();
+    const vazio = (v) => v == null || v === '' || v === 'None';
+    const out = [];
+    const add = (o) => out.push({ ...o, ordem: ORD[+o.partida] != null ? ORD[+o.partida] : +o.partida, mapa: (info[crCh(o)] || {}).mapa || '' });
+    if (k === 'troca') for (const o of O.data) add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você · ${o.motivo}` });
+    else for (const l of L.data) {
+      if (l.tipo !== 'duelo' || !info[crCh(l)]) continue;
+      const base = { partida: l.partida, r: l.r, t: +l.t0 - 3, lid: l.id };
+      if (k === 'perto') { if (+l.vivos_meu < 2) continue; if (vazio(l.colega_m)) add({ ...base, status: 'inconc', txt: 'sem a posição do colega' }); else add({ ...base, status: +l.colega_m <= 10 ? 'ok' : 'erro', txt: `colega mais perto a ${fmt(+l.colega_m, 0)} m · ${l.resultado}` }); }
+      if (k === 'gran') { if (l.eu_gran === 'None') { add({ ...base, status: 'inconc', txt: 'inventário desconhecido' }); continue; } if (vazio(l.eu_gran)) continue; add({ ...base, status: !vazio(l.util_minha) ? 'ok' : 'erro', txt: `tinha ${l.eu_gran}${!vazio(l.util_minha) ? ' · ' + String(l.util_minha).split('|')[0] : ''} · ${l.resultado}` }); }
+      if (k === 'flash') { const i = info[crCh(l)]; if (i.lado !== 'TR') continue; const fl = G.data.find((g) => g.tipo === 'flash' && +g.partida === +l.partida && +g.r === +l.r && g.lado === 'TR' && +g.t >= +l.t0 - 3 && +g.t <= +l.t0 + 0.3); add({ ...base, status: fl ? 'ok' : 'erro', txt: fl ? `flash de ${fl.quem} estourou ${fmt(+l.t0 - +fl.t, 1)} s antes · ${l.resultado}` : `sem flash · ${l.resultado}` }); }
+    }
+    return out.sort((a, b) => a.ordem - b.ordem || a.r - b.r);
+  }
+  const LST = { estudados: () => new Set(LS.le('cs-estudados', [])), marca: (id) => { const s_ = LS.le('cs-estudados', []); if (!s_.includes(id)) { s_.push(id); LS.grava('cs-estudados', s_); } } };
+
+  // ---------- Rever decisão ----------
+  const RV = { modo: 'inedito', id: '', fase: 'ler', resp: {}, conf: '', aval: {}, ajuste: '', outro: '' };
+  const SUGERE = (l, mc) => {
+    const s_ = [];
+    if (mc && mc.causa === 'andando') s_.push('parado');
+    if (mc && ['errou', 'reagiu_depois'].includes(mc.causa)) s_.push('mira');
+    if (l.vivos_meu >= 2 && (l.colega_m === '' || +l.colega_m > 15)) s_.push('esperar2');
+    if (String(l.eu_gran || '').trim() && String(l.eu_gran) !== 'None' && !String(l.util_minha || '').trim()) s_.push('granada');
+    if (!String(l.util_col || '').trim() && !String(l.util_minha || '').trim() && +l.vivos_meu >= 2) s_.push('flash');
+    if (/glock|usp|p2000|p250|deagle|desert|tec|five|cz|mac|mp9|mp7|ump|bizon/i.test(l.eu_arma || '') && +l.dist_m > 25) s_.push('distancia');
+    return [...new Set(s_)].slice(0, 3);
+  };
   dash.draw('app-parecidos', (box) => {
-    const L = dash.data('lances'), B = dash.data('rounds_busca'), RD = dash.data('rounds_deb');
+    const L = dash.data('lances'), B = dash.data('rounds_busca'), RD = dash.data('rounds_deb'), MC = dash.data('mortes_causa');
     if ([L, B, RD].some((d) => d.status !== 'ok' || !d.data)) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
     box.replaceChildren();
     const info = {}; for (const x of B.data) info[crCh(x)] = x;
     const plant = {}; for (const r of RD.data) if (r.plant !== '' && r.plant != null) plant[crCh(r)] = +r.plant;
-    const ls = L.data.filter((l) => l.tipo === 'duelo' && info[crCh(l)]).map((l) => ({ ...l, mapa: info[crCh(l)].mapa, lado: info[crCh(l)].lado, data: info[crCh(l)].data, plantada: plant[crCh(l)] != null && plant[crCh(l)] < +l.t0, arma: classeArma(l.eu_arma), gran: !!String(l.eu_gran || '').trim() }));
+    const ls = L.data.filter((l) => l.tipo === 'duelo' && info[crCh(l)]).map((l) => ({ ...l, mapa: info[crCh(l)].mapa, lado: info[crCh(l)].lado, data: info[crCh(l)].data, plantada: plant[crCh(l)] != null && plant[crCh(l)] < +l.t0, arma: classeArma(l.eu_arma), gran: !!String(l.eu_gran || '').trim() && l.eu_gran !== 'None' }));
     if (!ls.length) { box.append(el('p', 'note', 'Nenhum duelo registrado ainda.')); return; }
-    if (!ls.some((l) => l.id === RP.id)) { const ms = ls.filter((l) => l.resultado === 'morreu'); RP.id = (ms[ms.length - 1] || ls[ls.length - 1]).id; }
-    const sel = el('select', 'rp-sel');
-    for (const l of ls.slice().reverse()) sel.append(new Option(`${l.mapa} ${l.data} · round ${l.r} · ${l.lado} · ${l.vivos_meu}v${l.vivos_adv} · ${String(l.lugar || '').replace(/^no /, '')}${l.adv ? ` contra ${l.adv}` : ''} (${l.resultado})`, l.id));
-    sel.value = RP.id; sel.onchange = () => { RP.id = sel.value; RP.revela.clear(); dash.draw('app-parecidos'); };
-    const lin = el('div', 'br-ctl'); lin.append(el('b', null, 'Situação:'), sel); box.append(lin);
-    const a = ls.find((l) => l.id === RP.id);
-    const motivos = (b) => { const m = [], d = []; let s = 0;
-      if (b.lugar === a.lugar) { s += 3; m.push(`mesmo lugar (${String(a.lugar).replace(/^no /, '')})`); } else if (b.lugar_adv === a.lugar_adv) { s += 2; m.push(`inimigo no mesmo lugar (${String(a.lugar_adv).replace(/^no /, '')})`); }
-      const dv = Math.abs(b.vivos_meu - a.vivos_meu) + Math.abs(b.vivos_adv - a.vivos_adv); s -= dv; if (!dv) m.push(`mesma contagem ${a.vivos_meu}v${a.vivos_adv}`); else d.push(`${b.vivos_meu}v${b.vivos_adv} em vez de ${a.vivos_meu}v${a.vivos_adv}`);
-      const dt = Math.abs(b.t0 - a.t0); s -= dt / 15; if (dt <= 10) m.push(`mesmo momento do round (±${fmt(dt, 0)} s)`); else d.push(`${fmt(b.t0, 0)} s de round em vez de ${fmt(a.t0, 0)} s`);
-      if (b.plantada === a.plantada) { s += 1; m.push(a.plantada ? 'bomba já plantada' : 'bomba ainda não plantada'); } else d.push(b.plantada ? 'aqui a bomba já estava plantada' : 'aqui a bomba ainda não estava plantada');
-      if (b.arma === a.arma) s += 0.5; else d.push(`${b.arma} em vez de ${a.arma}`);
-      if (b.gran !== a.gran) d.push(b.gran ? 'aqui você ainda tinha granada' : 'aqui você já não tinha granada');
-      const cm = (x) => (x.colega_m === '' || x.colega_m == null ? null : +x.colega_m);
-      if (cm(a) != null && cm(b) != null && Math.abs(cm(a) - cm(b)) > 10) d.push(`colega mais perto a ${fmt(cm(b), 0)} m em vez de ${fmt(cm(a), 0)} m`);
-      return { s, m, d }; };
-    const parecidos = ls.filter((b) => b.id !== a.id && b.mapa === a.mapa && b.lado === a.lado).map((b) => ({ b, ...motivos(b) })).filter((x) => x.m.length >= 2).sort((x, y) => y.s - x.s).slice(0, 6);
-    const ctx = el('div', 'cr-cont'); ctx.append(el('b', null, `${a.mapa} · ${a.lado} · ${a.vivos_meu}v${a.vivos_adv} aos ${fmt(a.t0, 0)} s`), el('span', 'ai-dica', ` · você em ${String(a.lugar).replace(/^no /, '')} com ${a.eu_arma}${a.gran ? ' e granada' : ''} · inimigo em ${String(a.lugar_adv).replace(/^no /, '')} · ${a.plantada ? 'bomba plantada' : 'sem bomba plantada'}`));
-    const v0 = el('button', 'ai-linkb', 'ver no replay (3 s antes)'); v0.type = 'button'; v0.onclick = () => verReplay(a.partida, a.r, +a.t0 - 3); ctx.append(v0);
-    box.append(ctx);
-    if (!parecidos.length) { box.append(el('p', 'note', 'Nenhuma situação parecida nas suas outras partidas (mesmo mapa e lado, com pelo menos 2 pontos em comum). Aparecem mais conforme você joga.')); return; }
-    const lst = el('div', 'br-lst');
-    for (const { b, m, d } of parecidos) {
-      const it = el('div', 'rp-it');
-      it.append(el('b', null, `${b.data} · round ${b.r} · ${b.vivos_meu}v${b.vivos_adv} aos ${fmt(b.t0, 0)} s${b.adv ? ` · contra ${b.adv}` : ''}`));
-      const ch = el('div', 'rp-ch'); for (const x of m) ch.append(el('span', 'rp-ok', '= ' + x)); for (const x of d) ch.append(el('span', 'rp-dif', '≠ ' + x)); it.append(ch);
-      const bs = el('div', 'pl3-bs');
-      const ver = el('button', 'ai-tre-b', '▶ Ver até o contato'); ver.type = 'button'; ver.onclick = () => verReplay(b.partida, b.r, +b.t0 - 3);
-      bs.append(ver);
-      if (RP.revela.has(b.id)) { const res = el('span', 'rp-res ' + (b.resultado === 'venceu' ? 'v' : b.resultado === 'morreu' ? 'd' : ''), `Desfecho: ${b.resultado}${b.dano_eu ? ` · você deu ${b.dano_eu} de dano` : ''}`); bs.append(res); }
-      else { const rv = el('button', 'ai-tre-b', 'Pensei no que faria — revelar o desfecho'); rv.type = 'button'; rv.onclick = () => { RP.revela.add(b.id); dash.draw('app-parecidos'); }; bs.append(rv); }
-      it.append(bs); lst.append(it);
+    const est = LST.estudados();
+    const redes = () => dash.draw('app-parecidos');
+    const novo = (id) => { RV.id = id; RV.fase = 'ler'; RV.resp = {}; RV.conf = ''; RV.aval = {}; RV.ajuste = ''; RV.outro = ''; };
+    // escolha do lance
+    const md = el('div', 'cp-ctl');
+    for (const [v, r] of [['inedito', 'Lance inédito (sem pistas)'], ['escolher', 'Escolher um lance meu']]) { const b = el('button', 'cp-bt' + (RV.modo === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { RV.modo = v; novo(''); redes(); }; md.append(b); }
+    box.append(md);
+    const ineditos = ls.filter((l) => !est.has(l.id));
+    if (!ls.some((l) => l.id === RV.id)) {
+      if (RV.modo === 'inedito') { const pool = ineditos.length ? ineditos : ls; novo(pool[Math.floor(Math.random() * pool.length)].id); }
+      else novo(ls[ls.length - 1].id);
     }
-    box.append(lst, el('p', 'note', 'Compara só o que se sabia no instante do contato: mapa, lado, lugar seu e do inimigo, quantos vivos de cada lado, tempo de round, bomba plantada, arma e granada. Veja o replay até o contato, decida o que faria e só então revele como terminou.'));
+    if (RV.modo === 'escolher') {
+      const sel = el('select', 'rp-sel');
+      for (const l of ls.slice().reverse()) sel.append(new Option(`${est.has(l.id) ? '✓ ' : ''}${l.mapa} ${l.data} · round ${l.r} · ${l.lado} · ${l.vivos_meu}v${l.vivos_adv} aos ${fmt(+l.t0, 0)} s · ${String(l.lugar || '').replace(/^no /, '')}`, l.id));
+      sel.value = RV.id; sel.onchange = () => { novo(sel.value); redes(); };
+      box.append(sel);
+    } else {
+      const lin = el('div', 'br-ctl'); lin.append(el('span', 'ai-dica', `${ineditos.length} de ${ls.length} duelos seus ainda não estudados`));
+      const o = el('button', 'ai-linkb', 'sortear outro'); o.type = 'button'; o.onclick = () => { novo(''); redes(); }; lin.append(o); box.append(lin);
+    }
+    const a = ls.find((l) => l.id === RV.id);
+    const mc = (MC.status === 'ok' && MC.data || []).find((m) => +m.partida === +a.partida && +m.round === +a.r && Math.abs(+m.t - (+a.t_fim || +a.t_elim || 0)) < 1.5);
+    // 1) o que se sabia
+    const ctx = el('div', 'cr-cont');
+    ctx.append(el('b', null, `${a.mapa} · ${a.lado} · ${a.vivos_meu}v${a.vivos_adv} · ${fmt(+a.t0, 0)} s de round`),
+      el('span', 'ai-dica', ` · você em ${String(a.lugar).replace(/^no /, '')} com ${a.eu_arma}${a.gran ? ` e ${a.eu_gran}` : ', sem granada'} · ${a.eu_hp} HP · colega mais perto ${a.colega_m === '' ? '?' : fmt(+a.colega_m, 0) + ' m'} · ${a.plantada ? 'bomba plantada' : 'bomba não plantada'}`));
+    box.append(ctx);
+    const ver = (t, neb) => { if (neb && window.csNeblina) window.csNeblina(true); verReplay(a.partida, a.r, Math.max(0, t)); };
+    if (RV.fase === 'ler') {
+      const v = el('button', 'ai-tre-b', '▶ Ver os 8 s antes do contato (com neblina de guerra)'); v.type = 'button'; v.style.width = 'auto';
+      v.onclick = () => ver(+a.t0 - 8, true); box.append(v, el('div', 'ai-dica', `Pare o replay quando chegar a ${fmt(+a.t0, 0)} s, antes do contato. A neblina esconde os inimigos que o seu time não via.`));
+      const f = el('div', 'rv-form');
+      for (const [k, q, ph] of [['sei', 'O que você sabe neste momento?', 'ex.: 2 no B, smoke no meio, o Nick está atrás de mim'], ['faco', 'O que você pretende fazer?', 'ex.: segurar a quina e esperar a flash'], ['muda', 'Qual informação faria você mudar de ideia?', 'ex.: ouvir passos no Fundo']]) {
+        const l_ = el('label', 'rv-q'); l_.append(el('b', null, q)); const t = el('textarea'); t.rows = 2; t.placeholder = ph; t.value = RV.resp[k] || ''; t.oninput = () => { RV.resp[k] = t.value; }; l_.append(t); f.append(l_);
+      }
+      const cf = el('div', 'cp-ctl'); cf.append(el('b', null, 'Confiança na sua leitura:'));
+      for (const [v_, r] of [['baixa', 'baixa'], ['media', 'média'], ['alta', 'alta']]) { const b = el('button', 'cp-bt' + (RV.conf === v_ ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { RV.conf = v_; redes(); }; cf.append(b); }
+      f.append(cf);
+      const rv = el('button', 'ai-tre-b rv-revela', 'Revelar o que aconteceu'); rv.type = 'button'; rv.onclick = () => { RV.fase = 'rev'; LST.marca(a.id); redes(); };
+      f.append(rv); box.append(f);
+    } else {
+      const res = el('div', 'rv-res ' + (a.resultado === 'venceu' ? 'v' : a.resultado === 'morreu' ? 'd' : ''));
+      res.append(el('b', null, `Desfecho: ${a.resultado}`), el('span', null, ` contra ${a.adv || '?'} (${a.adv_arma}) em ${String(a.lugar_adv || '').replace(/^no /, '')} · ${fmt(+a.dist_m, 0)} m · você deu ${a.dano_eu} e levou ${a.dano_adv} de dano${a.quem_troca ? ` · ${a.resultado === 'morreu' ? 'trocado' : 'troca'} por ${a.quem_troca}` : ''}`));
+      box.append(res);
+      if (RV.resp.sei || RV.resp.faco) box.append(el('div', 'ai-dica', `Sua leitura (${RV.conf || 'sem confiança marcada'}): ${[RV.resp.sei, RV.resp.faco && 'plano: ' + RV.resp.faco, RV.resp.muda && 'mudaria se: ' + RV.resp.muda].filter(Boolean).join(' · ')}`));
+      // por que ficou difícil
+      box.append(el('h3', 'ev-h3', 'Por que esse lance ficou difícil?'));
+      const fases = el('div', 'rv-fases');
+      const vz = (v) => !v || v === 'None';
+      const fase = (tit, t, linhas) => { const c = el('button', 'rv-fase'); c.type = 'button'; c.append(el('b', null, tit), ...linhas.filter(Boolean).map((x) => el('div', null, '· ' + x)), el('span', 'ai-dica', `▶ ver a partir de ${fmt(Math.max(0, t), 0)} s`)); c.onclick = () => ver(t, false); fases.append(c); };
+      fase('1. Preparação', +a.t0 - 8, [`${a.vivos_meu} vivos contra ${a.vivos_adv}; chance do time antes: ${a.prob_antes === '' ? '?' : fmt(100 * a.prob_antes, 0) + '%'}`,
+        a.colega_m === '' ? 'posição do colega desconhecida' : `colega mais perto: ${a.colega} a ${fmt(+a.colega_m, 0)} m${+a.colega_m > 15 ? ' (longe demais para trocar)' : ''}`,
+        vz(a.util_minha) && vz(a.util_col) ? 'nenhuma granada sua ou do time estourou perto antes do contato' : [a.util_minha, a.util_col].filter((x) => !vz(x)).join(' | '),
+        a.gran ? `você ainda tinha ${a.eu_gran}` : 'você não tinha granada']);
+      fase('2. Compromisso', +a.t0 - 2, [`contato aos ${fmt(+a.t0, 1)} s em ${String(a.lugar).replace(/^no /, '')}, a ${fmt(+a.dist_m, 0)} m`,
+        a.quem_tiro1 === 'eu' ? 'você atirou primeiro' : a.quem_tiro1 === 'adv' ? 'ele atirou primeiro' : '',
+        `${a.eu_arma} contra ${a.adv_arma}; ${a.eu_hp} HP contra ${a.adv_hp}`,
+        'O momento exato em que você saiu da cobertura não fica na demo: marque-o no replay.']);
+      fase('3. Execução', +a.t0 - 1, [mc ? mc.texto : `${a.tiros_eu} tiros seus, ${a.dano_eu} de dano`, mc ? `💡 ${mc.dica}` : '', a.coach_tit ? `${a.coach_tit}` : '']);
+      box.append(fases);
+      // ajuste treinável
+      const sug = SUGERE(a, mc);
+      const aj = el('div', 'rv-aj'); aj.append(el('b', null, 'Escolha o primeiro ajuste treinável:'));
+      if (sug.length) aj.append(el('div', 'ai-dica', sug.length > 1 ? 'O programa vê mais de uma explicação possível; escolha a que você acha que veio primeiro:' : 'Sugestão do programa:'));
+      const chips = el('div', 'br-chips');
+      for (const k of [...sug, ...Object.keys(AJUSTES).filter((x) => !sug.includes(x)), 'outro']) { const b = el('button', 'cp-bt' + (RV.ajuste === k ? ' on' : '') + (sug.includes(k) ? ' rv-sug' : ''), k === 'outro' ? 'outro…' : AJUSTES[k].tit); b.type = 'button'; b.onclick = () => { RV.ajuste = k; redes(); }; chips.append(b); }
+      aj.append(chips);
+      if (RV.ajuste === 'outro') { const t = el('input', 'mt2-in rv-txt'); t.placeholder = 'qual ajuste?'; t.value = RV.outro; t.oninput = () => { RV.outro = t.value; }; aj.append(t); }
+      box.append(aj);
+      // avaliação separada
+      const av = el('div', 'rv-av');
+      for (const [k, r, ops] of [['decisao', 'A decisão foi', [['boa', 'boa'], ['discutivel', 'discutível'], ['ruim', 'ruim']]], ['execucao', 'A execução foi', [['boa', 'boa'], ['ok', 'ok'], ['ruim', 'ruim']]], ['repetiria', 'Você', [['sim', 'repetiria a decisão'], ['nao', 'mudaria a decisão']]]]) {
+        const lin = el('div', 'cp-ctl'); lin.append(el('b', null, r));
+        for (const [v_, rr] of ops) { const b = el('button', 'cp-bt' + (RV.aval[k] === v_ ? ' on' : ''), rr); b.type = 'button'; b.onclick = () => { RV.aval[k] = v_; redes(); }; lin.append(b); }
+        av.append(lin);
+      }
+      for (const [k, ph] of [['porque', RV.aval.repetiria === 'nao' ? 'Eu mudaria porque…' : 'Por quê? (opcional)'], ['call', 'Call do Discord que influenciou (relato seu, opcional)']]) { const t = el('input', 'mt2-in rv-txt'); t.placeholder = ph; t.value = RV.aval[k] || ''; t.oninput = () => { RV.aval[k] = t.value; }; av.append(t); }
+      box.append(av);
+      const sv = el('button', 'ai-tre-b rv-revela', 'Salvar esta revisão'); sv.type = 'button';
+      sv.onclick = () => {
+        const L_ = LS.le('cs-revisoes', []);
+        L_.unshift({ id: a.id, partida: a.partida, r: a.r, t0: a.t0, mapa: a.mapa, quando: Date.now(), resp: RV.resp, conf: RV.conf, aval: RV.aval, ajuste: RV.ajuste, outro: RV.outro, resultado: a.resultado });
+        LS.grava('cs-revisoes', L_.slice(0, 300));
+        if (RV.ajuste && AJUSTES[RV.ajuste]) LS.grava('cs-foco', { ajuste: RV.ajuste, desde: Date.now() });
+        sv.textContent = '✓ Revisão salva'; sv.disabled = true;
+        try { dash.draw('app-semana'); } catch (e) { /* */ }
+      };
+      box.append(sv);
+      // situações parecidas
+      const motivos = (b) => { const m = [], d = []; let s = 0;
+        if (b.lugar === a.lugar) { s += 3; m.push(`mesmo lugar (${String(a.lugar).replace(/^no /, '')})`); } else if (b.lugar_adv === a.lugar_adv) { s += 2; m.push(`inimigo no mesmo lugar (${String(a.lugar_adv).replace(/^no /, '')})`); }
+        const dv = Math.abs(b.vivos_meu - a.vivos_meu) + Math.abs(b.vivos_adv - a.vivos_adv); s -= dv; if (!dv) m.push(`mesma contagem ${a.vivos_meu}v${a.vivos_adv}`); else d.push(`${b.vivos_meu}v${b.vivos_adv} em vez de ${a.vivos_meu}v${a.vivos_adv}`);
+        const dt = Math.abs(b.t0 - a.t0); s -= dt / 15; if (dt <= 10) m.push(`mesmo momento do round (±${fmt(dt, 0)} s)`); else d.push(`${fmt(b.t0, 0)} s de round em vez de ${fmt(a.t0, 0)} s`);
+        if (b.plantada === a.plantada) { s += 1; m.push(a.plantada ? 'bomba já plantada' : 'bomba ainda não plantada'); } else d.push(b.plantada ? 'aqui a bomba já estava plantada' : 'aqui a bomba ainda não estava plantada');
+        if (b.arma === a.arma) s += 0.5; else d.push(`${b.arma} em vez de ${a.arma}`);
+        if (b.gran !== a.gran) d.push(b.gran ? 'aqui você ainda tinha granada' : 'aqui você já não tinha granada');
+        const cm = (x) => (x.colega_m === '' || x.colega_m == null ? null : +x.colega_m);
+        if (cm(a) != null && cm(b) != null && Math.abs(cm(a) - cm(b)) > 10) d.push(`colega mais perto a ${fmt(cm(b), 0)} m em vez de ${fmt(cm(a), 0)} m`);
+        return { s, m, d }; };
+      const parecidos = ls.filter((b) => b.id !== a.id && b.mapa === a.mapa && b.lado === a.lado).map((b) => ({ b, ...motivos(b) })).filter((x) => x.m.length >= 2).sort((x, y) => y.s - x.s).slice(0, 5);
+      box.append(el('h3', 'ev-h3', 'Outras vezes parecidas'));
+      if (!parecidos.length) box.append(el('p', 'note', 'Nenhuma situação parecida nas suas outras partidas ainda (mesmo mapa e lado, com pelo menos 2 pontos em comum).'));
+      const lst = el('div', 'br-lst');
+      for (const { b, m, d } of parecidos) {
+        const it = el('div', 'rp-it');
+        it.append(el('b', null, `${b.data} · round ${b.r} · ${b.vivos_meu}v${b.vivos_adv} aos ${fmt(b.t0, 0)} s${est.has(b.id) ? ' · ✓ já estudado' : ''}`));
+        const ch = el('div', 'rp-ch'); for (const x of m) ch.append(el('span', 'rp-ok', '= ' + x)); for (const x of d) ch.append(el('span', 'rp-dif', '≠ ' + x)); it.append(ch);
+        const bs = el('div', 'pl3-bs');
+        const tr = el('button', 'ai-tre-b', 'Treinar este (sem ver o desfecho)'); tr.type = 'button'; tr.onclick = () => { RV.modo = 'escolher'; novo(b.id); redes(); box.scrollIntoView({ behavior: 'smooth' }); };
+        bs.append(tr, el('span', 'rp-res ' + (b.resultado === 'venceu' ? 'v' : b.resultado === 'morreu' ? 'd' : ''), `desfecho: ${b.resultado}`)); it.append(bs); lst.append(it);
+      }
+      box.append(lst);
+    }
+    // calibragem da leitura
+    const RVs = LS.le('cs-revisoes', []);
+    if (RVs.length >= 3) {
+      box.append(el('h3', 'ev-h3', `Sua leitura em ${RVs.length} revisões`));
+      const tb = el('div', 'rv-cal');
+      for (const [c, r] of [['alta', 'Confiança alta'], ['media', 'média'], ['baixa', 'baixa']]) {
+        const xs = RVs.filter((x) => x.conf === c && x.aval && x.aval.decisao); if (!xs.length) continue;
+        const boa = xs.filter((x) => x.aval.decisao === 'boa').length, ruim = xs.filter((x) => x.aval.decisao === 'ruim').length;
+        tb.append(el('div', null, `${r}: ${xs.length} lance${xs.length === 1 ? '' : 's'} · decisão boa em ${boa}, ruim em ${ruim}`));
+      }
+      const ajs = {}; for (const x of RVs) if (x.ajuste) ajs[x.ajuste] = (ajs[x.ajuste] || 0) + 1;
+      const top = Object.entries(ajs).sort((a_, b) => b[1] - a_[1])[0];
+      if (top) tb.append(el('div', null, `Ajuste que mais aparece: ${(AJUSTES[top[0]] || { tit: 'outro' }).tit} (${top[1]}x)`));
+      const alt = RVs.filter((x) => x.conf === 'alta' && x.aval && x.aval.decisao === 'ruim');
+      if (alt.length >= 2) tb.append(el('div', 'mt-causa', `⚠ Em ${alt.length} lances você teve confiança alta e depois achou a decisão ruim. Reveja o que você "sabia" neles: ${alt.slice(0, 3).map((x) => `"${(x.resp && x.resp.sei) || '—'}"`).join(', ')}.`));
+      box.append(tb);
+    }
+    // acertos sem kill
+    const AC = LS.le('cs-acertos', []);
+    if (AC.length) {
+      box.append(el('h3', 'ev-h3', 'Acertos para repetir (sem kill)'));
+      const l2 = el('div', 'br-lst');
+      for (const x of AC.slice(0, 12)) { const it = el('div', 'mm-it'); it.append(el('span', 'mm-ico', '⭐'), el('div', null, null)); it.lastChild.append(el('b', null, x.tipo), el('div', 'ai-dica', `partida ${x.partida} · round ${x.r} · ${fmt(x.t, 0)} s${x.nota ? ' · ' + x.nota : ''}`));
+        const b = el('button', 'ai-tre-b', '▶'); b.type = 'button'; b.style.width = 'auto'; b.onclick = () => verReplay(x.partida, x.r, x.t - 3); it.append(b); l2.append(it); }
+      box.append(l2);
+    }
   });
+
+  // ---------- Salvar acerto sem kill (botão do replay) ----------
+  window.csAcertoSemKill = () => {
+    const st = window.rpSt; if (!st || !st.r) return;
+    const k = +partidaAtual(), r = st.r, t = +st.t || 0;
+    const d = el('div', 'ai-grava'); d.id = 'ai-acerto';
+    const c = el('div', 'ai-grava-c');
+    c.append(el('b', null, `⭐ Salvar acerto sem kill · round ${r} · ${fmt(t, 0)} s`));
+    let tipo = '';
+    const ops = el('div', 'br-chips');
+    for (const x of ['Preservei a vantagem', 'Protegi um colega', 'Abandonei um duelo ruim', 'Esperei informação']) { const b = el('button', 'cp-bt', x); b.type = 'button'; b.onclick = () => { tipo = x; ops.querySelectorAll('.cp-bt').forEach((y) => y.classList.toggle('on', y === b)); }; ops.append(b); }
+    const nt = el('input', 'mt2-in rv-txt'); nt.placeholder = 'nota (opcional): o que você fez e por quê';
+    const bs = el('div', 'pl3-bs');
+    const ok = el('button', 'ai-tre-b', 'Salvar'); ok.type = 'button';
+    const no = el('button', 'ai-tre-b', 'Cancelar'); no.type = 'button'; no.onclick = () => d.remove();
+    ok.onclick = () => { if (!tipo) { ops.classList.add('rv-falta'); return; }
+      const A = LS.le('cs-acertos', []); A.unshift({ partida: k, r, t, tipo, nota: nt.value, em: Date.now() }); LS.grava('cs-acertos', A.slice(0, 200));
+      const P = LS.le('cs-playlists-v1', []); let pl = P.find((x) => x.nome === 'Acertos sem kill'); if (!pl) { pl = { id: 'P' + Date.now(), nome: 'Acertos sem kill', em: new Date().toISOString(), itens: [] }; P.unshift(pl); }
+      pl.itens.push({ k, r, t: Math.max(0, t - 3), rot: `${tipo}${nt.value ? ' · ' + nt.value : ''}`, em: new Date().toISOString() }); LS.grava('cs-playlists-v1', P);
+      try { dash.draw('pl14-lista'); dash.draw('app-parecidos'); } catch (e) { /* */ }
+      d.remove(); };
+    bs.append(ok, no);
+    c.append(el('div', 'ai-dica', 'Jogadas sem eliminação também valem: marque o que você fez de certo neste momento do replay.'), ops, nt, bs);
+    d.append(c); d.onclick = (e) => { if (e.target === d) d.remove(); }; document.body.append(d);
+  };
+
+  // ---------- Cartão da semana (Início) ----------
+  dash.draw('app-semana', (box) => {
+    const N = dash.data('notas');
+    if (N.status !== 'ok' || !N.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const RVs = LS.le('cs-revisoes', []); const semana = Date.now() - 7 * 864e5;
+    let foco = LS.le('cs-foco', null);
+    // recorrência: ajuste escolhido em mais partidas diferentes nas revisões da semana
+    const rec = {}; for (const x of RVs.filter((y) => y.quando >= semana && AJUSTES[y.ajuste])) (rec[x.ajuste] = rec[x.ajuste] || new Set()).add(x.partida);
+    const topo = Object.entries(rec).sort((a, b) => b[1].size - a[1].size)[0];
+    if (!foco && topo) foco = { ajuste: topo[0], desde: Date.now() };
+    const sel = el('select', 'rp-sel'); sel.append(new Option('— escolher o foco da semana —', ''));
+    for (const [k, a] of Object.entries(AJUSTES)) sel.append(new Option(a.tit + (rec[k] ? ` (em ${rec[k].size} partida${rec[k].size === 1 ? '' : 's'} nas revisões da semana)` : ''), k));
+    sel.value = foco ? foco.ajuste : ''; sel.onchange = () => { LS.grava('cs-foco', sel.value ? { ajuste: sel.value, desde: Date.now() } : null); dash.draw('app-semana'); };
+    if (!foco || !AJUSTES[foco.ajuste]) {
+      const f = N.data.foco;
+      box.append(el('p', 'note', f ? `Ainda sem foco escolhido. Pelos números, o ponto mais fraco é "${f.titulo}". Revise um lance em Comparar rounds › Rever decisão e escolha o primeiro ajuste treinável, ou escolha aqui:` : 'Revise um lance em Comparar rounds › Rever decisão e escolha o primeiro ajuste treinável, ou escolha aqui:'), sel);
+      return;
+    }
+    const A = AJUSTES[foco.ajuste];
+    const card = el('div', 'sm-card');
+    card.append(el('div', 'sm-k', 'Meu foco'), el('div', 'sm-v', A.tit));
+    card.append(el('div', 'sm-k', 'Antes da partida'), el('div', null, A.antes));
+    card.append(el('div', 'sm-k', 'Durante a partida'), el('div', null, A.durante));
+    card.append(el('div', 'sm-k', 'Na próxima demo'));
+    const prox = el('div');
+    const cs = A.op ? casosOp(A.op) : null;
+    if (cs) {
+      const ORD = ord(); const desde = foco.desde;
+      const PA = dash.data('partidas'); const novas = new Set(((PA.status === 'ok' && PA.data) || []).filter((p) => p.ts && p.ts * 1000 >= desde).map((p) => +p.partida));
+      const depois = cs.filter((x) => novas.has(+x.partida) && x.status !== 'inconc');
+      const antes = cs.filter((x) => !novas.has(+x.partida) && x.status !== 'inconc');
+      const pct = (xs) => (xs.length ? `${xs.filter((x) => x.status === 'ok').length} de ${xs.length}` : '—');
+      prox.append(el('div', null, `${OPS[A.op].tit}: antes do foco ${pct(antes)}${depois.length ? `; depois ${pct(depois)}` : '; depois: ainda sem partida nova'}`));
+      const um = (x, rot) => { if (!x) return; const b = el('button', 'ai-linkb', `${rot}: partida ${x.partida} round ${x.r} (${x.txt})`); b.type = 'button'; b.onclick = () => verReplay(x.partida, x.r, x.t); prox.append(el('div', null, null)); prox.lastChild.append(b); };
+      const fonte = depois.length ? depois : antes;
+      um(fonte.find((x) => x.status === 'ok'), 'Rever um caso em que funcionou'); um(fonte.find((x) => x.status === 'erro'), 'Rever um caso em que não funcionou');
+      void ORD;
+    } else prox.append(el('div', null, 'Abra a primeira partida nova em Comparar rounds › Rever decisão e procure uma situação parecida com a que motivou o foco.'));
+    card.append(prox);
+    if (topo && topo[0] === foco.ajuste) card.append(el('div', 'ai-dica sm-por', topo[1].size === 1 ? 'Escolhido pela sua revisão mais recente desta semana.' : `Escolhido porque apareceu em ${topo[1].size} partidas diferentes nas suas revisões desta semana.`));
+    box.append(card);
+    const ln = el('div', 'br-ctl'); ln.append(el('span', 'ai-dica', 'Trocar o foco:'), sel);
+    if (A.op && !LS.le('cs-metas', []).some((m) => m.k === 'op:' + A.op)) { const b = el('button', 'ai-linkb', '+ acompanhar como meta'); b.type = 'button'; b.onclick = () => { const M = LS.le('cs-metas', []); M.push({ k: 'op:' + A.op, alvo: 70, criada: Date.now() }); LS.grava('cs-metas', M); dash.draw('app-metas'); b.remove(); }; ln.append(b); }
+    box.append(ln);
+  });
+
+  // ---------- metas por oportunidade (cartão dentro de Suas metas) ----------
+  window.csMetaOp = (m, box, remover) => {
+    const k = m.k.slice(3), O = OPS[k]; const cs = casosOp(k);
+    const card = el('div', 'mt2-card');
+    const top = el('div', 'mt2-top'); top.append(el('b', null, O ? O.tit : k)); const x = el('button', 'mt2-x', '✕'); x.type = 'button'; x.title = 'Tirar esta meta'; x.onclick = remover; top.append(x); card.append(top);
+    if (!cs) { card.append(el('p', 'note', 'Carregando…')); box.append(card); return; }
+    const PA = dash.data('partidas'); const ts = {}; for (const p of (PA.status === 'ok' && PA.data) || []) ts[+p.partida] = p.ts ? p.ts * 1000 : 0;
+    const dep = cs.filter((c) => (ts[+c.partida] || 0) >= (m.criada || 0)), ant = cs.filter((c) => (ts[+c.partida] || 0) < (m.criada || 0));
+    const usa = dep.filter((c) => c.status !== 'inconc').length ? dep : cs;
+    const av = usa.filter((c) => c.status !== 'inconc'), ok = av.filter((c) => c.status === 'ok'), inc = usa.filter((c) => c.status === 'inconc');
+    const pct = av.length ? 100 * ok.length / av.length : null;
+    const v = el('div', 'mt2-v'); v.append(el('span', pct != null && pct >= m.alvo ? 'good' : '', pct == null ? '—' : `${ok.length} de ${av.length}`), el('span', 'ai-dica', ` oportunidades avaliáveis${pct == null ? '' : ` (${fmt(pct, 0)}%)`} · meta ${m.alvo}%`)); card.append(v);
+    const npart = new Set(av.map((c) => c.partida)).size;
+    const antTxt = ant.filter((c) => c.status !== 'inconc'); const antPct = antTxt.length ? 100 * antTxt.filter((c) => c.status === 'ok').length / antTxt.length : null;
+    card.append(el('div', 'mt2-s', `${usa === dep ? 'Desde a criação' : 'Todas as partidas (ainda sem partida nova)'}: ${npart} partida${npart === 1 ? '' : 's'} contribuíram · ${inc.length} caso${inc.length === 1 ? '' : 's'} inconclusivo${inc.length === 1 ? '' : 's'}${usa === dep && antPct != null ? ` · antes da meta: ${fmt(antPct, 0)}%` : ''}.${av.length < 5 ? ' Poucas oportunidades ainda: o número muda bastante a cada partida.' : ''}`));
+    const det = el('details', 'mt2-det'); det.append(el('summary', null, 'ver os casos'));
+    for (const [st, rot] of [['ok', `✓ ${O.ok}`], ['erro', `✕ ${O.erro}`], ['inconc', '? inconclusivo']]) {
+      const xs = usa.filter((c) => c.status === st); if (!xs.length) continue;
+      det.append(el('b', null, `${rot} (${xs.length})`));
+      for (const c of xs.slice(-8).reverse()) { const b = el('button', 'ai-linkb mt2-caso', `${c.mapa} · partida ${c.partida} round ${c.r} · ${c.txt}`); b.type = 'button'; b.onclick = () => verReplay(c.partida, c.r, c.t); det.append(b); }
+    }
+    card.append(det); box.append(card);
+  };
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------
   dash.draw('app-mortes-treino', (box) => {

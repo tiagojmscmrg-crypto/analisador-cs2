@@ -196,3 +196,15 @@
 .cs .rp-ch{display:flex;flex-wrap:wrap;gap:4px}.cs .rp-ch span{font-size:12px;padding:2px 8px;border-radius:999px}.cs .rp-ok{background:rgba(95,207,138,.15);color:#8fe3ae}.cs .rp-dif{background:rgba(240,166,64,.15);color:#f5c07a}
 .cs .rp-it .pl3-bs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cs .rp-it .ai-tre-b,.cs .mm-it .ai-tre-b{width:auto}
 .cs .rp-res{font-weight:700;padding:3px 10px;border-radius:6px;background:rgba(255,255,255,.06)}.cs .rp-res.v{color:#5fcf8a}.cs .rp-res.d{color:#e66a6a}
+
+.cs .rv-form{display:flex;flex-direction:column;gap:8px;margin-top:10px}.cs .rv-q{display:flex;flex-direction:column;gap:4px;font-size:13px}.cs .rv-q textarea,.cs .rv-txt{font:inherit;font-size:13px;padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--color-border-line);width:100%;box-sizing:border-box}
+.cs .rv-revela{width:auto!important;align-self:flex-start;background:#7cc4ff;color:#111;font-weight:700}
+.cs .rv-res{padding:8px 12px;border-radius:8px;margin:8px 0;background:rgba(255,255,255,.05);border-left:4px solid #9aa}.cs .rv-res.v{border-left-color:#5fcf8a}.cs .rv-res.d{border-left-color:#e66a6a}
+.cs .rv-fases{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.cs .rv-fase{text-align:left;font:inherit;font-size:13px;color:inherit;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:3px}.cs .rv-fase:hover{border-color:#7cc4ff}
+.cs .rv-aj,.cs .rv-av{margin-top:10px;display:flex;flex-direction:column;gap:6px}.cs .rv-sug{border-color:#facc15!important}.cs .rv-falta{outline:2px solid #e66a6a;border-radius:8px}
+.cs .rv-cal{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.cs .sm-card{display:grid;grid-template-columns:150px 1fr;gap:6px 14px;padding:12px 14px;border-radius:10px;background:rgba(124,196,255,.06);border:1px solid rgba(124,196,255,.3);font-size:14px}.cs .sm-k{color:#9aa;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:2px}.cs .sm-v{font-weight:800;font-size:16px}
+@media (max-width:600px){.cs .sm-card{grid-template-columns:1fr}}
+.cs .mt2-det summary{cursor:pointer;font-size:13px;color:#7cc4ff}.cs .mt2-det b{display:block;margin-top:6px;font-size:13px}.cs .mt2-caso{display:block;text-align:left;font-size:12px}
+#ai-acerto .ai-grava-c{display:flex;flex-direction:column;gap:10px}
+.cs .sm-por{grid-column:1/-1}

@@ -37,7 +37,7 @@
   const LIM = 110; // abaixo disso a nota é curta o bastante para ficar à vista
   function enxugaSecoes() {
     for (const sec of document.querySelectorAll('.cs section')) {
-      const notas = [...sec.querySelectorAll('p.note')].filter((p) => !p.hasAttribute('data-draw') && !p.closest('[data-draw]') && !p.querySelector('[data-draw]') && p.textContent.trim().length >= LIM);
+      const notas = [...sec.querySelectorAll('p.note')].filter((p) => !p.hasAttribute('data-draw') && !p.closest('[data-draw]') && !p.querySelector('[data-draw]') && !p.querySelector('button, a') && p.textContent.trim().length >= LIM);
       if (!notas.length) continue;
       const txt = notas.map((p) => p.textContent.trim()).join('\n\n');
       notas.forEach((p) => p.remove());

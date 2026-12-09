@@ -376,3 +376,44 @@ def round_detalhe(k, r, pasta):
         o = dict(zip(c, v))
         eventos.append({kk: o.get(kk) for kk in ('t', 'tipo', 'x', 'y', 'ox', 'oy', 'a', 'v', 'arma')})
     return dict(partida=k, r=r, radar=j.get('radar', ''), jog=jog, eventos=eventos)
+
+
+def oportunidades(D, partidas, pasta):
+    """Oportunidades de troca: um colega morreu com você vivo a até 15 m. Acerto = você matou o assassino em até 5 s."""
+    from .motor.mapdata import MD
+    eu = {int(x['partida']): x.get('nome') for x in D('placar') if _b(x.get('eu'))}
+    ks = [k for k in D('kills_all') if _b(k.get('valida')) and not _b(k.get('pos_round'))]
+    por_round = {}
+    for k in ks:
+        por_round.setdefault((int(k['partida']), int(k['r'])), []).append(k)
+    out = []
+    for p in partidas:
+        kp = int(p['partida'])
+        rp = _rp(kp, pasta)
+        if not rp or kp not in eu:
+            continue
+        md = MD.get(rp['radar'], {})
+        esc = float(md.get('scale', 5)) * 0.0254  # metros por pixel do radar
+        for r, (pts, _m) in rp['trilha'].items():
+            col = {c.split('|')[0]: c.split('|', 1)[1].split(';') for c in rp['colegas'].get(r, [])}
+            meus = pts.split(';')
+            for k in por_round.get((kp, r), []):
+                if k['v'] not in col:
+                    continue
+                t = float(k['t'])
+                i = int(t)
+                vp = [q for q in col[k['v']][:i + 1] if q]
+                if i >= len(meus) or not vp:  # você já tinha morrido (ou sem posição)
+                    continue
+                if not meus[i]:
+                    out.append(dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, status='inconc', motivo='sem a sua posição'))
+                    continue
+                ex, ey = map(float, meus[i].split(','))
+                vx, vy = map(float, vp[-1].split(','))
+                d = ((ex - vx) ** 2 + (ey - vy) ** 2) ** 0.5 * esc
+                if d > 15:
+                    continue
+                troca = next((x for x in por_round.get((kp, r), []) if x['a'] == eu[kp] and x['v'] == k['a'] and t <= float(x['t']) <= t + 5), None)
+                out.append(dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=round(d, 1), status='ok' if troca else 'erro',
+                                motivo=f"trocou em {float(troca['t']) - t:.1f} s" if troca else 'não matou o assassino em 5 s'))
+    return out

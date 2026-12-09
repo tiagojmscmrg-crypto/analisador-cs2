@@ -174,13 +174,15 @@ def _dados(nome):
     if m_:  # um round completo (Comparar rounds, A/B)
         from . import estudo
         return estudo.round_detalhe(int(m_.group(1)), int(m_.group(2)), pd_)
-    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas'):  # telas de estudo
+    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas', 'oportunidades'):  # telas de estudo
         from . import estudo, notas
         P = analisador.partidas()
         if nome == 'rounds_busca':
             return estudo.rounds_busca(_deb, P, config.pasta_dados())
         if nome == 'trilhas':
             return estudo.trilhas(P, config.pasta_dados())
+        if nome == 'oportunidades':
+            return estudo.oportunidades(_deb, P, config.pasta_dados())
         if nome == 'reacao':
             return estudo.reacao(_deb, P, config.pasta_dados())
         if nome == 'situacoes':
