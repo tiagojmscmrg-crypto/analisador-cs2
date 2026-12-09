@@ -190,3 +190,9 @@
 .cs .cr-ax{position:relative;height:14px;font-size:11px;color:#9aa}.cs .cr-ax span{position:absolute;transform:translateX(-50%)}.cs .cr-ax span:first-child{transform:none}
 .cs .cr-ab{display:grid;grid-template-columns:1fr 1fr;gap:12px}.cs .cr-abp{display:flex;flex-direction:column;gap:6px}.cs .cr-sl{flex:1;min-width:200px}.cs .cr-tlbl{font-variant-numeric:tabular-nums;min-width:110px;font-weight:700}
 .cs #comparar-ab .br-ctl .ai-tre-b{width:auto}
+
+.cs .rp-sel{max-width:100%;font:inherit;font-size:13px;padding:4px 8px;border-radius:7px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--color-border-line)}
+.cs .rp-it{background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.cs .rp-ch{display:flex;flex-wrap:wrap;gap:4px}.cs .rp-ch span{font-size:12px;padding:2px 8px;border-radius:999px}.cs .rp-ok{background:rgba(95,207,138,.15);color:#8fe3ae}.cs .rp-dif{background:rgba(240,166,64,.15);color:#f5c07a}
+.cs .rp-it .pl3-bs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cs .rp-it .ai-tre-b,.cs .mm-it .ai-tre-b{width:auto}
+.cs .rp-res{font-weight:700;padding:3px 10px;border-radius:6px;background:rgba(255,255,255,.06)}.cs .rp-res.v{color:#5fcf8a}.cs .rp-res.d{color:#e66a6a}

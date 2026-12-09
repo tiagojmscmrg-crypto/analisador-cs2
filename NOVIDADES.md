@@ -1,7 +1,5 @@
-Nova aba: Comparar rounds.
+Modo Granada e situações parecidas, na aba Comparar rounds.
 
-- Uma seleção só para estudar de vários jeitos: mapa, lado, filtros da busca (morri primeiro, clutch, eco que ganhamos…), compra nossa e deles, "com o colega X", janela de tempo do round e uma região que você arrasta no radar ("rounds em que passei por aqui").
-- Mostra quantos rounds e partidas entraram e quantos ficaram de fora por falta de dados.
-- Quatro modos sobre a mesma seleção: Caminhos (você e, se quiser, os colegas), Mapa de calor ("em quantos rounds passou" ou "tempo parado ali"), Timings (chegada à região, primeira kill, plant e sua morte no relógio do round; clique numa barra para estudar só aqueles rounds) e Granadas (só as desses rounds, de onde saíram e onde caíram).
-- Comparação A/B: marque dois rounds e veja os dois lado a lado no mesmo relógio, com todos os jogadores e as granadas, alinhados pelo início do round ou pela 1ª flash do seu time.
-- Salvar como playlist (vai para a aba Replay) e salvar o recorte para aplicar de novo depois das próximas partidas.
+- Modo Granada › Minhas tentativas de cada lineup: junta as suas granadas lançadas do mesmo lugar e mostra se caem sempre no mesmo ponto (consistente) ou espalham, quantos metros, em quantos lugares diferentes e o efeito médio (inimigos cegos, dano). No radar, cada tentativa com o lançamento e onde caiu; clique para ver no replay.
+- Modo Granada › Flashes do time antes dos seus duelos: cada duelo seu que começou até 3 s depois de uma flash de um colega, se a flash cegou quem você enfrentou e quanto você vence com e sem flash. Filtro por colega e os botões "Ver por quem lançou" e "Ver por quem entrou".
+- Situações parecidas: escolha um duelo seu e o programa acha outros com o mesmo mapa e lado e coisas em comum (lugar, contagem de vivos, tempo do round, bomba plantada), mostrando o que é igual e o que é diferente (arma, granada, colega perto). Veja até o contato, pense no que faria e só então revele como terminou.
