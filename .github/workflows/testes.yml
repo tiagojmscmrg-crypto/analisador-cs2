@@ -23,5 +23,9 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Código Python sem erros óbvios
         run: python -m pyflakes app/ | grep -v "imported but unused" | (! grep .)
+      - name: Leitura de eventos (flashes com eventos reais anonimizados)
+        run: python tests/test_eventos.py
+      - name: Regras do backup (dois PCs simulados e perfil da 0.1.27)
+        run: node tests/test_backup.mjs
       - name: Painel com a partida de exemplo
         run: python tests/test_painel.py

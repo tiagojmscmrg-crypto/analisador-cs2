@@ -73,11 +73,12 @@
   // escolha automática visível: granada do mesmo tipo mais perto do instante (o jogador vê e pode trocar)
   function escolhePerto(L, d, tRef, outro) {
     const tipo = outro && outro.gid && AB.tipo === 'gran' ? ((dados(outro).data || { util: [] }).util.find((u) => u.gid === outro.gid) || {}).tipo : 'flash';
-    const us = d.util.filter((u) => !tipo || u.tipo === tipo).sort((a, b) => Math.abs(a.t - tRef) - Math.abs(b.t - tRef));
-    if (us[0]) { L.gid = us[0].gid; L.auto = true; }
+    const meu = (u) => ((d.jog.find((j) => j.p === u.p) || {}).meu ? 0 : 1); // granadas do seu time primeiro
+    const us = d.util.filter((u) => (!tipo || u.tipo === tipo) && !meu(u)).sort((a, b) => Math.abs(a.t - tRef) - Math.abs(b.t - tRef));
+    if (us[0]) { L.gid = us[0].gid; L.auto = true; } else L.gid = null; // sem granada do seu time desse tipo: você escolhe
     const eu = d.jog.find((j) => j.eu) || d.jog.find((j) => j.meu); if (eu && L.p == null) L.p = eu.p;
   }
-  window.csAbrirAB = (k, r, t) => { AB.lados = [{ k: +k, r: +r, tRef: +t }, null]; AB.t = 0; window.abMostrar('replay'); redes(); setTimeout(() => { const s = document.getElementById('ab-marcos'); if (s) s.scrollIntoView({ block: 'start' }); }, 50); };
+  window.csAbrirAB = (k, r, t, gid) => { AB.tipo = 'gran'; AB.vez = 0; AB.lados = [gid ? { k: +k, r: +r, tRef: +t, gid } : { k: +k, r: +r, tRef: +t }, null]; AB.t = 0; window.abMostrar('replay'); redes(); setTimeout(() => { const s = document.getElementById('ab-marcos'); if (s) s.scrollIntoView({ block: 'start' }); }, 50); };
 
   function candidatosB() {
     const A = AB.lados[0]; const dA = dados(A); if (!dA || dA.status !== 'ok') return [];
@@ -99,7 +100,7 @@
       if (AB.escolheB) {
         const cs = candidatosB(); const sel = el('select', 'abm-sel'); sel.append(new Option(cs.length ? `escolha entre ${cs.length} rounds` : 'nenhum round do mesmo mapa e lado', ''));
         for (const x of cs) sel.append(new Option(x.rot, x.k + '|' + x.r));
-        sel.onchange = () => { if (!sel.value) return; const [k, r] = sel.value.split('|').map(Number); AB.lados[1] = { k, r, tRef: AB.lados[0].tRef || 0, pro: k >= 900 && k < 9000 }; AB.vez = 1; redes(); };
+        sel.onchange = () => { if (!sel.value) return; const [k, r] = sel.value.split('|').map(Number); const dA = dados(AB.lados[0]); const mA = dA && dA.data ? marco(AB.lados[0], dA.data) : {}; AB.lados[1] = { k, r, tRef: mA.t != null ? mA.t : (AB.lados[0].tRef || 0), pro: k >= 900 && k < 9000 }; AB.vez = 1; redes(); };
         c.append(sel);
       }
       box.append(c); return null;
@@ -113,6 +114,7 @@
     const B = (dash.data('rounds_busca').data || []).find((x) => +x.partida === L.k && +x.r === L.r) || {};
     const top = el('div', 'abm-top'); top.append(el('b', null, `${'AB'[i]} · ${L.k >= 900 && L.k < 9000 ? 'pro' : (B.data || 'partida ' + L.k)} · round ${L.r}${B.lado ? ' · ' + B.lado : ''}`));
     if (tOrig != null) top.append(el('span', 'abm-rel', `relógio do round ${relog(tOrig)}`));
+    if (i === 1) { const tr = el('button', 'ai-linkb', 'trocar o round B'); tr.type = 'button'; tr.onclick = () => { AB.lados[1] = null; redes(); }; top.append(tr); }
     c.append(top);
     // ocorrência deste lado
     const oc = el('div', 'abm-oc');

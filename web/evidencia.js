@@ -28,7 +28,7 @@
       setTimeout(() => { const d = document.querySelector(`[data-ev="${CSS.escape(v.evId)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } else window.scrollTo(0, v.y); }, 60);
     };
     const w = el('div', 'ev-volta-w'); w.append(b);
-    if (window.csAbrirAB && v.caso) { const ab = el('button', 'ev-volta ev-ab', '⇄ Comparar este momento (A/B)'); ab.type = 'button'; ab.onclick = () => { w.remove(); const st = window.rpSt; window.csAbrirAB(v.caso.k, v.caso.r, st && +st.k === +v.caso.k ? st.t : v.caso.t); }; w.append(ab); }
+    if (window.csAbrirAB && v.caso) { const ab = el('button', 'ev-volta ev-ab', '⇄ Comparar este momento (A/B)'); ab.type = 'button'; ab.onclick = () => { w.remove(); const st = window.rpSt; window.csAbrirAB(v.caso.k, v.caso.r, st && +st.k === +v.caso.k ? st.t : v.caso.t, v.caso.gid); }; w.append(ab); }
     document.body.append(w);
   }
 
@@ -144,7 +144,7 @@
       categorias: cats, excluidos: Object.entries(motivos).map(([motivo, n]) => ({ motivo, n })),
       natureza: NATS[k] || ['calculo'], limites: lim,
       incompletos: inc.map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, rot: `? ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.motivo || c.txt}` })),
-      casos: usa.filter((c) => c.status !== 'inconc').map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, st: c.status, rot: `${c.status === 'ok' ? '✓' : '✕'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.txt}` })),
+      casos: usa.filter((c) => c.status !== 'inconc').map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, st: c.status, gid: c.fl ? c.fl.gid : null, rot: `${c.status === 'ok' ? '✓' : '✕'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.txt}` })),
     };
   };
 

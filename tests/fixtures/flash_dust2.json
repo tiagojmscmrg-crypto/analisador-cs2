@@ -1,0 +1,1097 @@
+{
+"origem": "Dust2, rounds 6 e 13 de uma partida real auditada; nomes trocados por J1..Jn",
+"flashes": [
+{
+"gid": "30057:401",
+"t": 30057,
+"ent": 401,
+"quem": "J10",
+"meu_tm": 2,
+"blinds": [
+{
+"tick": 30057,
+"user": "J6",
+"dur": 0.5795213580131531,
+"ent": 401
+},
+{
+"tick": 30057,
+"user": "J7",
+"dur": 2.590731382369995,
+"ent": 401
+}
+],
+"hurts": [
+{
+"tick": 30086,
+"att": "J6",
+"vit": "J7"
+}
+],
+"tiros": [
+{
+"tick": 30071,
+"user": "J6"
+},
+{
+"tick": 30077,
+"user": "J6"
+},
+{
+"tick": 30086,
+"user": "J6"
+},
+{
+"tick": 30092,
+"user": "J6"
+},
+{
+"tick": 30099,
+"user": "J6"
+},
+{
+"tick": 30107,
+"user": "J6"
+},
+{
+"tick": 30114,
+"user": "J6"
+},
+{
+"tick": 30120,
+"user": "J6"
+},
+{
+"tick": 30136,
+"user": "J6"
+},
+{
+"tick": 30142,
+"user": "J6"
+},
+{
+"tick": 30157,
+"user": "J6"
+},
+{
+"tick": 30163,
+"user": "J6"
+},
+{
+"tick": 30227,
+"user": "J10"
+}
+],
+"mortes": [
+{
+"tick": 30602,
+"att": "J6",
+"vit": "J7",
+"assister": null,
+"flash": false
+},
+{
+"tick": 31398,
+"att": "J6",
+"vit": "J2",
+"assister": null,
+"flash": false
+},
+{
+"tick": 31490,
+"att": "J10",
+"vit": "J9",
+"assister": null,
+"flash": false
+},
+{
+"tick": 34609,
+"att": null,
+"vit": "J6",
+"assister": null,
+"flash": false
+},
+{
+"tick": 37373,
+"att": "J10",
+"vit": "J9",
+"assister": null,
+"flash": false
+},
+{
+"tick": 38426,
+"att": "J5",
+"vit": "J8",
+"assister": null,
+"flash": false
+},
+{
+"tick": 39172,
+"att": "J10",
+"vit": "J2",
+"assister": null,
+"flash": false
+},
+{
+"tick": 39880,
+"att": "J10",
+"vit": "J4",
+"assister": null,
+"flash": false
+},
+{
+"tick": 40221,
+"att": "J5",
+"vit": "J7",
+"assister": null,
+"flash": false
+},
+{
+"tick": 42984,
+"att": "J7",
+"vit": "J10",
+"assister": "J8",
+"flash": false
+},
+{
+"tick": 43203,
+"att": "J8",
+"vit": "J5",
+"assister": null,
+"flash": false
+},
+{
+"tick": 44062,
+"att": "J7",
+"vit": "J1",
+"assister": null,
+"flash": false
+}
+],
+"times": {
+"J1": 2,
+"J5": 2,
+"J9": 3,
+"J4": 3,
+"J2": 3,
+"J6": 2,
+"J8": 3,
+"J3": 2,
+"J7": 3,
+"J10": 2
+}
+},
+{
+"gid": "30058:319",
+"t": 30058,
+"ent": 319,
+"quem": "J5",
+"meu_tm": 2,
+"blinds": [
+{
+"tick": 30058,
+"user": "J6",
+"dur": 3.838242292404175,
+"ent": 319
+},
+{
+"tick": 30058,
+"user": "J7",
+"dur": 3.8722972869873047,
+"ent": 319
+},
+{
+"tick": 30058,
+"user": "J3",
+"dur": 0.69024658203125,
+"ent": 319
+}
+],
+"hurts": [
+{
+"tick": 30086,
+"att": "J6",
+"vit": "J7"
+}
+],
+"tiros": [
+{
+"tick": 30071,
+"user": "J6"
+},
+{
+"tick": 30077,
+"user": "J6"
+},
+{
+"tick": 30086,
+"user": "J6"
+},
+{
+"tick": 30092,
+"user": "J6"
+},
+{
+"tick": 30099,
+"user": "J6"
+},
+{
+"tick": 30107,
+"user": "J6"
+},
+{
+"tick": 30114,
+"user": "J6"
+},
+{
+"tick": 30120,
+"user": "J6"
+},
+{
+"tick": 30136,
+"user": "J6"
+},
+{
+"tick": 30142,
+"user": "J6"
+},
+{
+"tick": 30157,
+"user": "J6"
+},
+{
+"tick": 30163,
+"user": "J6"
+},
+{
+"tick": 30227,
+"user": "J10"
+}
+],
+"mortes": [
+{
+"tick": 30602,
+"att": "J6",
+"vit": "J7",
+"assister": null,
+"flash": false
+},
+{
+"tick": 31398,
+"att": "J6",
+"vit": "J2",
+"assister": null,
+"flash": false
+},
+{
+"tick": 31490,
+"att": "J10",
+"vit": "J9",
+"assister": null,
+"flash": false
+},
+{
+"tick": 34609,
+"att": null,
+"vit": "J6",
+"assister": null,
+"flash": false
+},
+{
+"tick": 37373,
+"att": "J10",
+"vit": "J9",
+"assister": null,
+"flash": false
+},
+{
+"tick": 38426,
+"att": "J5",
+"vit": "J8",
+"assister": null,
+"flash": false
+},
+{
+"tick": 39172,
+"att": "J10",
+"vit": "J2",
+"assister": null,
+"flash": false
+},
+{
+"tick": 39880,
+"att": "J10",
+"vit": "J4",
+"assister": null,
+"flash": false
+},
+{
+"tick": 40221,
+"att": "J5",
+"vit": "J7",
+"assister": null,
+"flash": false
+},
+{
+"tick": 42984,
+"att": "J7",
+"vit": "J10",
+"assister": "J8",
+"flash": false
+},
+{
+"tick": 43203,
+"att": "J8",
+"vit": "J5",
+"assister": null,
+"flash": false
+},
+{
+"tick": 44062,
+"att": "J7",
+"vit": "J1",
+"assister": null,
+"flash": false
+}
+],
+"times": {
+"J1": 2,
+"J5": 2,
+"J9": 3,
+"J4": 3,
+"J2": 3,
+"J6": 2,
+"J8": 3,
+"J3": 2,
+"J7": 3,
+"J10": 2
+}
+},
+{
+"gid": "81475:110",
+"t": 81475,
+"ent": 110,
+"quem": "J8",
+"meu_tm": 2,
+"blinds": [
+{
+"tick": 81475,
+"user": "J9",
+"dur": 2.081092596054077,
+"ent": 110
+},
+{
+"tick": 81475,
+"user": "J10",
+"dur": 2.579745054244995,
+"ent": 110
+},
+{
+"tick": 81475,
+"user": "J1",
+"dur": 3.5705201625823975,
+"ent": 110
+}
+],
+"hurts": [
+{
+"tick": 81485,
+"att": "J10",
+"vit": "J4"
+},
+{
+"tick": 81534,
+"att": "J4",
+"vit": "J10"
+},
+{
+"tick": 81577,
+"att": "J4",
+"vit": "J10"
+},
+{
+"tick": 81587,
+"att": "J4",
+"vit": "J10"
+},
+{
+"tick": 81597,
+"att": "J4",
+"vit": "J10"
+},
+{
+"tick": 81601,
+"att": "J1",
+"vit": "J4"
+},
+{
+"tick": 81735,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81748,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81761,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81771,
+"att": "J1",
+"vit": "J4"
+},
+{
+"tick": 81773,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81782,
+"att": "J1",
+"vit": "J4"
+},
+{
+"tick": 81786,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81794,
+"att": "J4",
+"vit": "J1"
+},
+{
+"tick": 81799,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81804,
+"att": "J4",
+"vit": "J1"
+},
+{
+"tick": 81812,
+"att": "J10",
+"vit": "J7"
+},
+{
+"tick": 81814,
+"att": "J4",
+"vit": "J1"
+},
+{
+"tick": 81827,
+"att": "J1",
+"vit": "J4"
+}
+],
+"tiros": [
+{
+"tick": 81498,
+"user": "J4"
+},
+{
+"tick": 81510,
+"user": "J4"
+},
+{
+"tick": 81521,
+"user": "J10"
+},
+{
+"tick": 81522,
+"user": "J4"
+},
+{
+"tick": 81532,
+"user": "J10"
+},
+{
+"tick": 81534,
+"user": "J4"
+},
+{
+"tick": 81544,
+"user": "J10"
+},
+{
+"tick": 81545,
+"user": "J4"
+},
+{
+"tick": 81554,
+"user": "J10"
+},
+{
+"tick": 81556,
+"user": "J4"
+},
+{
+"tick": 81566,
+"user": "J4"
+},
+{
+"tick": 81571,
+"user": "J10"
+},
+{
+"tick": 81577,
+"user": "J4"
+},
+{
+"tick": 81587,
+"user": "J4"
+},
+{
+"tick": 81594,
+"user": "J10"
+},
+{
+"tick": 81597,
+"user": "J4"
+},
+{
+"tick": 81607,
+"user": "J4"
+},
+{
+"tick": 81622,
+"user": "J4"
+},
+{
+"tick": 81758,
+"user": "J1"
+},
+{
+"tick": 81771,
+"user": "J1"
+},
+{
+"tick": 81782,
+"user": "J1"
+},
+{
+"tick": 81783,
+"user": "J4"
+},
+{
+"tick": 81790,
+"user": "J7"
+},
+{
+"tick": 81793,
+"user": "J1"
+},
+{
+"tick": 81794,
+"user": "J4"
+},
+{
+"tick": 81804,
+"user": "J4"
+},
+{
+"tick": 81805,
+"user": "J1"
+},
+{
+"tick": 81810,
+"user": "J7"
+},
+{
+"tick": 81814,
+"user": "J4"
+},
+{
+"tick": 81817,
+"user": "J1"
+},
+{
+"tick": 81824,
+"user": "J4"
+},
+{
+"tick": 81826,
+"user": "J7"
+},
+{
+"tick": 81827,
+"user": "J1"
+},
+{
+"tick": 81838,
+"user": "J7"
+},
+{
+"tick": 81839,
+"user": "J1"
+},
+{
+"tick": 81851,
+"user": "J7"
+},
+{
+"tick": 81852,
+"user": "J1"
+}
+],
+"mortes": [
+{
+"tick": 81597,
+"att": "J4",
+"vit": "J10",
+"assister": "J8",
+"flash": true
+},
+{
+"tick": 81827,
+"att": "J1",
+"vit": "J4",
+"assister": null,
+"flash": false
+},
+{
+"tick": 82203,
+"att": "J1",
+"vit": "J2",
+"assister": null,
+"flash": false
+},
+{
+"tick": 82318,
+"att": "J9",
+"vit": "J1",
+"assister": "J4",
+"flash": false
+},
+{
+"tick": 83490,
+"att": "J6",
+"vit": "J7",
+"assister": "J10",
+"flash": false
+},
+{
+"tick": 83616,
+"att": "J3",
+"vit": "J8",
+"assister": "J1",
+"flash": false
+},
+{
+"tick": 83643,
+"att": "J5",
+"vit": "J9",
+"assister": "J1",
+"flash": false
+},
+{
+"tick": 86048,
+"att": "J7",
+"vit": "J1",
+"assister": "J4",
+"flash": false
+},
+{
+"tick": 86145,
+"att": "J10",
+"vit": "J7",
+"assister": null,
+"flash": false
+},
+{
+"tick": 86277,
+"att": "J4",
+"vit": "J10",
+"assister": null,
+"flash": false
+},
+{
+"tick": 87514,
+"att": "J6",
+"vit": "J4",
+"assister": null,
+"flash": false
+},
+{
+"tick": 87572,
+"att": "J6",
+"vit": "J8",
+"assister": null,
+"flash": false
+}
+],
+"times": {
+"J3": 3,
+"J1": 3,
+"J5": 3,
+"J4": 2,
+"J2": 2,
+"J6": 3,
+"J8": 2,
+"J9": 2,
+"J7": 2,
+"J10": 3
+}
+},
+{
+"gid": "83328:432",
+"t": 83328,
+"ent": 432,
+"quem": "J3",
+"meu_tm": 3,
+"blinds": [
+{
+"tick": 83328,
+"user": "J9",
+"dur": 3.795675039291382,
+"ent": 432
+},
+{
+"tick": 83328,
+"user": "J8",
+"dur": 1.9407912492752075,
+"ent": 432
+},
+{
+"tick": 83328,
+"user": "J6",
+"dur": 1.4998422861099243,
+"ent": 432
+},
+{
+"tick": 83328,
+"user": "J7",
+"dur": 4.74354362487793,
+"ent": 432
+}
+],
+"hurts": [
+{
+"tick": 83454,
+"att": "J6",
+"vit": "J7"
+},
+{
+"tick": 83467,
+"att": "J3",
+"vit": "J7"
+},
+{
+"tick": 83490,
+"att": "J6",
+"vit": "J7"
+},
+{
+"tick": 83537,
+"att": "J8",
+"vit": "J6"
+},
+{
+"tick": 83605,
+"att": "J3",
+"vit": "J8"
+},
+{
+"tick": 83616,
+"att": "J3",
+"vit": "J8"
+},
+{
+"tick": 83643,
+"att": "J5",
+"vit": "J9"
+}
+],
+"tiros": [
+{
+"tick": 83332,
+"user": "J8"
+},
+{
+"tick": 83333,
+"user": "J6"
+},
+{
+"tick": 83342,
+"user": "J8"
+},
+{
+"tick": 83344,
+"user": "J6"
+},
+{
+"tick": 83354,
+"user": "J7"
+},
+{
+"tick": 83355,
+"user": "J9"
+},
+{
+"tick": 83368,
+"user": "J7"
+},
+{
+"tick": 83381,
+"user": "J7"
+},
+{
+"tick": 83394,
+"user": "J7"
+},
+{
+"tick": 83405,
+"user": "J7"
+},
+{
+"tick": 83416,
+"user": "J7"
+},
+{
+"tick": 83443,
+"user": "J6"
+},
+{
+"tick": 83444,
+"user": "J7"
+},
+{
+"tick": 83454,
+"user": "J6"
+},
+{
+"tick": 83456,
+"user": "J3"
+},
+{
+"tick": 83459,
+"user": "J7"
+},
+{
+"tick": 83464,
+"user": "J6"
+},
+{
+"tick": 83467,
+"user": "J3"
+},
+{
+"tick": 83471,
+"user": "J7"
+},
+{
+"tick": 83475,
+"user": "J6"
+},
+{
+"tick": 83484,
+"user": "J7"
+},
+{
+"tick": 83490,
+"user": "J6"
+},
+{
+"tick": 83495,
+"user": "J3"
+},
+{
+"tick": 83501,
+"user": "J6"
+},
+{
+"tick": 83512,
+"user": "J6"
+},
+{
+"tick": 83512,
+"user": "J3"
+},
+{
+"tick": 83522,
+"user": "J9"
+},
+{
+"tick": 83527,
+"user": "J8"
+},
+{
+"tick": 83537,
+"user": "J8"
+},
+{
+"tick": 83547,
+"user": "J8"
+},
+{
+"tick": 83558,
+"user": "J5"
+},
+{
+"tick": 83561,
+"user": "J8"
+},
+{
+"tick": 83574,
+"user": "J3"
+},
+{
+"tick": 83574,
+"user": "J8"
+},
+{
+"tick": 83584,
+"user": "J8"
+},
+{
+"tick": 83595,
+"user": "J3"
+},
+{
+"tick": 83595,
+"user": "J8"
+},
+{
+"tick": 83605,
+"user": "J3"
+},
+{
+"tick": 83607,
+"user": "J8"
+},
+{
+"tick": 83608,
+"user": "J5"
+},
+{
+"tick": 83616,
+"user": "J3"
+},
+{
+"tick": 83620,
+"user": "J9"
+},
+{
+"tick": 83626,
+"user": "J5"
+},
+{
+"tick": 83627,
+"user": "J3"
+},
+{
+"tick": 83643,
+"user": "J5"
+},
+{
+"tick": 83662,
+"user": "J5"
+}
+],
+"mortes": [
+{
+"tick": 83490,
+"att": "J6",
+"vit": "J7",
+"assister": "J10",
+"flash": false
+},
+{
+"tick": 83616,
+"att": "J3",
+"vit": "J8",
+"assister": "J1",
+"flash": false
+},
+{
+"tick": 83643,
+"att": "J5",
+"vit": "J9",
+"assister": "J1",
+"flash": false
+},
+{
+"tick": 86048,
+"att": "J7",
+"vit": "J1",
+"assister": "J4",
+"flash": false
+},
+{
+"tick": 86145,
+"att": "J10",
+"vit": "J7",
+"assister": null,
+"flash": false
+},
+{
+"tick": 86277,
+"att": "J4",
+"vit": "J10",
+"assister": null,
+"flash": false
+},
+{
+"tick": 87514,
+"att": "J6",
+"vit": "J4",
+"assister": null,
+"flash": false
+},
+{
+"tick": 87572,
+"att": "J6",
+"vit": "J8",
+"assister": null,
+"flash": false
+},
+{
+"tick": 87887,
+"att": "J3",
+"vit": "J9",
+"assister": "J10",
+"flash": false
+},
+{
+"tick": 88127,
+"att": "J6",
+"vit": "J2",
+"assister": "J5",
+"flash": false
+},
+{
+"tick": 91906,
+"att": "J6",
+"vit": "J8",
+"assister": null,
+"flash": false
+},
+{
+"tick": 92454,
+"att": "J9",
+"vit": "J6",
+"assister": null,
+"flash": false
+}
+],
+"times": {
+"J3": 3,
+"J1": 3,
+"J5": 3,
+"J4": 2,
+"J2": 2,
+"J6": 3,
+"J8": 2,
+"J9": 2,
+"J7": 2,
+"J10": 3
+}
+}
+]
+}

@@ -56,6 +56,18 @@ def main():
             pg.wait_for_timeout(3000)
             if not pg.evaluate("()=>!!(window.rpSt && rpSt.idx && rpSt.idx.size)"):
                 falhas.append(f'[{larg}px] o replay não carregou a partida de exemplo')
+            # nível 3 (tela): A/B por marco a partir do momento do replay, nas duas larguras
+            pg.evaluate("()=>{const u=(dash.data(`rt_${rpSt.k}_1`).data||{}).util||[]; const f=u.find(x=>x.tipo==='flash')||u[0]; rpIrPara(1, f?f.t:5, rpSt.k, true)}")
+            pg.wait_for_timeout(2500)
+            pg.evaluate("()=>{const b=[...document.querySelectorAll('#ab-marcos button')].find(x=>x.textContent.includes('como A')); b && b.click()}")
+            pg.wait_for_timeout(2500)
+            if not pg.evaluate("()=>!!document.querySelector('#ab-marcos .abm-marco, #ab-marcos .abm-erro')"):
+                falhas.append(f'[{larg}px] a comparação A/B por marco não montou o lado A')
+            # Meus dados e "Como foi calculado?" na nota
+            pg.evaluate("()=>abMostrar('config')")
+            pg.wait_for_timeout(800)
+            if not pg.evaluate("()=>!!document.querySelector('#meus-dados .md-prim')"):
+                falhas.append(f'[{larg}px] Meus dados não apareceu nas Configurações')
             pg.close()
         b.close()
     srv.shutdown()
