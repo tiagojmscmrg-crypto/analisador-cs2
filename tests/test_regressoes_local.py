@@ -32,9 +32,13 @@ def main():
     restos = sorted(e['resta_s'] for g in pit for e in json.loads(g['efeitos']) if e['contato'] == 'cego')
     assert restos == [2.1, 3.4], restos
     print('ok Dust2 r6: as duas flashes no Pit (de lançadores diferentes) separadas: 3,4 s e 2,1 s')
+    fich = [json.loads(g['efeitos'])[0] for g in pit]
+    assert all(f.get('leitura') == 'combate_cego' and f.get('ambiguo') for f in fich), fich
+    print('ok Dust2 r6: ficha das duas flashes do Pit com combate durante a cegueira marcado como ambíguo (cegueiras sobrepostas)')
     j = next(g for g in G if g['r'] == 13 and g['eu'] and g['destino'] == 'A Ramp')
     mc = [e for e in json.loads(j['efeitos']) if e['morto_cego']]
     assert mc and mc[0]['assist_tipo'] == 'dano' and not mc[0]['assist_oficial'], mc
+    assert mc[0].get('leitura') == 'morto_cego' and mc[0].get('t_morte') is not None
     print('ok Dust2 r13: inimigo morto cego ligado à sua flash; a assistência dessa morte continua de dano')
     rp = ler_json(os.path.join(PASTA, 'rp', f'rp_{kd}.json'))
     R = rp['tabelas']['replay_rounds']['v']

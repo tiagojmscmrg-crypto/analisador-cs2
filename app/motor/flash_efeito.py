@@ -30,7 +30,8 @@ def efeitos_flash(t, ent, quem, meu_tm, blinds, hurts, tiros, mortes, tm):
         cs = [int(h['tick']) for h in hurts if t < int(h['tick']) <= lim and (
             (h['att'] == n and tm(h['vit']) == meu_tm) or (h['vit'] == n and tm(h['att']) == meu_tm))]
         cs += [int(x['tick']) for x in tiros if x['user'] == n and t < int(x['tick']) <= lim]
-        e = dict(nome=n, cego_s=round(dur, 1), contato='sem', resta_s=None, morto_cego=False, morto_por='', assist_oficial=False, assistente='', assist_tipo='')
+        e = dict(nome=n, cego_s=round(dur, 1), contato='sem', resta_s=None, morto_cego=False, morto_por='', assist_oficial=False, assistente='', assist_tipo='',
+                 tick_ini=tb, tick_fim=int(fim), ent=b.get('ent'))
         if cs:
             cc = min(cs)
             e['resta_s'] = round((fim - cc) / TICK, 1)

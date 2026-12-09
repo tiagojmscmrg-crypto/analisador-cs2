@@ -109,6 +109,7 @@ SECOES = '''
 <section class="card" id="meta-lance" data-aba="debrief"><h2>Sua meta de revisão</h2><div data-draw="mt-lance"></div></section>
 <section class="card" id="placar" data-aba="placar"><h2>Placar da partida</h2><div data-draw="pl-placar"></div></section>
 <section class="card" id="utilitarias" data-aba="util"><h2>Utilitárias de todos os jogadores</h2><div data-draw="ab-util"></div></section>
+<section class="card" id="efeito-gran" data-aba="util"><h2>O que cada granada causou</h2><p class="note">Abra uma flash para ver, por adversário cegado, se houve combate, abate, contato depois ou colega entrando; abra uma molotov para ver o dano e o que fez quem vinha pela passagem. Vale mesmo quando ninguém morreu e o dano foi zero.</p><div data-draw="app-efeito-gran"></div></section>
 <section class="card" id="nota" data-aba="nota"><h2>Nota de impacto por round</h2><div data-draw="ab-nota"></div></section>
 <section class="card" id="mira" data-aba="mira"><h2>Sua mira nesta partida</h2><div data-draw="mi-tiles"></div></section>
 <section class="card" id="corpo" data-aba="mira"><h2>Onde os tiros acertam</h2><div data-draw="app-corpo"></div></section>
@@ -227,7 +228,7 @@ window.CS_RADAR_FB = { ''' + ", ".join(f"{m}: '/radar/{m}.png'" for m in MAPAS) 
 '''
 html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css">' + corpo +
         '<script src="/web/js/d3.min.js"></script>' + ''.join(f'<script src="/web/js/{s}"></script>' for s in SCRIPTS) +
-        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/marcos_ab.js"></script><script src="/web/meusdados.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
+        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/marcos_ab.js"></script><script src="/web/efeito_gran.js"></script><script src="/web/meusdados.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
         'document.querySelectorAll(".abas button").forEach((b)=>{b.onclick=()=>window.abMostrar(b.dataset.para);});})();'
         'abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
 open(os.path.join(WEB, 'index.html'), 'w', encoding='utf-8').write(html)

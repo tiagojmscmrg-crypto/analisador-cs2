@@ -10,6 +10,7 @@ import traceback
 import numpy as np
 import pandas as pd
 
+from . import efeito_gran as EG
 from . import flash_efeito as FE
 from . import troca as TC
 from . import lugares
@@ -578,6 +579,31 @@ def granadas(c):
     tm_any = times.groupby('name').team_num.last().to_dict() if len(times) else {}
     usados = set()
     VOO = GRN.inicios(p)
+    # posições (com altura) nos trechos em que as granadas fazem efeito, lidas de uma vez
+    pk = set()
+    for (t, g, quem, x, y, z, ent) in det:
+        if g == 'flash':
+            pk.update(range(t, t + 12 * 64, 8))
+        elif g == 'molotov':
+            f_ = fim_de(fi, ent, t, 12 * 64) or t + 7 * 64
+            pk.update(range(t - 4 * 64, f_ + 5 * 64, 8))
+    POS = {}
+    if pk:
+        try:
+            pp_ = p.parse_ticks(['X', 'Y', 'Z', 'is_alive'], ticks=sorted(k_ for k_ in pk if k_ > 0))
+            for tk_, n_, x_, y_, z_, v_ in zip(pp_.tick, pp_.name, pp_.X, pp_.Y, pp_.Z, pp_.is_alive):
+                POS[(int(tk_), n_)] = (float(x_), float(y_), float(z_), bool(v_))
+        except Exception:
+            POS = {}
+
+    def pos(n, k):
+        for d_ in (0, 1, -1, 2, -2, 3, -3, 4, -4):
+            v_ = POS.get((int(k) + d_, n))
+            if v_ is not None:
+                return v_
+        return None
+    nomes_pos = sorted({n_ for (_, n_) in POS})
+    smk = [(t, x, y, ent) for (t, g, quem, x, y, z, ent) in det if g == 'smoke']
     gran = []
     for (t, g, quem, x, y, z, ent) in det:
         r = max([rr for rr in rounds if fe[rr] - 64 * 20 <= t] or [None]) if rounds else None
@@ -623,18 +649,29 @@ def granadas(c):
             o['ali_cego_s'] = round(float(ali.blind_duration.sum()), 1)
             o['eu_cego'] = round(float(b[b.user_name == quem].blind_duration.sum()), 1)
             o['cegos_nomes'] = ', '.join(f'{n} {dd:.1f}s' for n, dd in zip(b.user_name, b.blind_duration) if dd >= 1)
-            lim = t + 6 * 64
+            lim = t + 12 * 64
             hh = hurt[(hurt.tick > t) & (hurt.tick <= lim)]
             ff = tiros[(tiros.tick > t) & (tiros.tick <= lim)]
             mm = mortes[mortes.tick > t]
+            HH = [dict(tick=int(x.tick), att=x.attacker_name, vit=x.user_name, dano=int(x.dmg_health or 0)) for x in hh.itertuples()]
             efs = FE.efeitos_flash(
                 t, ent, quem, meu_tm,
                 [dict(tick=int(x.tick), user=x.user_name, dur=float(x.blind_duration), ent=ent) for x in b.itertuples()],
-                [dict(tick=int(x.tick), att=x.attacker_name, vit=x.user_name) for x in hh.itertuples()],
+                [h_ for h_ in HH if h_['tick'] <= t + 6 * 64],
                 [dict(tick=int(x.tick), user=x.user_name) for x in ff.itertuples()],
                 [dict(tick=int(x.tick), att=x.attacker_name, vit=x.user_name, assister=getattr(x, 'assister_name', None),
                       flash=bool(getattr(x, 'assistedflash', False))) for x in mm.itertuples()],
                 tmv)
+            # ficha por vítima: combate durante a cegueira, contato depois, travessia aliada e sobreposição com outra flash
+            bo = blind[(blind.tick >= t - 6 * 64) & (blind.tick <= lim) & (blind.entityid != ent)] if 'entityid' in blind else blind.iloc[0:0]
+            BO = [dict(tick=int(x.tick), user=x.user_name, dur=float(x.blind_duration), ent=int(x.entityid), gid=f'{int(x.tick)}:{int(x.entityid)}') for x in bo.itertuples()]
+            TI = [dict(tick=int(x.tick), user=x.user_name) for x in ff.itertuples()]
+            MO = [dict(tick=int(x.tick), att=x.attacker_name, vit=x.user_name) for x in mm.itertuples()]
+            ali_ = [n_ for n_ in nomes_pos if tmv(n_) == meu_tm]
+            for e_ in efs:
+                EG.leitura_flash(e_, t, e_['tick_fim'], meu_tm, tmv, HH, TI, MO, quem, pos=pos if POS else None,
+                                 lugar=lambda wx, wy: c.lugar(*c.px(wx, wy)), blinds_outros=BO, aliados=ali_, rel=lambda k_, r_=r: (k_ - fe[r_]) / 64)
+            o['ali_cegados'] = ', '.join(f'{n_} {dd:.1f}s' for n_, dd in zip(ali.user_name, ali.blind_duration) if dd >= 1)
             o['cego_contato'] = FE.texto_contato(efs)
             o['contato_cego'] = sum(1 for e in efs if e['contato'] == 'cego')
             o['mortos_cegos'] = sum(1 for e in efs if e['morto_cego'])
@@ -650,6 +687,32 @@ def granadas(c):
             o['dano_ini'] = int(sum(dd for n, dd in zip(h.user_name, h.dmg_health) if tmv(n) != meu_tm))
             o['dano_ali'] = int(sum(dd for n, dd in zip(h.user_name, h.dmg_health) if tmv(n) == meu_tm and n != quem))
             o['atingidos'] = ', '.join(sorted({n for n in h.user_name if tmv(n) != meu_tm}))
+            if g == 'molotov':
+                fim_ini = fim
+                fim_inf = None
+                if (fim - t) / 64 < EG.FOGO_NORMAL_S:  # acabou cedo: smoke estourando ali naquele momento?
+                    sm_ = next(((ts, se) for (ts, sx, sy, se) in smk if fim - 64 <= ts <= fim + 8 and math.hypot(sx - x, sy - y) <= 300), None)
+                    if sm_:
+                        fim_inf = dict(tipo='smoke', gid=f'{sm_[0]}:{sm_[1]}', t=round((sm_[0] - fe[r]) / 64, 3))
+                ini_ = {n_: [(k_, *(pos(n_, k_) or (None, None, None, False))) for k_ in range(t - 4 * 64, fim_ini + 5 * 64, 8)]
+                        for n_ in nomes_pos if tmv(n_) is not None and tmv(n_) != meu_tm}
+                ev_ = {}
+                for x_ in blind[(blind.tick >= t) & (blind.tick <= fim_ini + 64)].itertuples():
+                    if x_.blind_duration >= 1:
+                        ev_.setdefault(x_.user_name, []).append((int(x_.tick), 'cegado'))
+                for x_ in mortes[(mortes.tick >= t) & (mortes.tick <= fim_ini + 64)].itertuples():
+                    for n_ in ini_:
+                        if n_ != x_.user_name and tmv(x_.user_name) == tmv(n_):
+                            ev_.setdefault(n_, []).append((int(x_.tick), 'perdeu_colega'))
+                for x_ in hurt[(hurt.tick >= t) & (hurt.tick <= fim_ini + 64) & ~hurt.weapon.isin(armas)].itertuples():
+                    for n_ in (x_.user_name, x_.attacker_name):
+                        if n_ in ini_:
+                            ev_.setdefault(n_, []).append((int(x_.tick), 'combate'))
+                dn_ = {}
+                for n_, dd in zip(h.user_name, h.dmg_health):
+                    dn_[n_] = dn_.get(n_, 0) + int(dd)
+                o['mov'] = json.dumps(EG.movimento_fogo(t, fim_ini, (x, y, z), ini_ if POS else {}, ev_, dn_, rel=lambda k_, r_=r: (k_ - fe[r_]) / 64,
+                                                        fim_inferido=fim_inf), ensure_ascii=False)
         if g == 'smoke' and fim_de(fs, ent, t, 30 * 64):
             o['dur'] = round((fim_de(fs, ent, t, 30 * 64) - t) / 64, 1)
         if g == 'molotov' and fim_de(fi, ent, t, 12 * 64):

@@ -63,6 +63,11 @@ def main():
             pg.wait_for_timeout(2500)
             if not pg.evaluate("()=>!!document.querySelector('#ab-marcos .abm-marco, #ab-marcos .abm-erro')"):
                 falhas.append(f'[{larg}px] a comparação A/B por marco não montou o lado A')
+            # O que cada granada causou (aba Utilitárias)
+            pg.evaluate("()=>abMostrar('util')")
+            pg.wait_for_timeout(1500)
+            if not pg.evaluate("()=>!!document.querySelector('#efeito-gran .eg-stats, #efeito-gran .eg-lista')"):
+                falhas.append(f'[{larg}px] a seção "O que cada granada causou" não montou')
             # Meus dados e "Como foi calculado?" na nota
             pg.evaluate("()=>abMostrar('config')")
             pg.wait_for_timeout(800)

@@ -380,3 +380,24 @@ body.cs-sem-partidas #ab-ctl{display:none!important}
 /* replay: jogador sem posição na demo neste instante */
 .rp2-card.sem-pos{outline:2px dashed #f0b840;outline-offset:-2px;position:relative}
 .rp2-card.sem-pos::after{content:'posição desconhecida';position:absolute;right:6px;bottom:4px;font-size:11px;color:#f0c060;background:rgba(0,0,0,.6);padding:1px 5px;border-radius:4px}
+/* O que cada granada causou */
+.eg-at .cp-bt{font-size:12px}
+.eg-stats{margin:8px 0;font-size:14px}
+.eg-lista{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.eg-it{border:1px solid rgba(255,255,255,.1);border-radius:8px}
+.eg-it.on{border-color:rgba(250,204,21,.5)}
+.eg-cab{all:unset;display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 10px;cursor:pointer;width:calc(100% - 20px)}
+.eg-cab svg{color:#ddd}
+.eg-ficha{padding:0 10px 10px}
+.eg-ficha>summary{cursor:pointer;color:#9cc2ff;margin-bottom:6px}
+.eg-frase{font-weight:600}
+.eg-vits{display:flex;flex-direction:column;gap:6px}
+.eg-vit{border-left:3px solid #888;padding:4px 8px;background:rgba(255,255,255,.03);border-radius:4px}
+.eg-vit.sem_combate,.eg-vit.parou,.eg-vit.recuou,.eg-vit.outra_rota{border-left-color:#facc15}
+.eg-vit.combate_cego,.eg-vit.morto_cego,.eg-vit.atravessou{border-left-color:#5fcf8a}
+.eg-vit.indeterminado,.eg-vit.inconclusivo{border-left-color:#888;border-left-style:dashed}
+.eg-vit-t{font-weight:600}
+.eg-ali{font-size:13px;color:#7cc4ff;margin-top:4px}
+.eg-treino{border:1px dashed #e879f9;border-radius:8px;padding:8px;margin-top:8px}
+.eg-saltos{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0;padding:6px 8px;border:1px solid rgba(250,204,21,.4);border-radius:8px;font-size:13px}
+.ev-volta{font:600 14px system-ui,-apple-system,'Segoe UI',sans-serif}

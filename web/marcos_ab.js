@@ -8,7 +8,7 @@
   const relog = (t) => { const s = Math.max(0, t); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
   const LS = { le: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, grava: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } } };
   const LSK = 'cs-pares-ab';
-  const TIPOS = [['gran', 'Explosão de uma granada'], ['regiao', 'Entrada numa região'], ['tiro1', '1º tiro do jogador'], ['dano1', '1º dano (dado ou recebido)'], ['plant', 'Plant da bomba'], ['visual', '1º contato visual estimado']];
+  const TIPOS = [['gran', 'Explosão de uma granada (ou início do fogo)'], ['regiao', 'Entrada numa região'], ['tiro1', '1º tiro do jogador'], ['dano1', '1º dano (dado ou recebido)'], ['plant', 'Plant da bomba'], ['visual', '1º contato visual estimado']];
   const GNOME = { flash: 'flashbang', smoke: 'smokegrenade', he: 'hegrenade', molotov: 'molotov', decoy: 'decoy' };
   const GROT = { flash: 'flash', smoke: 'smoke', he: 'HE', molotov: 'molotov', decoy: 'decoy' };
   const AB = { lados: [null, null], tipo: 'gran', regiao: null, t: 0, vez: 0, timer: null, escolheB: '', msg: '' };
@@ -56,6 +56,14 @@
       out.ceg = ef == null ? { sem: true } : c.length ? { v: Math.max(...c.map((e) => e.resta_s)), txt: c.map((e) => e.nome).join(', ') } : { v: null, txt: 'ninguém ainda cego no contato' };
       out.cegos = d.cegueira.filter((c_) => c_.gid === u.gid && c_.dur >= 1 && (jogDe(d, c_.p) || {}).meu !== tm).map((c_) => `${c_.quem} ${fmt(c_.dur)} s`);
       out.ef = ef;
+    }
+    if (u && u.tipo === 'molotov') {
+      const g = geDe(d.partida, u.gid); let m = null; try { m = g && g.mov ? JSON.parse(g.mov) : null; } catch (e) { m = null; }
+      if (!m) out.fogo = { sem: true };
+      else {
+        const tr = m.inimigos.filter((e) => e.t_travessia != null && !['estava_no_fogo', 'outro_andar'].includes(e.classe)).sort((a, b) => a.t_travessia - b.t_travessia)[0];
+        out.fogo = { trav: tr ? { v: tr.t_travessia - M.t, txt: tr.nome } : null, apro: `${m.grupo.vindo} vindo · ${m.grupo.interromperam} interromperam · ${m.grupo.atravessaram} atravessaram`, dur: m.fogo.dur_s };
+      }
     }
     out.kills = d.eventos.filter((e) => e.tipo === 'kill' && +e.t >= M.t && +e.t <= M.t + 5).map((e) => `${e.a} → ${e.v} (${rel(+e.t - M.t)})`);
     return out;
@@ -212,6 +220,11 @@
       if (AB.tipo === 'gran') linha('Explosão → entrada', 'da explosão até o 1º jogador do time de quem lançou entrar na região marcada', AB.regiao ? v(a.df.expl, (n) => fmt(n) + ' s') : 'marque a região', AB.regiao ? v(b.df.expl, (n) => fmt(n) + ' s') : 'marque a região');
       linha('Chegada do 2º jogador', 'tempo do marco até o 2º jogador do mesmo time entrar na região', AB.regiao ? v(a.df.seg, (n) => rel(n)) : 'marque a região', AB.regiao ? v(b.df.seg, (n) => rel(n)) : 'marque a região');
       if (a.M.u && a.M.u.tipo === 'flash' || b.M.u && b.M.u.tipo === 'flash') linha('Cegueira restante no contato', 'maior cegueira que ainda restava num inimigo no 1º contato dele com o time (estimada)', v(a.df.ceg, (n) => fmt(n) + ' s'), v(b.df.ceg, (n) => fmt(n) + ' s'));
+      if ((a.M.u && a.M.u.tipo === 'molotov') || (b.M.u && b.M.u.tipo === 'molotov')) {
+        const fo = (x) => (!x.df.fogo ? 'não é fogo' : x.df.fogo.sem ? 'sem dado (aguardando reanálise)' : x.df.fogo.trav ? `${rel(x.df.fogo.trav.v)} (${x.df.fogo.trav.txt})` : 'ninguém atravessou');
+        linha('1ª travessia adversária', 'tempo do início do fogo até o 1º adversário passar pela área do fogo', fo(a), fo(b));
+        linha('Aproximação', 'adversários que vinham em direção ao fogo e o que fizeram; duração do fogo', a.df.fogo && !a.df.fogo.sem ? `${a.df.fogo.apro} · fogo ${fmt(a.df.fogo.dur)} s` : '—', b.df.fogo && !b.df.fogo.sem ? `${b.df.fogo.apro} · fogo ${fmt(b.df.fogo.dur)} s` : '—');
+      }
       const mais = el('details', 'abm-mais'); mais.append(el('summary', null, 'Outras diferenças'));
       for (const [i, p] of [[0, a], [1, b]]) { mais.append(el('b', null, 'AB'[i])); if (p.df.cegos) mais.append(el('div', 'ai-dica', `Inimigos cegados (1 s ou mais): ${p.df.cegos.join(', ') || 'nenhum'}`)); mais.append(el('div', 'ai-dica', `Kills nos 5 s após o marco: ${p.df.kills.join('; ') || 'nenhuma'}`)); }
       t.append(mais);

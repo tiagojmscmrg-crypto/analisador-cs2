@@ -1,4 +1,16 @@
-Condição de troca revista e posição desconhecida no replay.
+O que cada granada causou: flash e molotov mesmo sem kill e sem dano.
+
+- Utilitárias › O que cada granada causou: abra uma granada e veja a ficha. Vale para os dois times; "Minhas granadas" é o atalho.
+  - Flash: uma linha por adversário cegado, com a duração da cegueira e a leitura: cegou sem combate observado, combate durante a cegueira (quem, quanto dano, quanta cegueira restava; inclui o cego acertando seu colega), abate durante a cegueira, ou combate indeterminado quando falta a posição dele. Mostra também o primeiro contato depois do fim da cegueira (+X s, só com a mesma vítima e até 5 s), os colegas que entraram no lugar onde ele estava cego, os disparos dele (disparo não é combate), a assistência oficial do jogo em campo próprio e os colegas cegados pela mesma flash.
+  - Duas flashes cegando a mesma pessoa ao mesmo tempo ficam marcadas; se o combate caiu no trecho em comum, a ficha avisa que o crédito é ambíguo.
+  - Molotov e incendiária: duração do fogo (com fim antecipado quando uma smoke estoura ali e apaga), dano, e para cada adversário perto: vinha ou não, parou (com o tempo parado durante o fogo), recuou, foi por outra rota, atravessou durante ou depois, retomou. Quem já estava parado, em outro andar ou dentro do fogo fica à parte e não vira crédito. O grupo aparece como "2 de 3 interromperam o avanço"; "possível contenção de uma entrada em grupo" só com 2 ou mais interrompendo. Flash, morte de colega ou combate na mesma hora aparecem como fatores simultâneos.
+  - Filtros por jogador, mapa, lado e região, seis atalhos (flash sem combate, combate na cegueira, contato depois, aliado atravessou, molotov sem dano com avanço interrompido, adversário atravessou o fogo) e "Como foi calculado?" com as unidades separadas: granadas, vítimas e tentativas de passagem.
+  - Replay: abre pausado alguns segundos antes, com lançador, jogadores e área destacados, e uma barra de saltos (explosão, fim da cegueira, 1º dano, contato, travessia, início e fim do fogo, parada, retomada). "Voltar" mantém filtros e a ficha aberta.
+  - "Treinar esta decisão" pergunta antes de mostrar ("Sua flash vai estourar. Seu colega já consegue cruzar?"). Flash sem kill com travessia ou molotov sem dano que segurou o avanço podem ir para "Acerto para repetir".
+- Comparar A/B: na molotov, o 0,0 s é o início do fogo, com a 1ª travessia adversária e a aproximação de cada lado.
+- As partidas já analisadas são completadas sozinhas com esses dados; até lá aparecem como "aguardando reanálise" e ficam fora das contas.
+
+Versão 0.1.29 — Condição de troca revista e posição desconhecida no replay.
 
 - "Condição de troca" agora exige três coisas, conferidas na demo: você a até 15 m do colega no plano, no mesmo andar (até 2,5 m de diferença de altura) e o jogo marcou o assassino como visto por você nos 5 s seguintes. Só esses casos entram no denominador da meta "Trocar o colega".
   - Perto no radar mas em outro andar (comum na Nuke) ou sem ver o assassino aparece à parte, com a distância e a altura, e não conta como erro.
