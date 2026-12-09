@@ -1,4 +1,15 @@
-Visual novo: cabeçalho compacto, cores e fonte unificadas, replay inteiro na tela.
+Visual "HUD tático": barra lateral numerada, cabeçalho da partida e painéis retos.
+
+- Navegação numa barra lateral fixa com as telas numeradas em quatro grupos (Início, Partida, Estudar, Táticas), as 6 demos mais recentes (um clique abre a partida) e o jogador com o acesso às configurações no rodapé.
+- Barra superior com a demo aberta (arquivo e rounds), "Demo analisada" e a busca (Ctrl+K).
+- Cabeçalho da partida nas telas de uma partida: os dois times com o lado em que começaram, resultado, placar em azul (CT) e laranja (TR), mapa, 1º tempo e data. No Replay ele dá lugar ao radar, porque a barra do replay já mostra mapa, placar e round.
+- Fundo quase preto, painéis com cantos retos e marcas de canto, títulos em monoespaçada ("// PLACAR DA PARTIDA"), números e rótulos curtos em JetBrains Mono e texto em Space Grotesk (incluídas no programa; funcionam sem internet; licenças em web/fontes).
+- Amarelo passa a ser a cor de ação e de seleção no lugar do rosa (botões principais, aba e round selecionados, linha do tempo, "Treinar decisão"), sempre com texto escuro. Cores de dados (time, vitória, derrota, compra) continuam as mesmas.
+- O radar original continua, escurecido dentro da moldura para os jogadores se destacarem.
+- Utilitárias: o resumo do topo (inimigos cegados, cegueira média, aliados cegados, dano, granadas perdidas) virou uma faixa de indicadores; "granadas perdidas ao morrer" era sempre marcada como ruim e agora compara com a média do time.
+- Placar e tabelas largas: cabeçalhos quebram em duas linhas em vez de se sobrepor, e o placar usa toda a largura.
+
+Versão 0.1.31 — Visual novo: cabeçalho compacto, cores e fonte unificadas, replay inteiro na tela.
 
 - Os botões "Voltar para o cálculo" e "Comparar este momento (A/B)" não ficam mais presos sobre as outras telas: aparecem numa faixa no topo do Replay só quando o lance veio de um cálculo, e somem ao sair dele. "Voltar" devolve o foco ao cálculo aberto.
 - Mira › "Sua mira nesta partida" voltou a ter cartões (rótulo, valor, comparação e explicação); o tempo até o 1º tiro usa os duelos medidos e diz quando não há dado. Os minigráficos de evolução ficaram menores e mostram o valor mais recente, a média, a escala e o período.

@@ -1,0 +1,118 @@
+// Visual "HUD tático" (0.1.32): barra lateral numerada com as telas e as demos recentes, barra superior com a demo aberta
+// e cabeçalho da partida (times, placar nas cores CT/TR, mapa e 1º tempo). As abas antigas continuam funcionando por baixo.
+(function () {
+  const cs = document.querySelector('.cs'); if (!cs) return;
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const ITENS = [
+    ['Início', [['inicio', 'Visão geral']]],
+    ['Partida', [['debrief', 'Debrief'], ['replay', 'Replay 2D'], ['placar', 'Placar'], ['economia', 'Economia'], ['util', 'Utilitárias'], ['nota', 'Nota por round']]],
+    ['Estudar', [['comparar', 'Comparar rounds'], ['treino', 'Treinar decisões'], ['mira', 'Mira'], ['duelos', 'Duelos'], ['mapa', 'Mapa de erros'], ['evolucao', 'Evolução']]],
+    ['Táticas', [['execs', 'Execs e táticas'], ['lineups', 'Lineups'], ['prancheta', 'Prancheta']]],
+  ];
+  const DA_PARTIDA = new Set(['debrief', 'replay', 'placar', 'economia', 'util', 'nota', 'mira', 'duelos']);
+  const aba = () => { try { return localStorage.getItem('cs-aba') || 'inicio'; } catch (e) { return 'inicio'; } };
+  const partidaAtual = () => (aba() === 'replay' && window.rpSt && window.rpSt.k) ? String(window.rpSt.k) : String((window.csAba && window.csAba.partida) || (document.querySelector('#ab-ctl select') || {}).value || '');
+
+  // ---------- barra lateral ----------
+  const lat = el('aside', 'hud-lat'); lat.setAttribute('aria-label', 'Navegação');
+  lat.append(el('div', 'hud-marca', 'Analisador CS2'));
+  const lista = el('nav', 'hud-lista'); lista.setAttribute('aria-label', 'Telas');
+  let n = 0;
+  for (const [g, its] of ITENS) {
+    lista.append(el('div', 'hud-grupo', g));
+    for (const [id, nome] of its) {
+      n++;
+      const b = el('button', 'hud-it'); b.type = 'button'; b.dataset.aba = id;
+      b.append(el('span', 'hud-n', String(n).padStart(2, '0')), el('span', null, nome));
+      b.onclick = () => { window.abMostrar(id); window.scrollTo(0, 0); };
+      lista.append(b);
+    }
+  }
+  lat.append(lista);
+  const dg = el('div', 'hud-grupo'); dg.append(el('span', null, 'Demos recentes'));
+  const demos = el('div', 'hud-demos');
+  lat.append(dg, demos);
+  const pe = el('div', 'hud-pe'); lat.append(pe);
+  document.body.prepend(lat);
+
+  // ---------- barra superior: demo aberta ----------
+  const faixa = cs.querySelector('.topo-faixa');
+  const arq = el('span', 'hud-arq'), ok = el('span', 'hud-ok', 'Demo analisada');
+  if (faixa) {
+    const hdr = faixa.querySelector('header.app-topo');
+    if (hdr) hdr.after(arq); else faixa.prepend(arq);
+    faixa.append(ok);
+    if (hdr) hdr.style.display = 'none';
+  }
+
+  // ---------- cabeçalho da partida ----------
+  const cab = el('div', 'hud-cab'); cab.hidden = true;
+  if (faixa) faixa.after(cab); else cs.prepend(cab);
+
+  function escolhePartida(k) {
+    const s = document.querySelector('#ab-ctl select'); if (!s) return;
+    s.value = String(k); s.dispatchEvent(new Event('change', { bubbles: true }));
+    if (window.csAba) window.csAba.partida = String(k);
+    setTimeout(atualiza, 50);
+  }
+
+  function atualiza() {
+    if (faixa && !faixa.querySelector('.hud-busca')) { const bb = document.querySelector('nav.abas .bk-bt'); if (bb) { const nb = el('button', 'hud-busca', 'Buscar'); nb.type = 'button'; nb.title = 'Buscar (Ctrl+K)'; nb.append(el('kbd', null, 'Ctrl K')); nb.onclick = () => bb.click(); faixa.append(nb); } }
+    const a = aba();
+    for (const b of lista.querySelectorAll('.hud-it')) { const on = b.dataset.aba === a; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+    const P = dash.data('partidas'); if (P.status !== 'ok' || !P.data) return;
+    const k = partidaAtual();
+    const ps = [...P.data].sort((x, y) => (+y.ts || 0) - (+x.ts || 0) || +y.partida - +x.partida);
+    // demos recentes
+    demos.replaceChildren();
+    for (const p of ps.slice(0, 6)) {
+      const [a1, b1] = String(p.placar || '').split('-').map(Number);
+      const res = a1 > b1 ? 'v' : a1 < b1 ? 'd' : 'e';
+      const b = el('button', 'hud-demo' + (String(p.partida) === k ? ' on' : '')); b.type = 'button';
+      b.setAttribute('aria-label', `${p.mapa} ${p.placar} ${p.resultado || ''}, ${p.data || ''}`);
+      b.append(el('b', null, p.mapa), el('span', 'hud-pl ' + res, p.placar), el('small', null, `${p.data || ''} · ${p.modo || 'partida'}`));
+      b.onclick = () => { escolhePartida(p.partida); if (!DA_PARTIDA.has(aba())) window.abMostrar('debrief'); };
+      demos.append(b);
+    }
+    if (ps.length > 6) { const t = el('button', 'hud-todas', `todas as ${ps.length} partidas ›`); t.type = 'button'; t.onclick = () => { const s = document.querySelector('#ab-ctl select'); const f = document.querySelector('.topo-faixa #ab-ctl'); if (f) { f.style.setProperty('display', 'flex', 'important'); f.hidden = false; } if (s) s.focus(); }; demos.append(t); }
+    // rodapé: jogador
+    const Pl = dash.data('placar'); const eu = Pl.status === 'ok' && Pl.data ? Pl.data.find((x) => x.eu === true || String(x.eu) === 'true') : null;
+    pe.replaceChildren();
+    if (eu) { const nm = String(eu.nome || '?'); pe.append(el('span', 'hud-av', nm.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?')); const t = el('div'); t.append(el('b', null, nm), el('small', null, `${P.data.length} partidas analisadas`)); pe.append(t); }
+    const cfg = el('button', 'hud-cfg' + (a === 'config' ? ' on' : ''), '⚙'); cfg.type = 'button'; cfg.title = 'Configurações'; cfg.setAttribute('aria-label', 'Configurações'); cfg.onclick = () => window.abMostrar('config'); pe.append(cfg);
+    // partida aberta
+    const p = P.data.find((x) => String(x.partida) === k);
+    arq.textContent = p ? `${p.arquivo || p.mapa} · ${p.rounds} rounds` : '';
+    ok.hidden = !p;
+    cab.hidden = !p || !DA_PARTIDA.has(a) || a === 'replay'; // o replay já mostra mapa, placar e round na própria barra
+    if (!p) return;
+    const R = dash.data('rounds_busca');
+    const rs = R.status === 'ok' && R.data ? R.data.filter((x) => String(x.partida) === k) : [];
+    const r1 = rs.find((x) => +x.r === 1); const ladoIni = r1 ? r1.lado : '';
+    const h1 = rs.filter((x) => +x.r <= 12); const g1 = h1.filter((x) => x.ganhou === true || String(x.ganhou) === 'true').length;
+    const [s1, s2] = String(p.placar || '').split('-').map(Number);
+    const res = s1 > s2 ? ['VITÓRIA', ''] : s1 < s2 ? ['DERROTA', 'd'] : ['EMPATE', 'e'];
+    const meuCT = ladoIni === 'CT';
+    const sig = (nm) => String(nm || '').replace(/[^A-Za-zÀ-ú0-9 ]/g, '').split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() || '—';
+    cab.replaceChildren();
+    const t1 = el('div', 'hud-time');
+    const n1 = el('div', 'hud-nome'); n1.append(el('b', null, p.foco || 'Seu time'), el('small', null, `${ladoIni ? 'começou ' + ladoIni + ' · ' : ''}seu time`));
+    t1.append(el('span', 'hud-tag ' + (meuCT ? 'ct' : 'tr'), sig(p.foco || 'Seu time')), n1, el('span', 'hud-res ' + res[1], res[0]));
+    const mid = el('div', 'hud-placar'); const sc = el('div', 'hud-sc');
+    sc.append(el('span', meuCT ? 'c-ct' : 'c-tr', String(s1)), el('i'), el('span', meuCT ? 'c-tr' : 'c-ct', String(s2)));
+    mid.append(sc, el('small', null, `${p.mapa} · 1º tempo ${h1.length ? `${g1}-${h1.length - g1}` : '—'} · ${p.data || ''}`));
+    const t2 = el('div', 'hud-time dir');
+    const n2 = el('div', 'hud-nome'); n2.append(el('b', null, p.adv || 'Adversários'), el('small', null, ladoIni ? `começou ${meuCT ? 'TR' : 'CT'}` : 'adversários'));
+    t2.append(n2, el('span', 'hud-tag ' + (meuCT ? 'tr' : 'ct'), sig(p.adv || 'Adversários')));
+    cab.append(t1, mid, t2);
+  }
+  // acompanha troca de tela e de partida
+  const orig = window.abMostrar;
+  window.abMostrar = function () { const r = orig.apply(this, arguments); setTimeout(atualiza, 20); return r; };
+  document.addEventListener('change', (ev) => { if (ev.target.closest('#ab-ctl')) setTimeout(atualiza, 50); });
+  // os dados chegam aos poucos: atualiza até as partidas e os rounds estarem carregados
+  let tent = 0; const it = setInterval(() => { atualiza(); tent++; const P = dash.data('partidas'), R = dash.data('rounds_busca'); if ((P.status === 'ok' && R.status === 'ok') || tent > 40) clearInterval(it); }, 500);
+  // no replay a partida pode mudar pela lista do próprio replay
+  let ultK = ''; setInterval(() => { const k = aba() + ':' + partidaAtual(); if (k !== ultK) { ultK = k; atualiza(); } }, 800);
+  // a barra superior tem altura fixa (--topo em recon.css); o replay e os elementos fixos usam essa variável
+})();

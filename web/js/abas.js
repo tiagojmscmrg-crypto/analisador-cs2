@@ -119,20 +119,20 @@ dash.draw('ab-util', (el) => {
     const meu = rows.filter((r) => r.time === 'meu');
     const med = (k) => meu.reduce((a, r) => a + +r[k], 0) / (meu.length || 1);
     const box = abEl('div', 'ab-resumo');
-    const kpi = (rot, v, ref, sufixo, menorMelhor) => {
+    const kpi = (rot, v, ref, sufixo, menorMelhor, prefixo, casas) => {
       const c = abEl('div', 'ab-kpi');
       c.append(abEl('div', 'ab-kpi-l', rot));
-      const big = abEl('div', 'ab-kpi-v', v + (sufixo || ''));
+      const big = abEl('div', 'ab-kpi-v', (prefixo || '') + v + (sufixo || ''));
       const melhor = menorMelhor ? +v.replace(',', '.') < ref : +v.replace(',', '.') > ref;
       big.classList.add(melhor ? 'good' : 'bad');
-      c.append(big, abEl('div', 'ab-kpi-s', `média do seu time: ${abNum(ref, 1)}${sufixo || ''}`));
+      c.append(big, abEl('div', 'ab-kpi-s', `média do seu time: ${prefixo || ''}${abNum(ref, casas == null ? 1 : casas)}${sufixo || ''}`));
       box.append(c);
     };
     kpi('Inimigos cegados', abNum(eu.ini_cegados), med('ini_cegados'));
     kpi('Cegueira média no inimigo', abNum(eu.cegueira_media, 1), med('cegueira_media'), ' s');
     kpi('Aliados cegados', abNum(eu.ali_cegados), med('ali_cegados'), '', true);
     kpi('Dano com granadas', abNum(+eu.he_dano + +eu.molotov_dano), med('he_dano') + med('molotov_dano'));
-    kpi('Granadas perdidas ao morrer', '$' + abNum(eu.util_perdida), med('util_perdida'), '', true);
+    kpi('Granadas perdidas ao morrer', abNum(eu.util_perdida), med('util_perdida'), '', true, '$', 0);
     el.append(box);
   }
   const cols = [abNome,
