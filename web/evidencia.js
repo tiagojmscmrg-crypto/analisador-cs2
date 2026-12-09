@@ -14,20 +14,22 @@
   // ---------- voltar do replay para o cartão, com os filtros como estavam ----------
   function abreCaso(c, evId) {
     let aba = ''; try { aba = localStorage.getItem('cs-aba') || ''; } catch (e) { /* */ }
-    window.csVolta = { evId, aba, y: window.scrollY };
+    window.csVolta = { evId, aba, y: window.scrollY, caso: c };
     window.abMostrar('replay');
     if (window.rpIrPara) window.rpIrPara(+c.r, Math.max(0, +c.t), +c.k, true);
     botaoVolta();
   }
   function botaoVolta() {
-    document.querySelectorAll('.ev-volta').forEach((b) => b.remove());
+    document.querySelectorAll('.ev-volta-w').forEach((b) => b.remove());
     const v = window.csVolta; if (!v || !v.aba) return;
     const b = el('button', 'ev-volta', '← Voltar para o cálculo'); b.type = 'button';
     b.onclick = () => {
-      window.abMostrar(v.aba); ABERTOS.add(v.evId); b.remove(); window.csVolta = null;
+      window.abMostrar(v.aba); ABERTOS.add(v.evId); b.closest('.ev-volta-w').remove(); window.csVolta = null;
       setTimeout(() => { const d = document.querySelector(`[data-ev="${CSS.escape(v.evId)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } else window.scrollTo(0, v.y); }, 60);
     };
-    document.body.append(b);
+    const w = el('div', 'ev-volta-w'); w.append(b);
+    if (window.csAbrirAB && v.caso) { const ab = el('button', 'ev-volta ev-ab', '⇄ Comparar este momento (A/B)'); ab.type = 'button'; ab.onclick = () => { w.remove(); const st = window.rpSt; window.csAbrirAB(v.caso.k, v.caso.r, st && +st.k === +v.caso.k ? st.t : v.caso.t); }; w.append(ab); }
+    document.body.append(w);
   }
 
   // ---------- o cartão ----------

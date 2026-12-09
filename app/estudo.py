@@ -404,7 +404,7 @@ def round_detalhe(k, r, pasta):
         pts = []
         for i in range(0, len(xs), passo):
             pts.append('' if xs[i] is None else f'{xs[i]:.0f},{ys[i]:.0f},{0 if hs[i] is None else int(hs[i])}')
-        jog.append(dict(nome=nomes.get(p, '?'), eu=p == eu, meu=tm == tm_eu, t0=t0, dt=dt * passo, pts=';'.join(pts)))
+        jog.append(dict(p=int(p), nome=nomes.get(p, '?'), eu=p == eu, meu=tm == tm_eu, lado='TR' if tm == 2 else 'CT', t0=t0, dt=dt * passo, pts=';'.join(pts)))
     ev = t['replay_eventos']
     c = ev['c']
     eventos = []
@@ -413,7 +413,25 @@ def round_detalhe(k, r, pasta):
             continue
         o = dict(zip(c, v))
         eventos.append({kk: o.get(kk) for kk in ('t', 'tipo', 'x', 'y', 'ox', 'oy', 'a', 'v', 'arma')})
-    return dict(partida=k, r=r, radar=j.get('radar', ''), jog=jog, eventos=eventos)
+
+    def linhas(nome):  # tabela do replay só deste round, como dicionários
+        x = t.get(nome)
+        if not x:
+            return []
+        c_ = x['c']
+        return [dict(zip(c_, v)) for v in x['v'] if int(v[c_.index('r')]) == r]
+    # granadas com identidade própria (gid = tick:entidade, única dentro da partida), lançamento e explosão
+    util = [dict(gid=u.get('gid') or f"{u['p']}:{u['t']}", tipo=u['tipo'], t=u['t'], x=u['x'], y=u['y'], dur=u.get('dur'), p=u['p'], quem=nomes.get(u['p'], '?'),
+                 tl=u.get('tl'), lx=u.get('lx'), ly=u.get('ly')) for u in linhas('replay_util')]
+    ceg = [dict(gid=c_.get('gid'), t=c_['t'], p=c_['p'], quem=nomes.get(c_['p'], '?'), dur=c_['dur']) for c_ in linhas('replay_cegueira')]
+    tiros, dano = {}, []
+    for x in linhas('replay_tiros'):
+        if x.get('tipo') == 'tiro' and float(x['t']) > 0:  # tiros antes do início do round (tempo de compra) não contam
+            tiros.setdefault(int(x['p']), x['t'])
+        elif x.get('tipo') == 'acerto' and x.get('v') not in ('', None):
+            dano.append(dict(t=x['t'], a=int(x['p']), v=int(x['v']), dano=x.get('dano')))
+    return dict(partida=k, r=r, radar=j.get('radar', ''), jog=jog, eventos=eventos, util=util, cegueira=ceg,
+                tiro1={str(p_): t_ for p_, t_ in tiros.items()}, dano=dano)
 
 
 def oportunidades(D, partidas, pasta):
