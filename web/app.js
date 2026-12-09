@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -63,18 +63,27 @@
     f.append(sid,
       campoPasta('Pasta com as SUAS demos', 'pasta_demos', c, STEAM || EX_DEMOS, STEAM ? { pasta: STEAM, rotulo: 'Usar a pasta de demos da Steam: ' + STEAM } : null),
       campoPasta('Pasta com demos PROFISSIONAIS (opcional)', 'pasta_pro', c, e.pasta_pro_sugerida, { pasta: e.pasta_pro_sugerida, rotulo: 'Criar e usar ' + e.pasta_pro_sugerida, criar: true }));
+    // FACEIT e pasta Downloads
+    const fc = el('div', 'ai-fc'); fc.append(el('h3', null, 'FACEIT, Gamers Club e outras plataformas'));
+    const imp = el('label', 'ai-chk'); const ci = el('input'); ci.type = 'checkbox'; ci.dataset.k = 'importar_downloads'; ci.checked = 'importar_downloads' in ST.rascunho ? ST.rascunho.importar_downloads : c.importar_downloads !== false; ci.onchange = () => { ST.rascunho.importar_downloads = ci.checked; };
+    imp.append(ci, document.createTextNode(' Trazer sozinho as demos que eu baixar no navegador (pasta Downloads: .dem, .dem.gz, .dem.zst, .zip, dos últimos 30 dias)'));
+    fc.append(imp);
+    const campo = (rot, k, ph, dica) => { const w = el('label', 'ai-campo'); w.append(el('span', 'ai-rot', rot)); const i = el('input', 'ai-in'); i.dataset.k = k; i.placeholder = ph; i.value = k in ST.rascunho ? ST.rascunho[k] : (c[k] || ''); i.oninput = () => { ST.rascunho[k] = i.value; }; w.append(i); if (dica) w.append(el('span', 'ai-dica', dica)); return w; };
+    fc.append(campo('Seu nick na FACEIT (opcional)', 'faceit_nick', 'ex.: seu_nick'),
+      campo('Chave da API da FACEIT (opcional)', 'faceit_chave', 'cole a chave aqui', 'Grátis: entre em developers.faceit.com com a sua conta, crie um App e, em API Keys, crie uma chave do tipo "Client side" ou "Server side". O programa só usa a chave para listar as suas partidas; a FACEIT não libera o download automático das demos, então ele abre a sala da partida para você baixar e traz a demo da pasta Downloads sozinho.'));
+    f.append(fc);
     if (!STEAM) f.append(el('div', 'ai-dica', 'Não achei a pasta de demos da Steam neste PC. Ela costuma ficar em …\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\replays: use Procurar… para escolher.'));
     const sv = el('button', 'ai-b ai-pri', primeiraVez ? 'Salvar e analisar' : 'Salvar'); sv.type = 'button';
     const aviso = el('div', 'ai-erro');
     sv.onclick = () => {
-      const novo = {}; f.querySelectorAll('[data-k]').forEach((x) => { novo[x.dataset.k] = x.value.trim(); });
+      const novo = {}; f.querySelectorAll('[data-k]').forEach((x) => { novo[x.dataset.k] = x.type === 'checkbox' ? x.checked : x.value.trim(); });
       novo.steam_id = steamId(novo.steam_id);
       if (!/^7656\d{13}$/.test(novo.steam_id)) { aviso.textContent = 'Steam ID inválido: são 17 números começando com 7656. Cole o link do perfil ou o número.'; si.focus(); return; }
       if (!novo.pasta_demos && !novo.pasta_pro) { aviso.textContent = 'Escolha a pasta das suas demos (ou a das profissionais).'; return; }
       ST.rascunho = {};
       document.activeElement && document.activeElement.blur && document.activeElement.blur();
       ST.rapido = Date.now() + 20000;
-      api('/api/config', novo).then(() => api('/api/analisar', {})).then(() => { if (window.abMostrar) window.abMostrar('inicio'); recarrega(); });
+      api('/api/config', novo).then(() => api('/api/analisar', {})).then(() => { if (window.csRecarregarDados) window.csRecarregarDados(['faceit']); if (window.abMostrar) window.abMostrar('inicio'); recarrega(); });
     };
     f.append(sv, aviso);
     box.append(f);
@@ -345,6 +354,29 @@
     return c;
   }
 
+  // ---------- FACEIT: partidas recentes, quais já foram analisadas e link para baixar a demo ----------
+  function faceitCard(box) {
+    const F = dash.data('faceit');
+    const w = el('div', 'fc-card');
+    if (F.status !== 'ok' || !F.data) { w.append(el('span', 'ai-dica', 'FACEIT: carregando as suas partidas…')); box.append(w); return; }
+    const d = F.data;
+    if (d.erro) { w.append(el('b', null, 'FACEIT'), el('span', 'ai-erro', ' ' + d.erro)); box.append(w); return; }
+    const falta = (d.partidas || []).filter((p) => !p.analisada);
+    const h = el('div', 'fc-h'); h.append(el('b', null, `FACEIT · ${d.nick}`), el('span', 'ai-dica', `${d.nivel ? `nível ${d.nivel} · ` : ''}${d.elo ? `${d.elo} de ELO · ` : ''}${falta.length ? `${falta.length} partida${falta.length === 1 ? '' : 's'} recente${falta.length === 1 ? '' : 's'} sem demo analisada` : 'todas as partidas recentes já estão analisadas'}`));
+    w.append(h);
+    const lst = el('div', 'fc-lst');
+    for (const p of (d.partidas || []).slice(0, 8)) {
+      const it = el('div', 'fc-it ' + (p.venceu === true ? 'v' : p.venceu === false ? 'd' : ''));
+      const dt = p.quando ? new Date(p.quando * 1000) : null;
+      it.append(el('span', 'fc-mp', String(p.mapa || '?').replace('de_', '')), el('span', null, `${p.placar || ''}`), el('span', 'ai-dica', dt ? dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : ''));
+      if (p.analisada) it.append(el('span', 'fc-ok', '✓ analisada'));
+      else { const b = el('button', 'ai-tre-b', '⬇ Baixar a demo na FACEIT'); b.type = 'button'; b.onclick = () => { api('/api/abrir_faceit', { url: p.url }); b.textContent = 'Aberto no navegador · baixe a demo'; }; it.append(b); }
+      lst.append(it);
+    }
+    w.append(lst, el('div', 'ai-dica', 'Depois de baixar, a demo é trazida da pasta Downloads e analisada sozinha em até 2 minutos (com o programa aberto).'));
+    box.append(w);
+  }
+
   // ---------- assistente de boas-vindas (primeiro uso) ----------
   const qtd = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
   function assistente(box) {
@@ -491,6 +523,7 @@
     }
     document.body.classList.toggle('cs-sem-partidas', !todas.length);
     vazios();
+    if (e.config && e.config.faceit_nick && e.config.faceit_chave) faceitCard(box);
     if (todas.length) resumo(box, todas);
     if (todas.length) facaPrimeiro(box);
     if (todas.length) paraTreinar(box);
@@ -788,6 +821,9 @@
     const tl = el('div', 'rc-top');
     const kpi = (rot, v, sub) => { const c = el('div', 'ai-kpi'); c.append(el('div', 'ai-kpi-l', rot), el('div', 'ai-kpi-v', v)); if (sub) c.append(el('div', 'ai-dica', sub)); tl.append(c); };
     kpi('Reação mediana', pp && pp.mediana != null ? `${fmt(pp.mediana, 2)} s` : '—', medH != null ? `sua média: ${fmt(medH, 2)} s` : '');
+    const histD = R.data.partidas.filter((p) => p.mediana_dano != null);
+    const medD = histD.length ? histD.reduce((a, p) => a + p.mediana_dano, 0) / histD.length : null;
+    kpi('Tempo até o 1º dano', pp && pp.mediana_dano != null ? `${fmt(pp.mediana_dano, 2)} s` : '—', medD != null ? `sua média: ${fmt(medD, 2)} s · do inimigo aparecer até você acertar` : 'do inimigo aparecer até você acertar');
     kpi('Duelos medidos', String(ds.length), `${pp ? pp.prefire : 0} já atirando · ${pp ? pp.lentas : 0} lentos ou sem tiro`);
     kpi('Vitória reagindo rápido', pp && pp.venceu_rapida != null ? `${pp.venceu_rapida}%` : '—', pp && pp.venceu_lenta != null ? `reagindo devagar: ${pp.venceu_lenta}%` : '');
     box.append(tl);
@@ -806,10 +842,26 @@
       const b = el('button', 'rc-it'); b.type = 'button';
       const tag = el('span', 'rc-tag', d.reacao == null ? 'sem tiro' : `${fmt(d.reacao, 2)} s`); tag.style.background = CLS_R[d.cls][1];
       b.append(tag, el('span', null, `Round ${d.r} · ${d.adv} · ${d.lugar.replace(/^no /, '')} · ${d.arma}`),
-        el('span', 'ai-dica', `${d.resultado}${d.mira != null ? ` · mira a ${fmt(d.mira, 0)}° dele` : ''}${d.viu_antes != null && d.viu_antes <= 0 ? ' · ele te viu junto ou antes' : ''}`));
+        el('span', 'ai-dica', `${d.resultado}${d.ttd != null ? ` · 1º dano em ${fmt(d.ttd, 2)} s` : ' · sem dano'}${d.mira != null ? ` · mira a ${fmt(d.mira, 0)}° dele` : ''}${d.viu_antes != null && d.viu_antes <= 0 ? ' · ele te viu junto ou antes' : ''}`));
       b.onclick = () => irLance(d.partida, d.r, d.t); lst.append(b);
     }
     box.append(lst);
+    // mira na hora de ver o inimigo, por lugar (todas as partidas do mapa desta partida)
+    const mapaK = (ds[0] || {}).mapa;
+    const lgs = (R.data.lugares || []).filter((x) => x.mapa === mapaK && x.n >= 2);
+    if (lgs.length) {
+      box.append(el('h3', 'ev-h3', `Onde a sua mira fica mais longe de quem aparece · ${mapaK}`));
+      const mx = Math.max(...lgs.map((x) => x.mira), 1);
+      const tb = el('div', 'rc-lug');
+      for (const x of [...lgs].sort((a, b) => b.mira - a.mira).slice(0, 8)) {
+        const b = el('button', 'rc-lugi'); b.type = 'button'; b.title = 'Abrir o primeiro destes duelos no replay';
+        const bar = el('span', 'rc-lugb'); const i = el('i'); i.style.width = (100 * x.mira / mx) + '%'; i.style.background = x.mira > 10 ? '#e66a6a' : x.mira > 5 ? '#f0a640' : '#5fcf8a'; bar.append(i);
+        b.append(el('span', null, x.lugar), bar, el('b', null, `${fmt(x.mira, 1)}°`), el('span', 'ai-dica', `${x.n} duelos${x.venceu != null ? ` · venceu ${x.venceu}%` : ''}`));
+        const d0 = R.data.duelos.find((d) => d.id === x.ids[0]); if (d0) b.onclick = () => irLance(d0.partida, d0.r, d0.t);
+        tb.append(b);
+      }
+      box.append(tb, el('div', 'ai-dica', 'Distância da sua mira até o inimigo no instante em que ele apareceu (mediana de todas as suas partidas neste mapa). Acima de 10°, você precisa mexer muito a mira antes do primeiro tiro: treine pré-mirar esse ângulo.'));
+    }
     box.append(el('p', 'note', 'Reação = do instante em que o inimigo apareceu para você (registro de avistamento do jogo) até o seu primeiro tiro. "Já atirando" = você atirou antes ou no mesmo instante (prefire). Abaixo de 0,25 s é rápido; acima de 0,5 s, quase sempre a mira estava fora do lugar. Clique num duelo para vê-lo no replay.'));
   });
 
@@ -1200,13 +1252,49 @@
   });
 
   // ---------- Comparar rounds: uma seleção (filtros + região do radar + janela de tempo) estudada de vários jeitos ----------
-  const CR = { mapa: '', lado: '', f: new Set(), nos: '', eles: '', colega: '', quem: 'eu', jan: [0, 115], ret: null, modo: 'caminhos', calor: 'rounds', gq: 'time', cols: false, ab: [], tf: null, alin: 'inicio', t: 0 };
+  const CR = { fonte: 'meu', time: '', jog: '', advs: false, mapa: '', lado: '', f: new Set(), nos: '', eles: '', colega: '', quem: 'eu', jan: [0, 115], ret: null, modo: 'caminhos', calor: 'rounds', gq: 'time', cols: false, ab: [], tf: null, alin: 'inicio', t: 0 };
   const CR_PAL = ['#7cc4ff', '#f0a640', '#5fcf8a', '#e66a6a', '#c58cff', '#facc15', '#4dd0c8', '#ff8fb1', '#a3e635', '#fb923c'];
-  const crCh = (x) => `${x.partida}|${x.r}`;
+  const crCh = (x) => (x.nome_pro ? `${x.partida}|${x.r}|${x.nome_pro}` : `${x.partida}|${x.r}`);
+  const crChR = (x) => `${x.partida}|${x.r}`;
+  const crSep = (txt) => String(txt || '').split('#').filter(Boolean).map((c) => { const i = c.indexOf('|'); return { nome: c.slice(0, i), pts: crPts(c.slice(i + 1)) }; });
   const crPts = (s) => String(s || '').split(';').map((p) => (p ? p.split(',').map(Number) : null));
   const dentroRet = (p, R) => p && p[0] >= R.x0 && p[0] <= R.x1 && p[1] >= R.y0 && p[1] <= R.y1;
   const COMPRA_N = { pistol: 'pistol', eco: 'eco', force: 'force', semi: 'semi', full: 'cheia' };
+  function crChegada(eu, cols, advs, euNome) {
+    if (!CR.ret) return { chegada: null, quemCh: '' };
+    const [a, b] = CR.jan;
+    const cand = CR.quem === 'eu' ? [{ nome: euNome, pts: eu }] : CR.quem === 'col' && CR.colega ? cols.filter((c) => c.nome === CR.colega) : CR.quem === 'adv' ? advs : [{ nome: euNome, pts: eu }, ...cols];
+    let chegada = null, quemCh = '';
+    for (const c of cand) for (let i = Math.max(0, Math.floor(a)); i <= Math.min(c.pts.length - 1, b); i++) if (dentroRet(c.pts[i], CR.ret)) { if (chegada == null || i < chegada) { chegada = i; quemCh = c.nome; } break; }
+    return { chegada, quemCh };
+  }
+  // demos profissionais: cada item é um jogador num round
+  function crSelecaoPro() {
+    const T = dash.data('trilhas_pro');
+    if (T.status !== 'ok' || !T.data) return null;
+    const rows = T.data.rows || [];
+    const mapas = {}; for (const x of rows) mapas[x.mapa] = (mapas[x.mapa] || 0) + 1;
+    for (const m in mapas) mapas[m] = Math.round(mapas[m] / 10);
+    const lista = Object.keys(mapas).sort((a, b) => mapas[b] - mapas[a]);
+    if (!lista.includes(CR.mapa)) CR.mapa = lista[0] || '';
+    const doMapa = rows.filter((x) => x.mapa === CR.mapa);
+    const porRound = {}; for (const x of doMapa) (porRound[`${x.k}|${x.r}`] = porRound[`${x.k}|${x.r}`] || []).push(x);
+    const base = doMapa.filter((x) => (!CR.lado || x.lado === CR.lado) && (!CR.time || x.time === CR.time) && (!CR.jog || x.nome === CR.jog));
+    const sel = [];
+    for (const x of base) {
+      const outros = porRound[`${x.k}|${x.r}`].filter((y) => y !== x);
+      const eu = crPts(x.pts);
+      const cols = outros.filter((y) => y.time === x.time).map((y) => ({ nome: y.nome, pts: crPts(y.pts) }));
+      const advs = outros.filter((y) => y.time !== x.time).map((y) => ({ nome: y.nome, pts: crPts(y.pts) }));
+      const ch = crChegada(eu, cols, advs, x.nome);
+      if (CR.ret && ch.chegada == null) continue;
+      sel.push({ partida: x.k, r: x.r, nome_pro: x.nome, time: x.time, lado: x.lado, ganhou: x.ganhou, mapa: x.mapa, data: x.time, placar: '', eu, cols, advs,
+        morreuT: x.morreu ? eu.length - 1 : null, chegada: ch.chegada, quemCh: ch.quemCh, radar: x.radar, eu_k: 0, compra_meu: '', compra_adv: '' });
+    }
+    return { sel, base, semDados: [], mapas, lista, radar: (doMapa[0] || {}).radar, pro: true, doMapa };
+  }
   function crSelecao() {
+    if (CR.fonte === 'pro') return crSelecaoPro();
     const B = dash.data('rounds_busca'), T = dash.data('trilhas');
     if (B.status !== 'ok' || !B.data || T.status !== 'ok' || !T.data) return null;
     const tri = {}; for (const x of T.data) tri[crCh(x)] = x;
@@ -1222,14 +1310,10 @@
       const t = tri[crCh(x)];
       if (!t) { semDados.push(x); continue; }
       const eu = crPts(t.pts);
-      const cols = String(t.col || '').split('#').filter(Boolean).map((c) => { const i = c.indexOf('|'); return { nome: c.slice(0, i), pts: crPts(c.slice(i + 1)) }; });
-      let chegada = null, quemCh = '';
-      if (CR.ret) {
-        const cand = CR.quem === 'eu' ? [{ nome: 'você', pts: eu }] : CR.quem === 'col' && CR.colega ? cols.filter((c) => c.nome === CR.colega) : [{ nome: 'você', pts: eu }, ...cols];
-        for (const c of cand) for (let i = Math.max(0, Math.floor(a)); i <= Math.min(c.pts.length - 1, b); i++) if (dentroRet(c.pts[i], CR.ret)) { if (chegada == null || i < chegada) { chegada = i; quemCh = c.nome; } break; }
-        if (chegada == null) continue;
-      }
-      sel.push({ ...x, eu, cols, morreuT: t.morreu ? eu.length - 1 : null, chegada, quemCh, radar: t.radar || x.radar });
+      const cols = crSep(t.col), advs = crSep(t.adv);
+      const ch = crChegada(eu, cols, advs, 'você');
+      if (CR.ret && ch.chegada == null) continue;
+      sel.push({ ...x, eu, cols, advs, morreuT: t.morreu ? eu.length - 1 : null, chegada: ch.chegada, quemCh: ch.quemCh, radar: t.radar || x.radar });
     }
     return { sel, base, semDados, mapas, lista, radar: (sel[0] || base[0] || B.data.find((x) => x.mapa === CR.mapa) || {}).radar };
   }
@@ -1237,7 +1321,7 @@
     const K = dash.data('kills_all'), RD = dash.data('rounds_deb');
     const ks = {}; if (K.status === 'ok' && K.data) for (const k of K.data) { if (k.valida === false || k.valida === 'False') continue; const c = crCh(k); if (ks[c] == null || k.t < ks[c]) ks[c] = +k.t; }
     const pl = {}; if (RD.status === 'ok' && RD.data) for (const r of RD.data) if (r.plant !== '' && r.plant != null) pl[crCh(r)] = +r.plant;
-    const ev = [['contato', 'Primeira kill do round', (x) => ks[crCh(x)]], ['plant', 'Plant da bomba', (x) => pl[crCh(x)]], ['morte', 'Sua morte', (x) => x.morreuT]];
+    const ev = CR.fonte === 'pro' ? [['morte', 'Morte do jogador', (x) => x.morreuT]] : [['contato', 'Primeira kill do round', (x) => ks[crChR(x)]], ['plant', 'Plant da bomba', (x) => pl[crChR(x)]], ['morte', 'Sua morte', (x) => x.morreuT]];
     if (CR.ret) ev.unshift(['chegada', 'Chegada à região marcada', (x) => x.chegada]);
     return ev.map(([k, rot, f]) => ({ k, rot, v: S.sel.map((x) => ({ x, t: f(x) })).filter((o) => o.t != null && !isNaN(o.t)) }));
   }
@@ -1251,11 +1335,23 @@
     let S = S0;
     // filtro de tempo vindo do gráfico de timings
     if (CR.tf) { const TM = crTimings(S).find((e) => e.k === CR.tf.k); const ok = new Set((TM ? TM.v : []).filter((o) => o.t >= CR.tf.lo && o.t < CR.tf.hi).map((o) => crCh(o.x))); S = { ...S, sel: S.sel.filter((x) => ok.has(crCh(x))) }; }
+    // ---- fonte: suas partidas ou demos profissionais
+    const fz = el('div', 'cp-ctl');
+    for (const [v, r] of [['meu', 'Minhas partidas'], ['pro', 'Demos profissionais']]) { const b = el('button', 'cp-bt' + (CR.fonte === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { if (CR.fonte === v) return; CR.fonte = v; CR.mapa = ''; CR.ret = null; CR.ab = []; CR.tf = null; CR.time = ''; CR.jog = ''; CR.colega = ''; CR.quem = 'eu'; CR.f.clear(); redesenha(); }; fz.append(b); }
+    box.prepend(fz);
     // ---- barra de filtros
     const f1 = el('div', 'br-ctl');
     const mk = (opts, val, on) => { const s_ = el('select'); for (const [v, r] of opts) s_.append(new Option(r, v)); s_.value = val; s_.onchange = () => { on(s_.value); CR.ab = []; CR.tf = null; redesenha(); }; return s_; };
-    f1.append(mk(S0.lista.map((m) => [m, `${m} (${S0.mapas[m]} rounds)`]), CR.mapa, (v) => { CR.mapa = v; CR.ret = null; CR.colega = ''; }));
+    f1.append(mk(S0.lista.map((m) => [m, `${m} (${S0.mapas[m]} rounds)`]), CR.mapa, (v) => { CR.mapa = v; CR.ret = null; CR.colega = ''; CR.time = ''; CR.jog = ''; }));
     f1.append(mk([['', 'CT e TR'], ['CT', 'só CT'], ['TR', 'só TR']], CR.lado, (v) => { CR.lado = v; }));
+    if (S0.pro) {
+      const times = [...new Set(S0.doMapa.map((x) => x.time))].sort();
+      const jogs = [...new Set(S0.doMapa.filter((x) => !CR.time || x.time === CR.time).map((x) => x.nome))].sort((a, b) => a.localeCompare(b));
+      f1.append(mk([['', 'os dois times'], ...times.map((t) => [t, t])], CR.time, (v) => { CR.time = v; CR.jog = ''; }), mk([['', 'qualquer jogador'], ...jogs.map((j) => [j, j])], CR.jog, (v) => { CR.jog = v; }));
+      box.append(f1);
+      box.append(el('div', 'ai-dica', 'Cada item é um jogador em um round. Ex.: escolha a Mirage, lado CT, um jogador e marque o B no radar para ver os rounds em que ele jogou de âncora ali.'));
+    }
+    if (!S0.pro) {
     const cp = [['', 'qualquer'], ['pistol', 'pistol'], ['eco', 'eco'], ['force', 'force'], ['semi', 'semi'], ['full', 'cheia']];
     f1.append(el('span', 'ai-dica', 'nossa compra'), mk(cp, CR.nos, (v) => { CR.nos = v; }), el('span', 'ai-dica', 'deles'), mk(cp, CR.eles, (v) => { CR.eles = v; }));
     const colegas = {}; for (const x of S0.base.length ? S0.base : []) for (const c of x.colegas || []) colegas[c] = (colegas[c] || 0) + 1;
@@ -1265,13 +1361,15 @@
     const chips = el('div', 'br-chips');
     for (const [id, rot] of FILTROS_R) { const b = el('button', 'cp-bt' + (CR.f.has(id) ? ' on' : ''), rot); b.type = 'button'; b.onclick = () => { CR.f.has(id) ? CR.f.delete(id) : CR.f.add(id); CR.ab = []; CR.tf = null; redesenha(); }; chips.append(b); }
     box.append(chips);
+    }
     // janela de tempo e região
     const f2 = el('div', 'br-ctl');
     const ja = el('input'), jb = el('input'); for (const [i, v] of [[ja, CR.jan[0]], [jb, CR.jan[1]]]) { i.type = 'number'; i.min = 0; i.max = 115; i.step = 5; i.value = v; i.className = 'mt2-in'; i.onchange = () => { CR.jan = [Math.max(0, +ja.value || 0), Math.max(+ja.value || 0, +jb.value || 115)]; CR.tf = null; redesenha(); }; }
     f2.append(el('span', 'ai-dica', 'janela do round: de'), ja, el('span', 'ai-dica', 'a'), jb, el('span', 'ai-dica', 's após o congelamento'));
     for (const [a, b, r] of [[0, 25, 'primeiros 25 s'], [0, 115, 'round todo']]) { const q = el('button', 'ai-linkb', r); q.type = 'button'; q.onclick = () => { CR.jan = [a, b]; CR.tf = null; redesenha(); }; f2.append(q); }
     if (CR.ret) {
-      f2.append(el('span', 'cr-reg', '▭ região marcada'), mk([['eu', 'passei eu'], ['todos', 'passou eu ou um colega'], ...(CR.colega ? [['col', `passou ${CR.colega}`]] : [])], CR.quem, (v) => { CR.quem = v; }));
+      const qOps = S0.pro ? [['eu', CR.jog ? `passou ${CR.jog}` : 'passou o jogador'], ['todos', 'passou ele ou alguém do time'], ['adv', 'passou um adversário']] : [['eu', 'passei eu'], ['todos', 'passou eu ou um colega'], ...(CR.colega ? [['col', `passou ${CR.colega}`]] : []), ['adv', 'passou um adversário']];
+      f2.append(el('span', 'cr-reg', '▭ região marcada'), mk(qOps, CR.quem, (v) => { CR.quem = v; }));
       const lp = el('button', 'ai-linkb', 'tirar região'); lp.type = 'button'; lp.onclick = () => { CR.ret = null; CR.tf = null; redesenha(); }; f2.append(lp);
     } else f2.append(el('span', 'ai-dica', '· arraste no radar para marcar uma região'));
     box.append(f2);
@@ -1288,7 +1386,7 @@
     // contadores
     const np = new Set(S.sel.map((x) => x.partida)).size, vit = S.sel.filter((x) => x.ganhou).length;
     const cont = el('div', 'cr-cont');
-    cont.append(el('b', null, `${S.sel.length} round${S.sel.length === 1 ? '' : 's'} de ${np} partida${np === 1 ? '' : 's'}`),
+    cont.append(el('b', null, S0.pro ? `${S.sel.length} jogada${S.sel.length === 1 ? '' : 's'} (jogador em um round) de ${np} demo${np === 1 ? '' : 's'}` : `${S.sel.length} round${S.sel.length === 1 ? '' : 's'} de ${np} partida${np === 1 ? '' : 's'}`),
       el('span', null, S.sel.length ? ` · time venceu ${vit} (${fmt(100 * vit / S.sel.length, 0)}%)` : ''),
       el('span', 'ai-dica', `${S0.base.length} passaram nos filtros${CR.ret ? `, ${S0.sel.length} passaram pela região` : ''}${S0.semDados.length ? ` · ${S0.semDados.length} sem caminho registrado (fora da conta)` : ''}${CR.tf ? ` · só os de ${CR.tf.rot}` : ''}`));
     if (CR.tf) { const q = el('button', 'ai-linkb', 'tirar filtro de tempo'); q.type = 'button'; q.onclick = () => { CR.tf = null; redesenha(); }; cont.append(q); }
@@ -1322,18 +1420,20 @@
         const c = corR(x, i), on = !CR.ab.length || CR.ab.includes(crCh(x));
         const trecho = (pts) => { const q = pts.slice(Math.floor(ja_), Math.ceil(jb_) + 1).filter(Boolean); return q.length > 1 ? 'M' + q.map((p) => p.join(',')).join('L') : ''; };
         if (CR.cols) for (const col of x.cols) { const d = trecho(col.pts); if (d) g += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-opacity="${on ? 0.3 : 0.08}" stroke-dasharray="6 5" pointer-events="none"/>`; }
+        if (CR.advs) for (const ad of x.advs || []) { const d = trecho(ad.pts); if (d) g += `<path d="${d}" fill="none" stroke="#e66a6a" stroke-width="2" stroke-opacity="${on ? 0.35 : 0.06}" stroke-dasharray="3 5" pointer-events="none"><title>${ad.nome}</title></path>`; }
         const d = trecho(x.eu); if (!d) return;
-        g += `<path class="sb-p" data-k="${crCh(x)}" d="${d}" fill="none" stroke="${c}" stroke-width="${CR.ab.includes(crCh(x)) ? 6 : 3}" stroke-opacity="${on ? 0.75 : 0.12}" stroke-linejoin="round"><title>Partida ${x.partida} · round ${x.r} · ${x.ganhou ? 'venceu' : 'perdeu'} — clique para marcar na comparação A/B</title></path>`;
+        g += `<path class="sb-p" data-k="${crCh(x)}" d="${d}" fill="none" stroke="${c}" stroke-width="${CR.ab.includes(crCh(x)) ? 6 : 3}" stroke-opacity="${on ? 0.75 : 0.12}" stroke-linejoin="round"><title>${x.nome_pro ? `${x.nome_pro} (${x.time}) · ` : `Partida ${x.partida} · `}round ${x.r} · ${x.ganhou ? 'venceu' : 'perdeu'} — clique para marcar na comparação A/B</title></path>`;
         if (x.morreuT != null && x.morreuT >= ja_ && x.morreuT <= jb_) { const p = x.eu[x.morreuT] || x.eu.filter(Boolean).slice(-1)[0]; if (p) g += `<path d="M${p[0] - 8},${p[1] - 8}L${p[0] + 8},${p[1] + 8}M${p[0] + 8},${p[1] - 8}L${p[0] - 8},${p[1] + 8}" stroke="${c}" stroke-width="3" opacity="${on ? 1 : 0.2}" pointer-events="none"/>`; }
-        if (x.chegada != null) { const p = (x.quemCh === 'você' ? x.eu : (x.cols.find((y) => y.nome === x.quemCh) || {}).pts || [])[x.chegada]; if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="none" stroke="${c}" stroke-width="3" opacity="${on ? 1 : 0.2}" pointer-events="none"/>`; }
+        if (x.chegada != null) { const p = (x.quemCh === 'você' || x.quemCh === x.nome_pro ? x.eu : ([...x.cols, ...(x.advs || [])].find((y) => y.nome === x.quemCh) || {}).pts || [])[x.chegada]; if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="none" stroke="${c}" stroke-width="3" opacity="${on ? 1 : 0.2}" pointer-events="none"/>`; }
       });
       const fig = radarSvg(g); esq.append(fig);
       fig.querySelectorAll('.sb-p').forEach((p) => p.addEventListener('escolhe', () => abToggle(p.dataset.k)));
       const op = el('label', 'cr-op'); const cb = el('input'); cb.type = 'checkbox'; cb.checked = CR.cols; cb.onchange = () => { CR.cols = cb.checked; redesenha(); }; op.append(cb, document.createTextNode(' mostrar os colegas (tracejado)')); esq.append(op);
-      esq.append(el('div', 'ai-dica', S.sel.length <= 10 ? 'Uma cor por round (lista ao lado). ✕ = onde você morreu; ○ = chegada à região.' : 'Verde = round vencido, vermelho = perdido. ✕ = onde você morreu; ○ = chegada à região.'));
+      const op2 = el('label', 'cr-op'); const cb2 = el('input'); cb2.type = 'checkbox'; cb2.checked = CR.advs; cb2.onchange = () => { CR.advs = cb2.checked; redesenha(); }; op2.append(cb2, document.createTextNode(' mostrar os adversários (vermelho pontilhado)')); esq.append(op2);
+      esq.append(el('div', 'ai-dica', `${S.sel.length <= 10 ? 'Uma cor por item (lista ao lado).' : 'Verde = round vencido, vermelho = perdido.'} ✕ = onde ${S0.pro ? 'o jogador' : 'você'} morreu; ○ = chegada à região.`));
     } else if (CR.modo === 'calor') {
       const C = 32, N = S.sel.length; const vis = {}, seg = {};
-      for (const x of S.sel) { const vi = new Set(); const fontes = CR.quem === 'todos' ? [x.eu, ...x.cols.map((c) => c.pts)] : CR.quem === 'col' && CR.colega ? [(x.cols.find((c) => c.nome === CR.colega) || {}).pts || []] : [x.eu];
+      for (const x of S.sel) { const vi = new Set(); const fontes = CR.quem === 'adv' ? (x.advs || []).map((c) => c.pts) : CR.quem === 'todos' ? [x.eu, ...x.cols.map((c) => c.pts)] : CR.quem === 'col' && CR.colega ? [(x.cols.find((c) => c.nome === CR.colega) || {}).pts || []] : [x.eu];
         for (const pts of fontes) for (let i = Math.floor(ja_); i <= Math.min(pts.length - 1, jb_); i++) { const p = pts[i]; if (!p) continue; const k = `${Math.floor(p[0] / C)},${Math.floor(p[1] / C)}`; vi.add(k); seg[k] = (seg[k] || 0) + 1; }
         for (const k of vi) vis[k] = (vis[k] || 0) + 1; }
       const val = CR.calor === 'rounds' ? vis : seg; const mx = Math.max(1, ...Object.values(val));
@@ -1342,8 +1442,10 @@
         g += `<rect class="cr-cel" data-cel="${k}" x="${cx * C}" y="${cy * C}" width="${C}" height="${C}" fill="rgb(${Math.round(255 * Math.min(1, 0.4 + f))},${Math.round(200 * (1 - f))},40)" fill-opacity="${0.15 + 0.6 * f}"><title>Visitado em ${vis[k] || 0} de ${N} rounds · ${seg[k] || 0} s no total — clique para marcar como região</title></rect>`; }
       const fig = radarSvg(g); esq.append(fig);
       fig.querySelectorAll('.cr-cel').forEach((r) => r.addEventListener('click', () => { const [cx, cy] = r.dataset.cel.split(',').map(Number); CR.ret = { x0: cx * C - C, y0: cy * C - C, x1: cx * C + 2 * C, y1: cy * C + 2 * C }; CR.tf = null; redesenha(); }));
+      const qq = el('div', 'cp-ctl'); for (const [v, r] of [['eu', S0.pro ? 'jogador' : 'você'], ['todos', S0.pro ? 'time dele' : 'você e o time'], ['adv', 'adversários']]) { const b = el('button', 'cp-bt' + (CR.quem === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.quem = v; redesenha(); }; qq.append(b); }
+      esq.append(qq);
       const cc = el('div', 'cp-ctl'); for (const [v, r] of [['rounds', 'em quantos rounds passou'], ['tempo', 'tempo parado ali']]) { const b = el('button', 'cp-bt' + (CR.calor === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.calor = v; redesenha(); }; cc.append(b); }
-      esq.append(cc, el('div', 'ai-dica', `${CR.quem === 'todos' ? 'Você e os colegas' : CR.quem === 'col' ? CR.colega : 'Você'}. "Em quantos rounds" conta cada round uma vez; "tempo parado" soma os segundos e pode esquentar um lugar onde você ficou muito tempo em um único round. Passe o mouse num quadrado para ver os dois números; clique para marcar a região.`));
+      esq.append(cc, el('div', 'ai-dica', `${CR.quem === 'adv' ? 'Os adversários' : CR.quem === 'todos' ? (S0.pro ? 'O jogador e o time dele' : 'Você e os colegas') : CR.quem === 'col' ? CR.colega : S0.pro ? (CR.jog || 'Os jogadores escolhidos') : 'Você'}. "Em quantos rounds" conta cada round uma vez; "tempo parado" soma os segundos e pode esquentar um lugar onde você ficou muito tempo em um único round. Passe o mouse num quadrado para ver os dois números; clique para marcar a região.`));
     } else if (CR.modo === 'timings') {
       const TM = crTimings(S0.sel.length && CR.tf ? { sel: S0.sel } : S);
       const tab = el('div', 'cr-tim');
@@ -1361,9 +1463,15 @@
       }
       esq.append(tab, el('div', 'ai-dica', 'Cada barra = 5 segundos do relógio do round (após o congelamento). Clique numa barra para ver só aqueles rounds na lista e nos outros modos.'));
     } else {
-      const G = dash.data('gran_efeito');
-      const chs = new Set(S.sel.map(crCh)); const lado = {}; for (const x of S.sel) lado[crCh(x)] = x.lado;
-      const gs = G.status === 'ok' && G.data ? G.data.filter((g) => chs.has(crCh(g)) && +g.t >= ja_ && +g.t <= jb_ && (CR.gq === 'todas' || (CR.gq === 'eu' ? (g.eu === true || g.eu === 'True') : g.lado === lado[crCh(g)]))) : [];
+      let gs;
+      if (S0.pro) {
+        const TP = dash.data('trilhas_pro'); const chs = new Set(S.sel.map(crChR)); const quem = {}; for (const x of S.sel) { const c = crChR(x); (quem[c] = quem[c] || { nomes: new Set(), times: new Set() }); quem[c].nomes.add(x.nome_pro); quem[c].times.add(x.time); }
+        gs = ((TP.data && TP.data.gran) || []).filter((g) => chs.has(`${g.k}|${g.r}`) && +g.t >= ja_ && +g.t <= jb_ && (CR.gq === 'todas' || (CR.gq === 'eu' ? quem[`${g.k}|${g.r}`].nomes.has(g.quem) : quem[`${g.k}|${g.r}`].times.has(g.time)))).map((g) => ({ ...g, partida: g.k }));
+      } else {
+        const G = dash.data('gran_efeito');
+        const chs = new Set(S.sel.map(crCh)); const lado = {}; for (const x of S.sel) lado[crCh(x)] = x.lado;
+        gs = G.status === 'ok' && G.data ? G.data.filter((g) => chs.has(crCh(g)) && +g.t >= ja_ && +g.t <= jb_ && (CR.gq === 'todas' || (CR.gq === 'eu' ? (g.eu === true || g.eu === 'True') : g.lado === lado[crCh(g)]))) : [];
+      }
       const COR = { smoke: '#d6dde6', flash: '#facc15', he: '#e66a6a', molotov: '#f0a640', incendiary: '#f0a640', decoy: '#9aa' };
       let g = '';
       for (const x of gs) { const c = COR[x.tipo] || '#fff'; const temO = x.lx != null && x.lx !== '';
@@ -1371,7 +1479,7 @@
         g += `<circle class="cr-g" data-k="${crCh(x)}" data-t="${x.t}" cx="${x.x}" cy="${x.y}" r="${x.tipo === 'smoke' ? 14 : 9}" fill="${c}" fill-opacity=".7" stroke="#111" stroke-width="2"><title>${x.tipo} de ${x.quem} · partida ${x.partida} round ${x.r} · ${fmt(+x.t, 0)} s${x.origem ? ` · de ${x.origem}` : ''}${x.destino ? ` para ${x.destino}` : ''} — clique para ver no replay</title></circle>`; }
       const fig = radarSvg(g); esq.append(fig);
       fig.querySelectorAll('.cr-g').forEach((c) => c.addEventListener('escolhe', () => { const [k, r] = c.dataset.k.split('|').map(Number); window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(r, Math.max(0, +c.dataset.t - 3), k, true); }));
-      const gc = el('div', 'cp-ctl'); for (const [v, r] of [['eu', 'só as minhas'], ['time', 'do meu time'], ['todas', 'todas']]) { const b = el('button', 'cp-bt' + (CR.gq === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.gq = v; redesenha(); }; gc.append(b); }
+      const gc = el('div', 'cp-ctl'); for (const [v, r] of (S0.pro ? [['eu', 'só do jogador'], ['time', 'do time dele'], ['todas', 'todas']] : [['eu', 'só as minhas'], ['time', 'do meu time'], ['todas', 'todas']])) { const b = el('button', 'cp-bt' + (CR.gq === v ? ' on' : ''), r); b.type = 'button'; b.onclick = () => { CR.gq = v; redesenha(); }; gc.append(b); }
       const cnt = {}; for (const x of gs) cnt[x.tipo] = (cnt[x.tipo] || 0) + 1;
       esq.append(gc, el('div', 'ai-dica', `${gs.length} granadas nesses rounds e nessa janela: ${Object.entries(cnt).map(([k, v]) => `${v} ${k}`).join(', ') || 'nenhuma'}. Linha = de onde foi lançada até onde caiu.`));
     }
@@ -1392,8 +1500,8 @@
       const it = el('div', 'cr-it' + (CR.ab.includes(crCh(x)) ? ' on' : ''));
       const sw = el('i', 'cr-sw'); sw.style.background = corR(x, i);
       const cb = el('input'); cb.type = 'checkbox'; cb.checked = CR.ab.includes(crCh(x)); cb.title = 'Marcar para comparar A/B'; cb.onchange = () => abToggle(crCh(x));
-      const tx = el('div'); tx.append(el('b', null, `${x.data || ''} · round ${x.r} · ${x.lado} · ${x.ganhou ? 'V' : 'D'} ${x.placar}`),
-        el('div', 'ai-dica', `${x.eu_k} kill${x.eu_k === 1 ? '' : 's'} · compra ${COMPRA_N[x.compra_meu] || x.compra_meu} x ${COMPRA_N[x.compra_adv] || x.compra_adv}${x.chegada != null ? ` · ${x.quemCh === 'você' ? 'chegou' : x.quemCh + ' chegou'} à região aos ${x.chegada} s` : ''}${x.site ? ` · bomba ${x.site}` : ''}`));
+      const tx = el('div'); tx.append(el('b', null, x.nome_pro ? `${x.nome_pro} · ${x.time} · round ${x.r} · ${x.lado} · ${x.ganhou ? 'V' : 'D'}` : `${x.data || ''} · round ${x.r} · ${x.lado} · ${x.ganhou ? 'V' : 'D'} ${x.placar}`),
+        x.nome_pro ? el('div', 'ai-dica', `${x.morreuT != null ? `morreu aos ${x.morreuT} s` : 'sobreviveu'}${x.chegada != null ? ` · ${x.quemCh === x.nome_pro ? 'chegou' : x.quemCh + ' chegou'} à região aos ${x.chegada} s` : ''}`) : el('div', 'ai-dica', `${x.eu_k} kill${x.eu_k === 1 ? '' : 's'} · compra ${COMPRA_N[x.compra_meu] || x.compra_meu} x ${COMPRA_N[x.compra_adv] || x.compra_adv}${x.chegada != null ? ` · ${x.quemCh === 'você' ? 'chegou' : x.quemCh + ' chegou'} à região aos ${x.chegada} s` : ''}${x.site ? ` · bomba ${x.site}` : ''}`));
       const v = el('button', 'ai-tre-b', '▶'); v.type = 'button'; v.title = 'Abrir no replay'; v.onclick = () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(+x.r, Math.max(0, (x.chegada != null ? x.chegada : CR.jan[0]) - 3), x.partida, true); };
       it.append(cb, sw, tx, v); lst.append(it);
     });
@@ -1424,7 +1532,8 @@
     const grade = el('div', 'cr-ab');
     const paineis = R.map((d, i) => {
       const c = el('div', 'cr-abp'); const B = (dash.data('rounds_busca').data || []).find((x) => x.partida === d.partida && x.r === d.r) || {};
-      c.append(el('b', null, `${'AB'[i]} · ${B.data || ''} round ${d.r} · ${B.lado || ''} · ${B.ganhou ? 'venceu' : 'perdeu'}`));
+      const quem = CR.ab[i].split('|')[2];
+      c.append(el('b', null, quem ? `${'AB'[i]} · ${quem} · round ${d.r}` : `${'AB'[i]} · ${B.data || ''} round ${d.r} · ${B.lado || ''} · ${B.ganhou ? 'venceu' : 'perdeu'}`));
       const f = el('div', 'sb-fig'); f.innerHTML = `<svg viewBox="0 0 1024 1024" width="100%"><image href="/radar/${d.radar}.png" width="1024" height="1024" opacity=".85"/><g class="cr-cam"></g></svg>`; c.append(f);
       const vb = el('button', 'ai-linkb', 'abrir no replay'); vb.type = 'button'; vb.onclick = () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(d.r, Math.max(0, CR.t + off[i]), d.partida, true); }; c.append(vb);
       grade.append(c);

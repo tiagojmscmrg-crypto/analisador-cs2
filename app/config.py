@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-PADRAO = {'steam_id': '', 'pasta_demos': '', 'pasta_pro': '', 'atualizar_sozinho': True, 'nome': ''}
+PADRAO = {'steam_id': '', 'pasta_demos': '', 'pasta_pro': '', 'atualizar_sozinho': True, 'nome': '', 'faceit_nick': '', 'faceit_chave': '', 'importar_downloads': True}
 
 
 def pasta_dados():
@@ -124,3 +124,21 @@ def contar_demos(p):
         return sum(1 for a in os.listdir(p) if a.lower().endswith('.dem'))
     except OSError:
         return 0
+
+
+def pasta_importadas():
+    """Demos trazidas da pasta Downloads (FACEIT, Gamers Club…), já descompactadas."""
+    p = os.path.join(pasta_dados(), 'importadas')
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+def pasta_downloads():
+    if os.name == 'nt':
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders') as k:
+                return winreg.QueryValueEx(k, '{374DE290-123F-4565-9164-39C4925E467B}')[0]
+        except OSError:
+            pass
+    return os.path.join(os.path.expanduser('~'), 'Downloads')

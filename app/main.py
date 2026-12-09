@@ -41,6 +41,17 @@ def main():
     threading.Thread(target=atualizador.verificar, daemon=True).start()
     if c['steam_id'] and (c['pasta_demos'] or c['pasta_pro']):
         analisador.analisar_tudo()  # já configurado: analisa o que chegou de novo
+
+    def vigia():  # demos novas enquanto o programa está aberto (jogo ou pasta Downloads): analisa sozinho
+        while True:
+            time.sleep(120)
+            try:
+                cc = config.ler()
+                if cc['steam_id'] and not analisador.ESTADO['rodando'] and analisador.tem_novidade():
+                    analisador.analisar_tudo()
+            except Exception as e:
+                print('vigia:', e)
+    threading.Thread(target=vigia, daemon=True).start()
     try:
         import webview
         w = webview.create_window(f'Analisador CS2 {VERSAO}', url, width=1440, height=920, min_size=(900, 600))

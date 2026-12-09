@@ -279,3 +279,14 @@ body.cs-sem-partidas .cs section[data-aba]:not([data-aba="inicio"]):not([data-ab
 .up-toast .mt2-x{position:absolute;top:6px;right:8px;background:none;border:0;color:#9aa;cursor:pointer;font:inherit}.up-toast .hr-b1{font:inherit;font-weight:700;padding:6px 14px;border-radius:999px;border:0;background:#e05a8a;color:#fff;cursor:pointer}
 .up-toast.er{border-color:#e66a6a}.up-toast .ai-b{font:inherit;font-size:13px;padding:4px 10px;border-radius:7px;border:1px solid #3a414c;background:rgba(255,255,255,.05);color:inherit;cursor:pointer}
 body.cs-sem-partidas #ab-ctl{display:none!important}
+
+.cs .rc-lug{display:flex;flex-direction:column;gap:4px}.cs .rc-lugi{display:grid;grid-template-columns:150px 1fr 56px 150px;gap:10px;align-items:center;font:inherit;font-size:13px;color:inherit;text-align:left;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:7px;padding:5px 10px;cursor:pointer}.cs .rc-lugi:hover{border-color:#e05a8a}
+.cs .rc-lugb{height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden}.cs .rc-lugb i{display:block;height:100%}
+@media (max-width:640px){.cs .rc-lugi{grid-template-columns:1fr 50px}.cs .rc-lugi .rc-lugb,.cs .rc-lugi .ai-dica{display:none}}
+
+.cs .ai-fc{display:flex;flex-direction:column;gap:8px;margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line)}.cs .ai-fc h3{margin:0;font-size:15px}
+.cs .ai-chk{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.cs .fc-card{display:flex;flex-direction:column;gap:8px;padding:10px 14px;border-radius:10px;background:rgba(255,85,0,.06);border:1px solid rgba(255,85,0,.35);margin-bottom:12px}
+.cs .fc-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.cs .fc-lst{display:flex;flex-direction:column;gap:4px}
+.cs .fc-it{display:grid;grid-template-columns:90px 60px 1fr auto;gap:10px;align-items:center;font-size:13px;padding:4px 8px;border-radius:7px;background:rgba(255,255,255,.03);border-left:3px solid #9aa}.cs .fc-it.v{border-left-color:#5fcf8a}.cs .fc-it.d{border-left-color:#e66a6a}
+.cs .fc-mp{font-weight:700;text-transform:capitalize}.cs .fc-ok{color:#8fe3ae;font-size:12px}.cs .fc-it .ai-tre-b{width:auto}

@@ -187,13 +187,18 @@ def _dados(nome):
     if m_:  # um round completo (Comparar rounds, A/B)
         from . import estudo
         return estudo.round_detalhe(int(m_.group(1)), int(m_.group(2)), pd_)
-    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas', 'oportunidades'):  # telas de estudo
+    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas', 'oportunidades', 'trilhas_pro', 'faceit'):  # telas de estudo
         from . import estudo, notas
         P = analisador.partidas()
         if nome == 'rounds_busca':
             return estudo.rounds_busca(_deb, P, config.pasta_dados())
         if nome == 'trilhas':
             return estudo.trilhas(P, config.pasta_dados())
+        if nome == 'trilhas_pro':
+            return estudo.trilhas_pro(_exemplo('replays_pro_exemplo.json', []) + analisador.replays_pro(), config.pasta_dados())
+        if nome == 'faceit':
+            from . import faceit
+            return faceit.partidas(P)
         if nome == 'oportunidades':
             return estudo.oportunidades(_deb, P, config.pasta_dados())
         if nome == 'reacao':
@@ -346,6 +351,13 @@ class H(BaseHTTPRequestHandler):
             corpo = {}
         if p == '/api/config':
             return self._env(200, config.salvar(corpo))
+        if p == '/api/abrir_faceit':  # só a sala de partida da FACEIT, no navegador do jogador
+            url = str(corpo.get('url', ''))
+            if url.startswith('https://www.faceit.com/'):
+                import webbrowser
+                webbrowser.open(url)
+                return self._env(200, {'ok': True})
+            return self._env(400, {'ok': False})
         if p == '/api/exemplo':
             return self._env(200, {'ok': analisador.remover_exemplo() if corpo.get('acao') == 'remover' else analisador.instalar_exemplo()})
         if p == '/api/erro_js':  # erro na tela: vai para o registro.txt

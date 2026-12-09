@@ -47,6 +47,7 @@ def _tiros(k, pasta):
 def reacao(D, partidas, pasta):
     vis = {v['id']: v for v in D('lances_vis')}
     pm = {p['partida']: p for p in partidas}
+    eu_nome = {int(x['partida']): x['nome'] for x in D('placar') if _b(x.get('eu'))}
     duelos = []
     for l in D('lances'):
         if l.get('tipo') != 'duelo':
@@ -63,11 +64,22 @@ def reacao(D, partidas, pasta):
         r = None if meu_tiro is None else round(meu_tiro - tv, 3)
         if r is not None and r > 3:  # tiro muito depois de ver: outra troca, não reação
             continue
+        # tempo até o primeiro dano seu no adversário deste duelo
+        ttd = None
+        for ev in str(l.get('eventos') or '').split(';'):
+            pp = ev.split(':')
+            if len(pp) >= 5 and pp[1] == 'dano' and pp[2] == eu_nome.get(int(l['partida'])) and pp[3] == l.get('adv'):
+                te = _n(pp[0])
+                if te is not None and te >= tv - 0.5:
+                    ttd = round(te - tv, 3)
+                    break
+        if ttd is not None and ttd > 4:
+            ttd = None
         tva = _n(v.get('t_vi_adv'))
         cls = 'sem' if r is None else 'prefire' if r < -0.05 else 'rapida' if r <= 0.25 else 'media' if r <= 0.5 else 'lenta'
         p = pm.get(int(l['partida']), {})
         duelos.append(dict(partida=l['partida'], id=l['id'], r=l['r'], t=l['t0'], reacao=r, cls=cls, adv=l.get('adv', ''),
-                           lugar=l.get('lugar', ''), resultado=l.get('resultado', ''), arma=l.get('eu_arma', ''), mira=_n(v.get('mira_err')),
+                           lugar=l.get('lugar', ''), resultado=l.get('resultado', ''), arma=l.get('eu_arma', ''), mira=_n(v.get('mira_err')), ttd=ttd,
                            viu_antes=None if tva is None else round(tva - tv, 2), mapa=p.get('mapa', ''), data=p.get('data', '')))
     por = []
     for k, ds in sorted(_por_partida(duelos).items(), key=lambda x: (pm.get(x[0], {}).get('ordem') or x[0])):
@@ -75,10 +87,22 @@ def reacao(D, partidas, pasta):
         p = pm.get(k, {})
         por.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), ordem=p.get('ordem'), n=len(ds),
                         mediana=round(rs[len(rs) // 2], 3) if rs else None,
+                        mediana_dano=(lambda q: round(q[len(q) // 2], 3) if q else None)(sorted(d['ttd'] for d in ds if d['ttd'] is not None and d['ttd'] >= 0)),
                         lentas=sum(1 for d in ds if d['cls'] in ('lenta', 'sem')), prefire=sum(1 for d in ds if d['cls'] == 'prefire'),
                         venceu_rapida=_taxa([d for d in ds if d['cls'] in ('rapida', 'prefire')]),
                         venceu_lenta=_taxa([d for d in ds if d['cls'] in ('media', 'lenta', 'sem')])))
-    return dict(duelos=duelos, partidas=por)
+    # mira na hora de ver o inimigo, por lugar do mapa (onde você deixa a mira mais longe)
+    lug = defaultdict(list)
+    for d in duelos:
+        if d['mira'] is not None:
+            lug[(d['mapa'], str(d['lugar']).replace('no ', '', 1))].append(d)
+    lugares = []
+    for (m, lg), ds in lug.items():
+        ms = sorted(d['mira'] for d in ds)
+        lugares.append(dict(mapa=m, lugar=lg, n=len(ds), mira=round(ms[len(ms) // 2], 1), venceu=_taxa(ds),
+                            ids=[d['id'] for d in ds][:6]))
+    lugares.sort(key=lambda x: (-x['n'], -x['mira']))
+    return dict(duelos=duelos, partidas=por, lugares=lugares)
 
 
 def _taxa(ds):
@@ -272,12 +296,11 @@ def _rp(k, pasta):
         rr = {int(v[0]): ('TR' if v[1] in ('T', 'TR') else v[1], str(v[2]) == 'True') for v in t['replay_rounds']['v']}
         nomes = {int(v[0]): v[1] for v in t['replay_jogadores']['v']}
         tm_eu = {int(q[0]): q[2] for q in j['quadros'] if q[1] == eu}
-        trilha, colegas = {}, {}
+        trilha, colegas, advs = {}, {}, {}
         for q in j['quadros']:
             r, p, tm, t0, dt, xs, ys, ws, hs = q[:9]
             r = int(r)
-            if p != eu and tm != tm_eu.get(r):
-                continue
+            adv_ = p != eu and tm != tm_eu.get(r)
             passo = max(1, round(1 / dt)) if dt else 4
             pts, morreu = [], False
             for i in range(0, len(xs), passo):
@@ -289,9 +312,11 @@ def _rp(k, pasta):
                 morreu = True
             if p == eu:
                 trilha[r] = (';'.join(pts), morreu)
+            elif adv_:
+                advs.setdefault(r, []).append(f"{nomes.get(p, '?')}|{';'.join(pts)}")
             else:
                 colegas.setdefault(r, []).append(f"{nomes.get(p, '?')}|{';'.join(pts)}")
-        _RP[k] = (mt, dict(radar=j.get('radar', ''), plant=plant, rounds=rr, trilha=trilha, colegas=colegas, escala=j.get('escala')))
+        _RP[k] = (mt, dict(radar=j.get('radar', ''), plant=plant, rounds=rr, trilha=trilha, colegas=colegas, advs=advs, escala=j.get('escala')))
     return _RP[k][1]
 
 
@@ -342,15 +367,23 @@ def trilhas(partidas, pasta):
             lado, ganhou = rp['rounds'].get(r, ('', False))
             if pts:
                 out.append(dict(partida=k, mapa=p.get('mapa', ''), radar=rp['radar'], r=r, lado=lado, ganhou=ganhou, morreu=morreu,
-                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts, col='#'.join(rp['colegas'].get(r, []))))
+                                site=_site(rp['radar'], rp['plant'].get(r)), pts=pts, col='#'.join(rp['colegas'].get(r, [])), adv='#'.join(rp['advs'].get(r, []))))
     return out
+
+
+def arq_rp(k, pasta):
+    import os
+    from .motor.recursos import recurso
+    if int(k) == 901:
+        return recurso('pro_901.json')
+    return os.path.join(pasta, 'rp', 'pro', f'compacto_{k}.json') if 900 <= int(k) < 9000 else os.path.join(pasta, 'rp', f'rp_{k}.json')
 
 
 def round_detalhe(k, r, pasta):
     """Todos os jogadores de um round a cada 0,5 s, as granadas e as kills: para a comparação A/B."""
     import os
     from .motor.pacote import ler_json
-    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
+    f = arq_rp(k, pasta)
     if not os.path.exists(f):
         return None
     j = ler_json(f)
@@ -359,6 +392,9 @@ def round_detalhe(k, r, pasta):
     eu = next((int(v[0]) for v in t['replay_jogadores']['v'] if str(v[2]) == 'True'), None)
     qs = [q for q in j['quadros'] if int(q[0]) == r]
     tm_eu = next((q[2] for q in qs if q[1] == eu), None)
+    if eu is None and qs:  # demo profissional: o time da demo (foco) faz o papel do seu
+        lado = next((v[1] for v in t['replay_rounds']['v'] if int(v[0]) == r), 'T')
+        tm_eu = 2 if lado in ('T', 'TR') else 3
     jog = []
     for q in qs:
         _, p, tm, t0, dt, xs, ys, ws, hs = q[:9]
@@ -417,3 +453,59 @@ def oportunidades(D, partidas, pasta):
                 out.append(dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=round(d, 1), status='ok' if troca else 'erro',
                                 motivo=f"trocou em {float(troca['t']) - t:.1f} s" if troca else 'não matou o assassino em 5 s'))
     return out
+
+
+_PRO = {}
+
+
+def trilhas_pro(pros, pasta):
+    """Demos profissionais: o caminho de cada jogador em cada round (1 ponto por segundo) e as granadas."""
+    import os
+    from .motor.pacote import ler_json
+    rows, gran = [], []
+    for d in pros:
+        k = int(d['k'])
+        f = arq_rp(k, pasta)
+        try:
+            mt = os.path.getmtime(f)
+        except OSError:
+            continue
+        if _PRO.get(k, (None,))[0] != mt:
+            j = ler_json(f)
+            t = j['tabelas']
+            nomes = {int(v[0]): str(v[1]).strip() for v in t['replay_jogadores']['v']}
+            rr = {int(v[0]): (v[1], str(v[2]) == 'True') for v in t['replay_rounds']['v']}
+            foco, adv = (j.get('times') or {}).get('foco', d.get('foco', 'Time A')), (j.get('times') or {}).get('adv', d.get('adv', 'Time B'))
+            R, G = [], []
+            tm_de = {}
+            for q in j['quadros']:
+                r, p, tm, t0, dt, xs, ys, ws, hs = q[:9]
+                r = int(r)
+                side, won = rr.get(r, ('T', False))
+                tm_foco = 2 if side in ('T', 'TR') else 3
+                time_ = foco if tm == tm_foco else adv
+                ganhou = won if tm == tm_foco else not won
+                tm_de[(r, p)] = (time_, 'TR' if tm == 2 else 'CT')
+                passo = max(1, round(1 / dt)) if dt else 4
+                pts, morreu = [], False
+                for i in range(0, len(xs), passo):
+                    if hs[i] is not None and hs[i] <= 0:
+                        morreu = True
+                        break
+                    pts.append(f'{xs[i]:.0f},{ys[i]:.0f}' if xs[i] is not None and ys[i] is not None else '')
+                R.append(dict(k=k, mapa=j.get('mapa', ''), radar=j.get('radar', ''), r=r, nome=nomes.get(p, '?'), time=time_,
+                              lado='TR' if tm == 2 else 'CT', ganhou=ganhou, morreu=morreu, pts=';'.join(pts)))
+            ut = t.get('replay_util') or {'c': [], 'v': []}
+            c = ut['c']
+            for v in ut['v']:
+                o = dict(zip(c, v))
+                if o.get('tipo') not in ('smoke', 'flash', 'he', 'molotov'):
+                    continue
+                p = int(o['p']) if str(o.get('p', '')).lstrip('-').isdigit() else None
+                time_, lado = tm_de.get((int(o['r']), p), ('', ''))
+                G.append(dict(k=k, r=int(o['r']), t=o['t'], tipo=o['tipo'], x=o['x'], y=o['y'], lx=o.get('lx', ''), ly=o.get('ly', ''),
+                              quem=nomes.get(p, '?'), time=time_, lado=lado))
+            _PRO[k] = (mt, R, G)
+        rows += _PRO[k][1]
+        gran += _PRO[k][2]
+    return dict(rows=rows, gran=gran)

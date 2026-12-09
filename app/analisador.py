@@ -7,6 +7,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -109,7 +110,7 @@ def pendentes():
     c = config.ler()
     ix = ler_indice()
     out, vistas = [], set()
-    for pro, pasta in [(False, c['pasta_demos']), (True, c['pasta_pro'])]:
+    for pro, pasta in [(False, c['pasta_demos']), (False, config.pasta_importadas() if c.get('importar_downloads') else ''), (True, c['pasta_pro'])]:
         for a in _lista(pasta):
             try:
                 s = assinatura(a)
@@ -130,6 +131,10 @@ def pendentes():
 def analisar_tudo():
     if not _trava.acquire(blocking=False):
         return False
+    try:
+        importar_downloads()
+    except Exception:
+        traceback.print_exc()
     ESTADO.update(rodando=True, feitas=0, total=0, atual='Procurando demos novas…', msg='', fila=[], tempos=[])
     threading.Thread(target=_trabalho, daemon=True).start()
     return True
@@ -338,3 +343,100 @@ def remover_exemplo():
             except OSError:
                 pass
     return True
+
+
+# ---------------------------------------------------------------- demos baixadas no navegador (FACEIT, Gamers Club…)
+EXT_IMPORT = ('.dem', '.dem.gz', '.dem.zst', '.dem.bz2', '.zip')
+
+
+def _importaveis():
+    """Demos na pasta Downloads dos últimos 30 dias que ainda não foram trazidas."""
+    c = config.ler()
+    if not c.get('importar_downloads'):
+        return []
+    pasta = config.pasta_downloads()
+    reg = os.path.join(config.pasta_dados(), 'importados.json')
+    try:
+        feitos = json.load(open(reg, encoding='utf-8'))
+    except (OSError, ValueError):
+        feitos = {}
+    out = []
+    try:
+        nomes = os.listdir(pasta)
+    except OSError:
+        return []
+    for n in nomes:
+        if not n.lower().endswith(EXT_IMPORT):
+            continue
+        p = os.path.join(pasta, n)
+        try:
+            st = os.stat(p)
+        except OSError:
+            continue
+        if st.st_size < 1_000_000 or time.time() - st.st_mtime > 30 * 86400 or time.time() - st.st_mtime < 20:
+            continue
+        chave = f'{n}|{st.st_size}'
+        if chave not in feitos:
+            out.append((p, chave))
+    return out
+
+
+def importar_downloads():
+    novos = _importaveis()
+    if not novos:
+        return 0
+    reg = os.path.join(config.pasta_dados(), 'importados.json')
+    try:
+        feitos = json.load(open(reg, encoding='utf-8'))
+    except (OSError, ValueError):
+        feitos = {}
+    destino = config.pasta_importadas()
+    n = 0
+    for p, chave in novos:
+        nome = os.path.basename(p)
+        base = re.sub(r'\.(gz|zst|bz2)$', '', nome, flags=re.I)
+        try:
+            if nome.lower().endswith('.zip'):
+                with zipfile.ZipFile(p) as zf:
+                    if not any(x.lower().endswith('.dem') for x in zf.namelist()):
+                        feitos[chave] = 'sem demo'
+                        continue
+                n += len(_dems_do_zip(p, destino))
+            elif nome.lower().endswith('.gz'):
+                import gzip
+                with gzip.open(p, 'rb') as a, open(os.path.join(destino, base), 'wb') as b:
+                    shutil.copyfileobj(a, b)
+                n += 1
+            elif nome.lower().endswith('.bz2'):
+                import bz2
+                with bz2.open(p, 'rb') as a, open(os.path.join(destino, base), 'wb') as b:
+                    shutil.copyfileobj(a, b)
+                n += 1
+            elif nome.lower().endswith('.zst'):
+                import zstandard
+                with open(p, 'rb') as a, open(os.path.join(destino, base), 'wb') as b:
+                    zstandard.ZstdDecompressor().copy_stream(a, b)
+                n += 1
+            else:
+                shutil.copy2(p, os.path.join(destino, base))
+                n += 1
+            feitos[chave] = time.strftime('%Y-%m-%d %H:%M')
+            mt = os.path.getmtime(p)  # a data da demo é a do download (o arquivo extraído nasce "agora")
+            for q in os.listdir(destino):
+                qp = os.path.join(destino, q)
+                if time.time() - os.path.getmtime(qp) < 600:
+                    os.utime(qp, (mt, mt))
+        except Exception as e:  # arquivo corrompido ou formato sem suporte: não tenta de novo
+            feitos[chave] = f'erro: {e}'[:200]
+    tmp = reg + '.tmp'
+    json.dump(feitos, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+    os.replace(tmp, reg)
+    return n
+
+
+def tem_novidade():
+    """Usado pelo vigia em segundo plano: há demo nova para trazer ou analisar?"""
+    try:
+        return bool(_importaveis()) or bool(pendentes())
+    except Exception:
+        return False
