@@ -66,9 +66,9 @@
 
   // ---------- abas juntas: Duelos + Mapa; Execs + Lineups + Prancheta ----------
   const JUNTAS = [
-    { titulo: 'Estatísticas', abas: [['placar', 'Placar'], ['economia', 'Economia'], ['util', 'Utilitárias'], ['nota', 'Nota por round']] },
-    { titulo: 'Duelos e mapa', abas: [['duelos', 'Duelos'], ['mapa', 'Mapa de erros e acertos']] },
-    { titulo: 'Execs e táticas', abas: [['execs', 'Execs e táticas'], ['lineups', 'Lineups'], ['prancheta', 'Prancheta']] },
+    { titulo: 'Partida', abas: [['debrief', 'Debrief'], ['replay', 'Replay 2D'], ['placar', 'Placar'], ['economia', 'Economia'], ['util', 'Utilitárias'], ['nota', 'Nota por round']] },
+    { titulo: 'Estudar', abas: [['comparar', 'Comparar rounds'], ['treino', 'Treinar decisões'], ['mira', 'Mira'], ['duelos', 'Duelos'], ['mapa', 'Mapa de erros e acertos'], ['evolucao', 'Evolução']] },
+    { titulo: 'Táticas', abas: [['execs', 'Execs e táticas'], ['lineups', 'Lineups'], ['prancheta', 'Prancheta']] },
   ];
   const paiDe = {};
   for (const J of JUNTAS) for (const [a] of J.abas) paiDe[a] = J;

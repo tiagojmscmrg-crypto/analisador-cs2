@@ -214,7 +214,7 @@ def run(path, pref):
                         add(r, tk, "erro", "entrada", f"Entrada {lg} sem utilitária",
                             f"Você pegou o primeiro duelo {lg} sem jogar granada e {assassino} te viu primeiro. {ch}{bolso}",
                             "Antes de entrar, jogue a flash ou a smoke no ângulo, ou espere o companheiro para a troca.",
-                            *xy, antes, depois, rotulo=f"Entrada sem utilitária")
+                            *xy, antes, depois, rotulo="Entrada sem utilitária")
                     else:
                         add(r, tk, "erro", "abertura", f"Abertura perdida {lg}",
                             f"Você foi o primeiro a morrer no round, para {assassino} com {arma(d.weapon)}. {ch}{bolso}",
@@ -226,7 +226,7 @@ def run(path, pref):
                         f"Você morreu para {assassino} e ninguém trocou: {longe}. {ch}{bolso}",
                         "Jogue a até uns 10 m de um colega, perto o bastante para ele trocar sua morte.", *xy, antes, depois)
                 elif not trocado and gran and len(gran) >= 2 and antes is not None and antes >= 0.15:
-                    add(r, tk, "erro", "bolso", f"Morreu com granadas no bolso",
+                    add(r, tk, "erro", "bolso", "Morreu com granadas no bolso",
                         f"Você morreu {lg} para {assassino}.{bolso} {ch}",
                         "Use a utilitária antes de pegar o duelo: uma granada guardada não ajuda o time depois que você morre.", *xy, antes, depois)
         # plant e defuse meus

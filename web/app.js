@@ -139,7 +139,7 @@
     const ult = P.slice(0, 10), ant = P.slice(10, 20);
     const a = medidas(ult), b = ant.length ? medidas(ant) : null;
     const wrap = el('div', 'ai-res');
-    const r1 = el('div', 'ai-box'); r1.append(el('h3', null, `Últimas ${ult.length} partidas`));
+    const r1 = el('div', 'ai-box'); r1.append(el('h3', null, ult.length === 1 ? 'Última partida' : `Últimas ${ult.length} partidas`));
     const fo = el('div', 'ai-forma');
     for (const r of [...ult]) { const i = el('i', resDe(r)); i.title = `${r.data} · ${r.mapa} ${r.placar}`; i.onclick = () => abrir(r.partida); fo.append(i); }
     r1.append(fo);
@@ -345,6 +345,86 @@
     return c;
   }
 
+  // ---------- assistente de boas-vindas (primeiro uso) ----------
+  const qtd = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  function assistente(box) {
+    const e = ST.e; const W = ST.wz || (ST.wz = { passo: 1, n: {}, sid: '', pasta: '' });
+    if (!W.n) W.n = {};
+    const c = el('div', 'wz');
+    c.append(el('h2', 'wz-h', 'Bem-vindo ao Analisador CS2'), el('div', 'wz-sub', 'Três passos e o programa passa a analisar as suas partidas sozinho, toda vez que você abrir.'));
+    const dots = el('div', 'wz-dots');
+    ['Suas demos', 'Quem é você', 'Analisar'].forEach((t, i) => { const d = el('span', 'wz-dot' + (W.passo === i + 1 ? ' on' : W.passo > i + 1 ? ' ok' : ''), `${W.passo > i + 1 ? '✓' : i + 1} ${t}`); dots.append(d); });
+    c.append(dots);
+    const corpo = el('div', 'wz-corpo'); c.append(corpo);
+    const rodape = el('div', 'wz-rod'); c.append(rodape);
+    const vai = (p) => { W.passo = p; dash.draw('app-inicio'); };
+    const exemplo = el('button', 'ai-linkb', 'Ainda não tenho demos: ver uma partida de exemplo'); exemplo.type = 'button';
+    exemplo.onclick = () => { exemplo.textContent = 'Abrindo o exemplo…'; api('/api/exemplo', { acao: 'instalar' }).then(() => { try { localStorage.setItem('cs-wz-fora', '1'); } catch (x) { /* */ } location.reload(); }); };
+    if (W.passo === 1) {
+      corpo.append(el('h3', null, '1. Onde ficam as suas demos?'));
+      const ops = el('div', 'wz-ops');
+      const pastas = [...new Set([...(e.sugestoes || []), ...(W.pasta && !(e.sugestoes || []).includes(W.pasta) ? [W.pasta] : [])])];
+      if (!W.pasta && pastas.length) W.pasta = pastas[0];
+      for (const p of pastas) {
+        if (W.n[p] == null) { W.n[p] = '…'; api('/api/contar_demos?pasta=' + encodeURIComponent(p)).then((r) => { W.n[p] = r.n; dash.draw('app-inicio'); }); }
+        const b = el('button', 'wz-op' + (W.pasta === p ? ' on' : '')); b.type = 'button';
+        b.append(el('b', null, W.n[p] === '…' ? 'contando…' : qtd(W.n[p], 'demo', 'demos')), el('span', null, p));
+        b.onclick = () => { W.pasta = p; dash.draw('app-inicio'); }; ops.append(b);
+      }
+      const outra = el('button', 'wz-op wz-outra'); outra.type = 'button'; outra.append(el('b', null, '📁 Outra pasta…'), el('span', null, 'escolher no computador'));
+      outra.onclick = () => api('/api/escolher_pasta', {}).then((r) => { if (r.pasta) { W.pasta = r.pasta; W.n[r.pasta] = null; dash.draw('app-inicio'); } });
+      ops.append(outra); corpo.append(ops);
+      if (!pastas.length) corpo.append(el('div', 'ai-dica', 'Não achei a pasta de demos da Steam neste PC. Ela costuma ficar em …\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\replays.'));
+      corpo.append(el('div', 'wz-dica', '💡 Para ter demos: no CS2, abra Assistir › Suas partidas e clique no botão de baixar de cada partida. Elas vão para a pasta csgo\\replays.'));
+      const seg = el('button', 'hr-b1', 'Continuar ›'); seg.type = 'button'; seg.disabled = !W.pasta; seg.onclick = () => vai(2);
+      rodape.append(exemplo, seg);
+    } else if (W.passo === 2) {
+      corpo.append(el('h3', null, '2. Quem é você nas partidas?'), el('div', 'ai-dica', 'É o que separa você dos outros 9 jogadores de cada demo.'));
+      const ops = el('div', 'wz-ops');
+      const contas = e.contas || [];
+      if (!W.sid && contas.length) W.sid = contas[0].steam_id;
+      for (const ct of contas) {
+        const b = el('button', 'wz-op' + (W.sid === ct.steam_id ? ' on' : '')); b.type = 'button';
+        b.append(el('b', null, ct.nome || ct.conta || 'Conta Steam'), el('span', null, `${ct.steam_id}${ct.recente ? ' · a última que entrou neste PC' : ''}`));
+        b.onclick = () => { W.sid = ct.steam_id; dash.draw('app-inicio'); }; ops.append(b);
+      }
+      corpo.append(ops);
+      const lab = el('label', 'ai-campo'); lab.append(el('span', 'ai-rot', contas.length ? 'Outra conta? Cole o link do seu perfil da Steam ou o Steam ID' : 'Cole o link do seu perfil da Steam ou o Steam ID (17 números, começa com 7656)'));
+      const inp = el('input', 'ai-in'); inp.placeholder = 'steamcommunity.com/profiles/7656… ou 7656…'; inp.value = contas.some((x) => x.steam_id === W.sid) ? '' : W.sid;
+      inp.oninput = () => { const v = steamId(inp.value); if (/^7656\d{13}$/.test(v)) { W.sid = v; ops.querySelectorAll('.wz-op').forEach((x) => x.classList.remove('on')); } };
+      lab.append(inp, el('span', 'ai-dica', 'Se o link do perfil tiver um nome no lugar do número (/id/…), pegue o número em steamid.io.')); corpo.append(lab);
+      const av = el('div', 'ai-erro');
+      const vol = el('button', 'ai-b', '‹ Voltar'); vol.type = 'button'; vol.onclick = () => vai(1);
+      const seg = el('button', 'hr-b1', 'Continuar ›'); seg.type = 'button';
+      seg.onclick = () => { if (!/^7656\d{13}$/.test(W.sid || '')) { av.textContent = 'Escolha uma conta ou cole um Steam ID válido.'; return; } vai(3); };
+      corpo.append(av); rodape.append(vol, seg);
+    } else {
+      const n = W.n[W.pasta];
+      corpo.append(el('h3', null, '3. Tudo pronto para analisar'));
+      const res = el('div', 'wz-res');
+      res.append(el('div', null, `📁 ${W.pasta}`), el('div', null, `👤 ${((e.contas || []).find((x) => x.steam_id === W.sid) || {}).nome || W.sid}`));
+      corpo.append(res, el('div', 'ai-dica', `${typeof n === 'number' ? qtd(n, 'demo encontrada', 'demos encontradas') + ' · ' : ''}cerca de 1 a 2 minutos por partida, a mais nova primeiro. Você pode usar o programa enquanto isso; as partidas aparecem conforme ficam prontas.`));
+      const vol = el('button', 'ai-b', '‹ Voltar'); vol.type = 'button'; vol.onclick = () => vai(2);
+      const ir = el('button', 'hr-b1', '▶ Analisar minhas partidas'); ir.type = 'button';
+      ir.onclick = () => { ir.disabled = true; ir.textContent = 'Começando…'; ST.rapido = Date.now() + 20000;
+        api('/api/config', { steam_id: W.sid, pasta_demos: W.pasta, pasta_pro: (e.config && e.config.pasta_pro) || '' }).then(() => api('/api/analisar', {})).then(() => { ST.wz = null; recarrega(); }); };
+      rodape.append(vol, ir);
+    }
+    box.append(c);
+  }
+  // telas sem partidas: um aviso no lugar do conteúdo vazio de cada aba
+  function vazios() {
+    if (ST.vaz) return; ST.vaz = true;
+    const abas = [...document.querySelectorAll('.abas button[data-para]')].map((b) => b.dataset.para).filter((a) => !['inicio', 'config'].includes(a));
+    const ult = [...document.querySelectorAll('.cs section[data-aba]')].pop();
+    for (const a of abas) {
+      const sec = el('section', 'card cs-vazio-card'); sec.dataset.aba = a; sec.hidden = !!document.querySelector(`.cs section[data-aba="${a}"][hidden]`);
+      sec.append(el('h2', null, 'Ainda não há partidas analisadas'), el('p', null, 'Assim que a primeira partida for analisada, esta tela se enche. Configure as suas demos no Início ou abra a partida de exemplo.'));
+      const b = el('button', 'hr-b1', 'Ir para o Início'); b.type = 'button'; b.onclick = () => window.abMostrar('inicio'); sec.append(b);
+      if (ult) ult.after(sec);
+    }
+  }
+
   dash.draw('app-inicio', (box) => {
     const e = ST.e;
     box.replaceChildren();
@@ -361,10 +441,13 @@
       if (at.erro) a.append(el('div', 'ai-erro', at.erro));
       box.append(a);
     }
-    if (!pronto) {
-      const w = el('div', 'ai-boas');
-      w.append(el('h3', null, 'Bem-vindo! Configure uma vez e pronto'), el('div', 'ai-dica', 'Depois disso, estes campos ficam guardados em ⚙ Configurações, no topo.'));
-      box.append(w); formulario(box, true); return;
+    const wzFora = (() => { try { return localStorage.getItem('cs-wz-fora') === '1'; } catch (x) { return false; } })();
+    if (!pronto && !(wzFora && e.exemplo)) { document.body.classList.add('cs-sem-partidas'); vazios(); assistente(box); return; }
+    if (e.exemplo && (!pronto || (dash.data('partidas').data || []).every((p) => p.exemplo))) {
+      const a = el('div', 'wz-ex');
+      a.append(el('b', null, '👀 Você está vendo uma partida de exemplo'), el('span', null, pronto ? ' (nomes trocados). Ela some sozinha quando a primeira partida sua terminar de ser analisada.' : ' (nomes trocados). Quando quiser, configure as suas demos: o programa analisa sozinho.'));
+      if (!pronto) { const b = el('button', 'hr-b1', 'Configurar minhas demos'); b.type = 'button'; b.onclick = () => { try { localStorage.removeItem('cs-wz-fora'); } catch (x) { /* */ } ST.wz = { passo: 1 }; dash.draw('app-inicio'); }; a.append(b); }
+      box.append(a);
     }
     // andamento (discreto: o selo no topo já avisa)
     const an = e.analise;
@@ -406,6 +489,8 @@
     if (window.csAba && todas.length && !todas.some((r) => String(r.partida) === String(window.csAba.partida))) {
       window.csAba.partida = String(todas[0].partida); for (const n of ['td-partida', 'lc-debrief', 'app-nota']) dash.draw(n);
     }
+    document.body.classList.toggle('cs-sem-partidas', !todas.length);
+    vazios();
     if (todas.length) resumo(box, todas);
     if (todas.length) facaPrimeiro(box);
     if (todas.length) paraTreinar(box);
@@ -2112,4 +2197,110 @@
     document.querySelectorAll('.neb-bt').forEach((b) => { b.textContent = NEB.on ? '🌫 Neblina de guerra: ligada' : '🌫 Neblina de guerra'; b.classList.toggle('on', NEB.on); });
     const st = window.rpSt; if (st && st.render) st.render();
   };
+})();
+
+// ---------- busca global (Ctrl+K), aviso de versão nova, "o que há de novo" e relatório de erro ----------
+(function () {
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const api = (u, corpo) => fetch(u, corpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) }).then((r) => r.json());
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const LSle = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const ROT_ABA = () => { const o = {}; document.querySelectorAll('.abas button[data-para]').forEach((b) => { o[b.dataset.para] = b.textContent.trim(); }); return o; };
+  const partidaAtual = () => (window.csAba && window.csAba.partida) || '';
+
+  // ---- busca
+  function itens(q) {
+    const out = []; const R = ROT_ABA();
+    const m = q.match(/round\s*(\d{1,2})/i) || q.match(/^r\s*(\d{1,2})$/i);
+    if (m) out.push({ ico: '▶', rot: `Round ${m[1]} da partida atual no replay`, sub: 'Replay 2D', go: () => { window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(+m[1], 0, +partidaAtual() || undefined, true); } });
+    const P = (dash.data('partidas').data || []);
+    for (const p of [...P].reverse()) {
+      out.push({ ico: '🎮', rot: `${p.mapa} · ${p.data || ''} · ${p.placar} ${p.resultado || ''}`, sub: 'Partida › abrir no replay', txt: `partida ${p.mapa} ${p.data} ${p.placar} ${p.resultado} replay`, go: () => { if (window.csAba) window.csAba.partida = String(p.partida); window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(1, 0, p.partida, true); } });
+      out.push({ ico: '📋', rot: `Debrief: ${p.mapa} · ${p.data || ''} · ${p.placar}`, sub: 'Partida › Debrief', txt: `debrief ${p.mapa} ${p.data} ${p.placar}`, go: () => window.csAbrirDebrief && window.csAbrirDebrief(p.partida) });
+    }
+    for (const sec of document.querySelectorAll('.cs section.card[data-aba]:not(.cs-vazio-card)')) {
+      const h = sec.querySelector('h2'); if (!h) continue; const a = sec.dataset.aba;
+      out.push({ ico: '📄', rot: h.textContent.trim(), sub: R[a] || a, go: () => { window.abMostrar(a); setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); } });
+    }
+    for (const [a, r] of Object.entries(R)) out.push({ ico: '🗂', rot: r, sub: 'Aba', go: () => window.abMostrar(a) });
+    for (const pl of LSle('cs-playlists-v1', [])) out.push({ ico: '🎞', rot: `Playlist: ${pl.nome}`, sub: `${(pl.itens || []).length} lances · Replay`, go: () => { window.abMostrar('replay'); setTimeout(() => { const s = document.querySelector('[data-draw="pl14-lista"]'); if (s) s.scrollIntoView({ behavior: 'smooth' }); }, 120); } });
+    for (const r of LSle('cs-recortes', [])) out.push({ ico: '★', rot: `Recorte: ${r.nome}`, sub: 'Comparar rounds', go: () => { window.abMostrar('comparar'); setTimeout(() => { const b = [...document.querySelectorAll('#comparar .cp-bt')].find((x) => x.textContent.includes(r.nome)); if (b) b.click(); }, 300); } });
+    const ts = norm(q).split(/\s+/).filter(Boolean);
+    if (!ts.length) return out.filter((x) => x.sub === 'Aba' || x.ico === '🎮').slice(0, 14);
+    return out.filter((x) => { const t = norm(`${x.rot} ${x.sub} ${x.txt || ''}`); return ts.every((w) => t.includes(w)); }).slice(0, 14);
+  }
+  let pal = null;
+  function abreBusca() {
+    if (pal) { pal.querySelector('input').focus(); return; }
+    pal = el('div', 'bk-fundo'); const c = el('div', 'bk'); c.setAttribute('role', 'dialog'); c.setAttribute('aria-label', 'Buscar');
+    const inp = el('input', 'bk-in'); inp.placeholder = 'Buscar telas, partidas, rounds, playlists… (ex.: "dust2", "round 14", "spray")';
+    const lst = el('div', 'bk-lst'); lst.setAttribute('role', 'listbox');
+    let sel = 0, L = [];
+    const fecha = () => { if (pal) pal.remove(); pal = null; };
+    const pinta = () => {
+      L = itens(inp.value); sel = Math.min(sel, Math.max(0, L.length - 1)); lst.replaceChildren();
+      L.forEach((x, i) => { const b = el('button', 'bk-it' + (i === sel ? ' on' : '')); b.type = 'button'; b.append(el('span', 'bk-ico', x.ico), el('span', 'bk-rot', x.rot), el('span', 'bk-sub', x.sub)); b.onclick = () => { fecha(); x.go(); }; b.onmouseenter = () => { sel = i; lst.querySelectorAll('.bk-it').forEach((y, j) => y.classList.toggle('on', j === i)); }; lst.append(b); });
+      if (!L.length) lst.append(el('div', 'bk-nada', 'Nada encontrado.'));
+    };
+    inp.oninput = () => { sel = 0; pinta(); };
+    inp.onkeydown = (ev) => {
+      if (ev.key === 'ArrowDown') { sel = Math.min(L.length - 1, sel + 1); pinta(); ev.preventDefault(); }
+      else if (ev.key === 'ArrowUp') { sel = Math.max(0, sel - 1); pinta(); ev.preventDefault(); }
+      else if (ev.key === 'Enter' && L[sel]) { const x = L[sel]; fecha(); x.go(); }
+      else if (ev.key === 'Escape') fecha();
+    };
+    c.append(inp, lst, el('div', 'bk-dica', '↑ ↓ escolher · Enter abrir · Esc fechar'));
+    pal.append(c); pal.onclick = (ev) => { if (ev.target === pal) fecha(); };
+    (document.querySelector('.cs') || document.body).append(pal); pinta(); inp.focus();
+  }
+  window.csBusca = abreBusca;
+  document.addEventListener('keydown', (ev) => { if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'k' || ev.key === 'K')) { ev.preventDefault(); abreBusca(); } });
+  const poeBotao = () => {
+    const nav = document.querySelector('.abas'); if (!nav || nav.querySelector('.bk-bt')) return;
+    const b = el('button', 'bk-bt', '🔍 Buscar'); b.type = 'button'; b.title = 'Buscar (Ctrl+K)'; b.onclick = abreBusca;
+    const k = el('kbd', null, 'Ctrl K'); b.append(k); nav.append(b);
+  };
+
+  // ---- aviso de versão nova (em qualquer aba) e "o que há de novo" depois de atualizar
+  let avisada = '';
+  const confere = () => api('/api/estado').then((e) => {
+    const at = e.atualizacao || {};
+    if (at.nova && avisada !== at.nova && !document.querySelector('.up-toast')) {
+      avisada = at.nova;
+      const t = el('div', 'up-toast'); t.setAttribute('role', 'status');
+      t.append(el('b', null, `Versão ${at.nova} disponível`), el('span', null, ` · você tem a ${e.versao}`));
+      const b = el('button', 'hr-b1', 'Atualizar agora'); b.type = 'button';
+      b.onclick = () => { b.disabled = true; b.textContent = 'Baixando…'; api('/api/atualizar', {}).then(() => { const tk = setInterval(() => api('/api/estado').then((x) => { const a = x.atualizacao || {}; b.textContent = a.erro ? 'Falhou' : `Baixando… ${a.progresso || 0}%`; if (a.erro) { clearInterval(tk); t.append(el('div', 'ai-erro', a.erro)); } }).catch(() => clearInterval(tk)), 1000); }); };
+      const x = el('button', 'mt2-x', '✕'); x.type = 'button'; x.title = 'Depois'; x.onclick = () => t.remove();
+      t.append(b, x); document.body.append(t);
+    }
+    const vista = LSle('cs-versao-vista', '');
+    if (e.versao && vista !== e.versao) {
+      try { localStorage.setItem('cs-versao-vista', JSON.stringify(e.versao)); } catch (x) { /* */ }
+      if (vista && window.CS_NOVIDADES) {
+        const m = el('div', 'bk-fundo'); const c = el('div', 'bk nv');
+        c.append(el('h2', null, `O que há de novo na ${e.versao}`));
+        const ul = el('div', 'nv-tx'); for (const lin of String(window.CS_NOVIDADES).split('\n')) { if (!lin.trim()) continue; ul.append(el(lin.startsWith('-') || lin.startsWith('  -') ? 'li' : 'p', null, lin.replace(/^\s*-\s*/, ''))); }
+        const ok = el('button', 'hr-b1', 'Entendi'); ok.type = 'button'; ok.onclick = () => m.remove();
+        c.append(ul, ok); m.append(c); m.onclick = (ev) => { if (ev.target === m) m.remove(); }; document.body.append(m);
+      }
+    }
+  }).catch(() => {});
+
+  // ---- relatório de erro na tela
+  let ultimoErro = 0;
+  const erro = (msg, pilha) => {
+    const det = `Analisador CS2 · ${navigator.userAgent}\n${new Date().toISOString()}\n${msg}\n${pilha || ''}`;
+    api('/api/erro_js', { msg: det }).catch(() => {});
+    if (Date.now() - ultimoErro < 15000) return; ultimoErro = Date.now();
+    const t = el('div', 'up-toast er'); t.setAttribute('role', 'alert');
+    t.append(el('b', null, 'Algo deu errado nesta tela.'), el('span', null, ' O resto do programa continua funcionando. O detalhe foi salvo no registro.'));
+    const cp = el('button', 'ai-b', 'Copiar detalhes'); cp.type = 'button'; cp.onclick = () => { try { navigator.clipboard.writeText(det); cp.textContent = '✓ Copiado'; } catch (x) { /* */ } };
+    const x = el('button', 'mt2-x', '✕'); x.type = 'button'; x.onclick = () => t.remove();
+    t.append(cp, x); document.body.append(t); setTimeout(() => t.remove(), 20000);
+  };
+  window.addEventListener('error', (ev) => { if (ev && ev.message && !/ResizeObserver/.test(ev.message)) erro(ev.message + ` (${ev.filename || ''}:${ev.lineno || ''})`, ev.error && ev.error.stack); });
+  window.addEventListener('unhandledrejection', (ev) => { const r = ev && ev.reason; if (r && /fetch|NetworkError|Failed to fetch/i.test(String(r))) return; erro('Promessa rejeitada: ' + String(r && r.message || r), r && r.stack); });
+
+  window.addEventListener('load', () => { poeBotao(); setTimeout(poeBotao, 1500); confere(); setInterval(confere, 6 * 3600 * 1000); });
 })();

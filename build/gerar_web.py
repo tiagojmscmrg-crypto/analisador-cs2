@@ -31,6 +31,9 @@ for m in MAPAS:
     if os.path.exists(f'{RADARES}/{m}.png'):
         shutil.copy(f'{RADARES}/{m}.png', f'{REC}/radares/{m}.png')
 shutil.copy('/home/claude/maps/map_data.json', f'{REC}/map_data.json')
+os.makedirs(f'{REC}/exemplo', exist_ok=True)
+for _f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exemplo')):  # partida de exemplo (nomes trocados)
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'exemplo', _f), f'{REC}/exemplo/{_f}')
 for _f in os.listdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpo')):  # contornos dos agentes (aba Mira)
     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpo', _f), f'{REC}/{_f}')
 shutil.copy('/_blob/0f55b949f27996840fd1ddc01e72df42', f'{REC}/icones.json')
@@ -53,6 +56,13 @@ AJUSTES = {  # textos do painel online que citam telas que o programa não tem
     "'🔇 Sem gravação alinhada desta partida: o treino é só visual. Para ouvir, alinhe uma gravação em Sons do lance.'": "'O treino é só visual: o replay mostra o que o seu time via até a pausa.'",
     "`sua média nas 15: ": "`sua média nas partidas: ",
     "st.img.attr('href', RP_RADARES[D.meta.radar] || '');": "st.img.attr('href', RP_RADARES[D.meta.radar] || ('/radar/' + D.meta.radar + '.png'));",
+    # no programa: 4 grupos no topo (Início, Partida, Estudar, Táticas) e ⚙
+    """    { titulo: 'Estatísticas', abas: [['placar', 'Placar'], ['economia', 'Economia'], ['util', 'Utilitárias'], ['nota', 'Nota por round']] },
+    { titulo: 'Duelos e mapa', abas: [['duelos', 'Duelos'], ['mapa', 'Mapa de erros e acertos']] },
+    { titulo: 'Execs e táticas', abas: [['execs', 'Execs e táticas'], ['lineups', 'Lineups'], ['prancheta', 'Prancheta']] },""":
+    """    { titulo: 'Partida', abas: [['debrief', 'Debrief'], ['replay', 'Replay 2D'], ['placar', 'Placar'], ['economia', 'Economia'], ['util', 'Utilitárias'], ['nota', 'Nota por round']] },
+    { titulo: 'Estudar', abas: [['comparar', 'Comparar rounds'], ['treino', 'Treinar decisões'], ['mira', 'Mira'], ['duelos', 'Duelos'], ['mapa', 'Mapa de erros e acertos'], ['evolucao', 'Evolução']] },
+    { titulo: 'Táticas', abas: [['execs', 'Execs e táticas'], ['lineups', 'Lineups'], ['prancheta', 'Prancheta']] },""",
 }
 
 
@@ -67,6 +77,8 @@ def troca_blobs(t):
 
 
 # ---------- scripts e estilos do painel ----------
+_NOV = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'NOVIDADES.md'), encoding='utf-8').read()
+open(os.path.join(WEB, 'novidades.js'), 'w', encoding='utf-8').write('window.CS_NOVIDADES = ' + json.dumps(_NOV, ensure_ascii=False) + ';')
 SCRIPTS = ['mapas.js', 'cs_callouts_mw.js', 'compat.js', 'apelidos.js', 'guias.js', 'replay3.js', 'coach.js', 'onda1.js', 'mira.js', 'abas.js'] + \
           [f'onda{i}.js' for i in range(2, 19)]
 for s in SCRIPTS:
@@ -208,7 +220,7 @@ window.CS_RADAR_FB = { ''' + ", ".join(f"{m}: '/radar/{m}.png'" for m in MAPAS) 
 '''
 html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css">' + corpo +
         '<script src="/web/js/d3.min.js"></script>' + ''.join(f'<script src="/web/js/{s}"></script>' for s in SCRIPTS) +
-        '<script src="/web/app.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
+        '<script src="/web/novidades.js"></script><script src="/web/app.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
         'document.querySelectorAll(".abas button").forEach((b)=>{b.onclick=()=>window.abMostrar(b.dataset.para);});})();'
         'abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
 open(os.path.join(WEB, 'index.html'), 'w', encoding='utf-8').write(html)

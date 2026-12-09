@@ -98,3 +98,29 @@ def pastas_sugeridas():
 def criar_pasta_pro():
     os.makedirs(PASTA_PRO, exist_ok=True)
     return PASTA_PRO
+
+
+def contas_steam():
+    """Contas que já entraram na Steam neste PC (config/loginusers.vdf): Steam ID e nome, a mais recente primeiro."""
+    out, vistos = [], set()
+    for raiz in _bibliotecas_steam():
+        arq = os.path.join(raiz, 'config', 'loginusers.vdf')
+        try:
+            txt = open(arq, encoding='utf-8', errors='ignore').read()
+        except OSError:
+            continue
+        for m in re.finditer(r'"(7656\d{13})"\s*\{([^}]*)\}', txt):
+            sid, corpo = m.group(1), m.group(2)
+            if sid in vistos:
+                continue
+            vistos.add(sid)
+            campo = lambda k: (re.search(rf'"{k}"\s+"([^"]*)"', corpo, re.I) or [None, ''])[1]  # noqa: E731
+            out.append(dict(steam_id=sid, nome=campo('PersonaName'), conta=campo('AccountName'), recente=campo('MostRecent') == '1'))
+    return sorted(out, key=lambda c: not c['recente'])
+
+
+def contar_demos(p):
+    try:
+        return sum(1 for a in os.listdir(p) if a.lower().endswith('.dem'))
+    except OSError:
+        return 0

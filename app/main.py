@@ -28,7 +28,10 @@ def main():
         for u in ['', 'api/estado', 'api/dados/replays_pro', 'api/dados/rp_901', 'web/js/replay3.js', 'radar/de_nuke.png', 'recursos/icones.json']:
             with urllib.request.urlopen(url + u, timeout=20) as r:
                 print('TESTE', u or '/', r.status, len(r.read()))
-        import webview  # noqa: F401
+        from app.motor.recursos import recurso
+        assert os.path.exists(recurso('exemplo', 'rp.json')), 'falta a partida de exemplo'
+        print('TESTE exemplo ok')
+        import webview as _wv  # noqa: F401
         import polars  # noqa: F401  (o leitor de demos precisa dele)
         import pyarrow  # noqa: F401
         print('TESTE OK')

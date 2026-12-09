@@ -1,0 +1,27 @@
+# Teste de fumaça a cada envio: instala a partida de exemplo, sobe o servidor e abre todas as abas sem janela.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  painel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt playwright pyflakes
+          python -m playwright install --with-deps chromium
+      - name: Código Python sem erros óbvios
+        run: python -m pyflakes app/ | grep -v "imported but unused" | (! grep .)
+      - name: Painel com a partida de exemplo
+        run: python tests/test_painel.py

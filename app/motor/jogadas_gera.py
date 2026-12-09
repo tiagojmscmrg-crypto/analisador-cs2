@@ -56,7 +56,7 @@ def zona(rad, x, y, lw):
 def gera_demo(D):
     k, rad = D['k'], D['radar']; pref = f'rp/pro/p{k}'
     fr = pd.read_csv(pref + '_frames.csv'); jg = pd.read_csv(pref + '_jogadores.csv'); jg['nome'] = jg.nome.str.strip()
-    N = dict(zip(jg.p, jg.nome)); time_de = {n: t for t, ns in D['times'].items() for n in ns}
+    N = dict(zip(jg.p, jg.nome))
     ev = pd.read_csv(pref + '_eventos.csv'); ut = pd.read_csv(pref + '_util.csv'); es = pd.read_csv(pref + '_estado.csv')
     ev['a'] = ev.a.astype(str).str.strip(); ev['v'] = ev.v.astype(str).str.strip()
     # vencedor de cada round, pelo lado de cada time
@@ -153,7 +153,6 @@ def gera_demo(D):
             fnome = {n.lower(): n for n in [N[p] for p in ps]}
             med = medir(k, r, fnome, limites)
             etapas = []
-            ini = 0.0
             for (eid, tit, t0), (_, t1) in zip(marcos, limites):
                 m = med[eid]
                 partes = []

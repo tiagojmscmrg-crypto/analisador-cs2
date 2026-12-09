@@ -83,7 +83,7 @@ def _dems_do_zip(z, destino):
 
 
 def _falta_deb(d):
-    return d.get('estado') == 'ok' and not d.get('pro') and d.get('motor', 0) >= MOTOR and int(d.get('deb') or 0) < DEB and d.get('deb_tent', 0) < CORRECOES \
+    return d.get('estado') == 'ok' and not d.get('pro') and not d.get('exemplo') and d.get('motor', 0) >= MOTOR and int(d.get('deb') or 0) < DEB and d.get('deb_tent', 0) < CORRECOES \
         and (d.get('linha') or {}).get('kills') is not None  # só partidas em que o jogador está
 
 
@@ -265,7 +265,10 @@ def partidas():
     """Partidas do jogador da mais antiga para a mais nova. Arquivo copiado perde a data original:
     nesse caso a data é estimada pela partida seguinte (marcada com data_aprox)."""
     ix = ler_indice()
-    P = sorted([dict(d['linha']) for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')], key=_ordem)
+    ok = [d for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')]
+    if any(not d.get('exemplo') for d in ok):  # a partida de exemplo some quando chega a primeira partida de verdade
+        ok = [d for d in ok if not d.get('exemplo')]
+    P = sorted([dict(d['linha']) for d in ok], key=_ordem)
     menor = None
     for r in reversed(P):
         t = _ts(r)
@@ -302,3 +305,36 @@ def replays_pro():
 def erros():
     ix = ler_indice()
     return [dict(arquivo=d.get('arquivo', '?'), erro=d.get('erro', '')) for d in ix['demos'].values() if d.get('estado') == 'erro']
+
+
+EXEMPLO = 'exemplo'
+
+
+def instalar_exemplo():
+    """Copia a partida de exemplo (nomes trocados) para a pasta de dados, para ver o programa antes de ter demos."""
+    from .motor.recursos import recurso
+    pasta = config.pasta_dados()
+    os.makedirs(os.path.join(pasta, 'rp'), exist_ok=True)
+    ent = json.load(open(recurso('exemplo', 'entrada.json'), encoding='utf-8'))
+    k = ent['k']
+    shutil.copy(recurso('exemplo', 'rp.json'), os.path.join(pasta, 'rp', f'rp_{k}.json'))
+    shutil.copy(recurso('exemplo', 'deb.json'), os.path.join(pasta, 'rp', f'deb_{k}.json'))
+    ent.update(estado='ok', exemplo=True, deb=DEB, motor=MOTOR, deb_tent=0)
+    ix = ler_indice()
+    ix['demos'][EXEMPLO] = ent
+    _salva_indice(ix)
+    return True
+
+
+def remover_exemplo():
+    pasta = config.pasta_dados()
+    ix = ler_indice()
+    ent = ix['demos'].pop(EXEMPLO, None)
+    _salva_indice(ix)
+    if ent:
+        for n in ('rp', 'deb'):
+            try:
+                os.remove(os.path.join(pasta, 'rp', f"{n}_{ent['k']}.json"))
+            except OSError:
+                pass
+    return True

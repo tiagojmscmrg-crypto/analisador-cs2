@@ -137,6 +137,19 @@ def _agrupa_lineups(L):
     return L
 
 
+_CONTAS = {}
+
+
+def _contas():
+    import time as _t
+    if _t.time() - _CONTAS.get('t', 0) > 60:
+        try:
+            _CONTAS.update(t=_t.time(), v=config.contas_steam())
+        except Exception:
+            _CONTAS.update(t=_t.time(), v=[])
+    return _CONTAS['v']
+
+
 def _deb(nome):
     """Junta o Debrief de todas as partidas (rp/deb_<k>.json) num conjunto só."""
     pd_ = config.pasta_dados()
@@ -227,7 +240,7 @@ def _dados(nome):
         k = int(nome[3:])
         if k == 901:
             return recurso('pro_901.json')  # demo de exemplo que vem com o programa
-        p = os.path.join(pd_, 'rp', 'pro', f'compacto_{k}.json') if k >= 900 else os.path.join(pd_, 'rp', f'rp_{k}.json')
+        p = os.path.join(pd_, 'rp', 'pro', f'compacto_{k}.json') if 900 <= k < 9000 else os.path.join(pd_, 'rp', f'rp_{k}.json')
         if not os.path.exists(p):
             return None
         try:  # arquivo grande: vai direto do disco (os antigos, gravados fora do UTF-8, são convertidos antes)
@@ -293,7 +306,10 @@ class H(BaseHTTPRequestHandler):
             return self._env(200, dict(versao=VERSAO, config=c, analise=analisador.ESTADO, atualizacao=atualizador.ESTADO,
                                        pendentes=len(analisador.pendentes()) if not analisador.ESTADO['rodando'] else None,
                                        erros=analisador.erros(), sugestoes=config.pastas_sugeridas(), pasta_pro_sugerida=config.PASTA_PRO,
-                                       dados=config.pasta_dados()))
+                                       dados=config.pasta_dados(), contas=_contas(), exemplo=analisador.EXEMPLO in analisador.ler_indice()['demos']))
+        if p == '/api/contar_demos':
+            q = urllib.parse.parse_qs(u.query)
+            return self._env(200, {'n': config.contar_demos((q.get('pasta') or [''])[0])})
         if p == '/api/atualizacao':
             return self._env(200, atualizador.verificar())
         return self._env(404, {'erro': 'não encontrado'})
@@ -330,6 +346,11 @@ class H(BaseHTTPRequestHandler):
             corpo = {}
         if p == '/api/config':
             return self._env(200, config.salvar(corpo))
+        if p == '/api/exemplo':
+            return self._env(200, {'ok': analisador.remover_exemplo() if corpo.get('acao') == 'remover' else analisador.instalar_exemplo()})
+        if p == '/api/erro_js':  # erro na tela: vai para o registro.txt
+            print('ERRO NA TELA:', str(corpo.get('msg', ''))[:2000])
+            return self._env(200, {'ok': True})
         if p == '/api/analisar':
             return self._env(200, {'iniciou': analisador.analisar_tudo()})
         if p == '/api/atualizar':
