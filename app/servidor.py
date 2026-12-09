@@ -187,7 +187,7 @@ def _dados(nome):
     if m_:  # um round completo (Comparar rounds, A/B)
         from . import estudo
         return estudo.round_detalhe(int(m_.group(1)), int(m_.group(2)), pd_)
-    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas', 'oportunidades', 'trilhas_pro', 'faceit'):  # telas de estudo
+    if nome in ('reacao', 'situacoes', 'quando', 'mortes_treino', 'rounds_busca', 'trilhas', 'oportunidades', 'trilhas_pro', 'faceit', 'leitura', 'quiz_eco'):  # telas de estudo
         from . import estudo, notas
         P = analisador.partidas()
         if nome == 'rounds_busca':
@@ -196,6 +196,10 @@ def _dados(nome):
             return estudo.trilhas(P, config.pasta_dados())
         if nome == 'trilhas_pro':
             return estudo.trilhas_pro(_exemplo('replays_pro_exemplo.json', []) + analisador.replays_pro(), config.pasta_dados())
+        if nome == 'leitura':
+            return estudo.leitura(_deb, P, config.pasta_dados())
+        if nome == 'quiz_eco':
+            return estudo.quiz_economia(_deb, P, config.pasta_dados())
         if nome == 'faceit':
             from . import faceit
             return faceit.partidas(P)

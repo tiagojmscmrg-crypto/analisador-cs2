@@ -509,3 +509,200 @@ def trilhas_pro(pros, pasta):
         rows += _PRO[k][1]
         gran += _PRO[k][2]
     return dict(rows=rows, gran=gran)
+
+
+# ---------------------------------------------------------------- leitura dos adversários e do seu time
+def _lugar(radar, p):
+    if not p:
+        return ''
+    try:
+        from .motor import lugares
+        return (lugares.nome(radar, p[0], p[1]) or '').replace('no ', '', 1)
+    except Exception:
+        return ''
+
+
+def _pts(s):
+    return [tuple(map(float, q.split(','))) if q else None for q in str(s or '').split(';')]
+
+
+def _em(pts, t):
+    """Posição no segundo t (ou a última conhecida antes dele)."""
+    for i in range(min(int(t), len(pts) - 1), -1, -1):
+        if pts[i]:
+            return pts[i]
+    return None
+
+
+def leitura(D, partidas, pasta):
+    """Por partida: o perfil de cada adversário e o ritmo, a previsibilidade e os fakes do seu time."""
+    from .motor.mapdata import MD
+    eu_nome = {int(x['partida']): x['nome'] for x in D('placar') if _b(x.get('eu'))}
+    rdeb = {(int(r['partida']), int(r['r'])): r for r in D('rounds_deb')}
+    kills = _por_round([k for k in D('kills_all') if _b(k.get('valida')) and not _b(k.get('pos_round'))])
+    gran = defaultdict(list)
+    for g in D('gran_efeito'):
+        gran[int(g['partida'])].append(g)
+    adv_out, time_out = [], []
+    # centro de cada bomb (média dos plants vistos em todas as partidas do mapa): para saber para que bomb foi cada granada
+    soma = defaultdict(lambda: [0.0, 0.0, 0])
+    for p in partidas:
+        rp_ = _rp(int(p['partida']), pasta)
+        if not rp_:
+            continue
+        for r_, xy in rp_['plant'].items():
+            st_ = _site(rp_['radar'], xy)
+            if st_:
+                q = soma[(rp_['radar'], st_)]
+                q[0] += xy[0]
+                q[1] += xy[1]
+                q[2] += 1
+    centro = {k_: (v[0] / v[2], v[1] / v[2]) for k_, v in soma.items() if v[2]}
+    for p in partidas:
+        kp = int(p['partida'])
+        rp = _rp(kp, pasta)
+        if not rp or kp not in eu_nome:
+            continue
+        radar = rp['radar']
+        esc = float(MD.get(radar, {}).get('scale', 5)) * 0.0254
+        rounds = sorted(rp['trilha'])
+        meu_lado = {r: (rdeb.get((kp, r)) or {}).get('lado', '') for r in rounds}
+        ganhou = {r: _b((rdeb.get((kp, r)) or {}).get('ganhou')) for r in rounds}
+        # ---- adversários
+        jog = defaultdict(dict)  # nome -> r -> pts
+        for r in rounds:
+            for c in rp['advs'].get(r, []):
+                n, s_ = c.split('|', 1)
+                jog[n][r] = _pts(s_)
+        for n, R in jog.items():
+            por_lado = defaultdict(list)  # lado dele -> [(r, lugar aos 25 s)]
+            contatos, abertura, rot_sim, rot_n = [], 0, 0, 0
+            pos_2v = []
+            for r, pts in sorted(R.items()):
+                lado = 'TR' if meu_lado.get(r) == 'CT' else 'CT' if meu_lado.get(r) == 'TR' else ''
+                lg = _lugar(radar, _em(pts, 25))
+                if lg:
+                    por_lado[lado].append((r, lg))
+                ks = sorted(kills.get((kp, r), []), key=lambda k: float(k['t']))
+                meu = [float(k['t']) for k in ks if n in (k['a'], k['v'])]
+                if meu:
+                    contatos.append((r, meu[0]))
+                if ks and n in (ks[0]['a'], ks[0]['v']):
+                    abertura += 1
+                # rotação (ele no CT): primeiro contato do time dele longe dele -> andou mais de 15 m nos 10 s seguintes?
+                if lado == 'CT' and ks:
+                    k0 = next((k for k in ks if k['a'] != n and k['v'] != n), None)
+                    if k0 is not None:
+                        t0 = float(k0['t'])
+                        a, b = _em(pts, t0), _em(pts, t0 + 10)
+                        if a and b and int(t0) < len(pts) and pts[min(int(t0), len(pts) - 1)]:
+                            rot_n += 1
+                            if ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 * esc > 15:
+                                rot_sim += 1
+                # o time dele vinha de 2 vitórias seguidas?
+                if r >= 3 and not ganhou.get(r - 1, True) and not ganhou.get(r - 2, True):
+                    pos_2v.append(r)
+            zonas = {}
+            prev = None
+            for lado, L in por_lado.items():
+                if not L:
+                    continue
+                cont = defaultdict(int)
+                for _, lg in L:
+                    cont[lg] += 1
+                top, nt = max(cont.items(), key=lambda x: x[1])
+                ini = [lg for _, lg in L[:4]]
+                ini_top = max(set(ini), key=ini.count) if ini else ''
+                resto = [lg for _, lg in L[4:]]
+                zonas[lado] = dict(lugar=top, n=nt, total=len(L), ini=ini_top, repetiu=sum(1 for x in resto if x == ini_top), resto=len(resto),
+                                   rounds=[r for r, lg in L if lg == top][:6])
+                prev = (prev or 0) + (sum(1 for x in resto if x == ini_top) / len(resto) if resto else 0)
+            cs = [t for _, t in contatos]
+            c2 = [t for r, t in contatos if r in pos_2v]
+            outros = [t for r, t in contatos if r not in pos_2v]
+            gs = defaultdict(int)
+            for g in gran[kp]:
+                if g.get('quem') == n and g.get('destino'):
+                    gs[(g['tipo'], g['destino'])] += 1
+            g_top = max(gs.items(), key=lambda x: x[1]) if gs else None
+            med = sorted(cs)[len(cs) // 2] if cs else None
+            adv_out.append(dict(partida=kp, mapa=p.get('mapa', ''), nome=n, rounds=len(R), contato=round(med, 1) if med is not None else None,
+                                abertura=abertura, estilo='agressivo' if (med is not None and med < 30) or abertura >= max(3, len(R) * 0.25) else 'passivo',
+                                zonas=zonas, rot_sim=rot_sim, rot_n=rot_n,
+                                gran=dict(tipo=g_top[0][0], destino=g_top[0][1], n=g_top[1]) if g_top and g_top[1] >= 2 else None,
+                                apos_2v=round(sum(c2) / len(c2), 1) if len(c2) >= 2 else None, normal=round(sum(outros) / len(outros), 1) if len(outros) >= 2 else None,
+                                exemplo={lado: z['rounds'] for lado, z in zonas.items()}))
+        # ---- seu time: ritmo, previsibilidade e fakes
+        linha = []
+        for r in rounds:
+            rd = rdeb.get((kp, r)) or {}
+            ks = sorted(kills.get((kp, r), []), key=lambda k: float(k['t']))
+            t1 = float(ks[0]['t']) if ks else None
+            pl = _n(rd.get('plant'))
+            lado = rd.get('lado', '')
+            ritmo = ''
+            if lado == 'TR':
+                if pl is not None:
+                    ritmo = 'rápido' if pl < 50 else 'lento' if pl > 70 else 'médio'
+                else:
+                    ritmo = 'rápido' if t1 is not None and t1 < 20 else 'lento' if t1 is None or t1 > 45 else 'médio'
+            # granadas do seu time no TR: bomb de cada uma antes do plant
+            sites = defaultdict(int)
+            for g in gran[kp]:
+                if int(g['r']) == r and g.get('lado') == 'TR' and lado == 'TR' and (pl is None or float(g['t']) < pl):
+                    gx, gy = float(g['x']), float(g['y'])
+                    st = _site(radar, (gx, gy))
+                    if not st:  # perto (até 25 m) do centro de um bomb já visto neste mapa
+                        dd = [(((gx - c_[0]) ** 2 + (gy - c_[1]) ** 2) ** 0.5 * esc, s_) for (rd_, s_), c_ in centro.items() if rd_ == radar]
+                        dd = [x_ for x_ in dd if x_[0] <= 25]
+                        st = min(dd)[1] if dd else ''
+                    if st:
+                        sites[st] += 1
+            site_pl = _site(radar, rp['plant'].get(r))
+            fake = bool(site_pl and sites and any(s_ != site_pl and n_ >= 2 for s_, n_ in sites.items()))
+            eu_lg = _lugar(radar, _em(_pts(rp['trilha'][r][0]), 25))
+            linha.append(dict(r=r, lado=lado, ganhou=ganhou.get(r), t1=t1, plant=pl, site=site_pl, ritmo=ritmo, fake=fake,
+                              gran_sites=dict(sites), eu_lugar=eu_lg))
+        # depois de 2 rounds lentos, um rápido ganha?
+        tr = [x for x in linha if x['lado'] == 'TR']
+        quebra = [tr[i] for i in range(2, len(tr)) if tr[i]['ritmo'] == 'rápido' and tr[i - 1]['ritmo'] == tr[i - 2]['ritmo'] == 'lento']
+        prev = {}
+        for lado in ('CT', 'TR'):
+            ls = [x['eu_lugar'] for x in linha if x['lado'] == lado and x['eu_lugar']]
+            if ls:
+                top = max(set(ls), key=ls.count)
+                prev[lado] = dict(lugar=top, n=ls.count(top), total=len(ls))
+        time_out.append(dict(partida=kp, mapa=p.get('mapa', ''), rounds=linha, quebra=dict(n=len(quebra), ganhos=sum(1 for x in quebra if x['ganhou'])),
+                             fakes=dict(n=sum(1 for x in tr if x['fake']), ganhos=sum(1 for x in tr if x['fake'] and x['ganhou'])), previsivel=prev))
+    return dict(adversarios=adv_out, time=time_out)
+
+
+def quiz_economia(D, partidas, pasta):
+    """Rounds para adivinhar a compra do adversário: o que se sabia antes do round e, para revelar, a compra e onde jogaram."""
+    eco = defaultdict(dict)
+    for e in D('economia'):
+        eco[(int(e['partida']), int(e['r']))][e['time']] = e
+    out = []
+    pm = {int(p['partida']): p for p in partidas}
+    for (kp, r), E in sorted(eco.items()):
+        if r in (1, 13) or 'adv' not in E or kp not in pm:  # pistol não vale
+            continue
+        a = E['adv']
+        ant = [eco.get((kp, r - i), {}).get('adv') for i in (1, 2, 3)]
+        perdas = 0
+        for x in ant:
+            if x is None or x.get('venceu'):
+                break
+            perdas += 1
+        rp = _rp(kp, pasta) or {}
+        pos = []
+        for c in (rp.get('advs') or {}).get(r, []):
+            n, s_ = c.split('|', 1)
+            q = _em(_pts(s_), 20)
+            if q:
+                pos.append([round(q[0]), round(q[1]), n])
+        resp = 'eco' if a['tipo'] == 'eco' else 'cheia' if a['tipo'] == 'full' else 'force'
+        out.append(dict(partida=kp, mapa=pm[kp].get('mapa', ''), radar=rp.get('radar', ''), r=r, lado_adv=a['lado'],
+                        ant_tipo=(ant[0] or {}).get('tipo'), ant_venceu=(ant[0] or {}).get('venceu'), ant_eq=(ant[0] or {}).get('eq'),
+                        ant_din=(ant[0] or {}).get('dinheiro'), perdas=perdas, resposta=resp, eq=a['eq'], pos=pos))
+    return out

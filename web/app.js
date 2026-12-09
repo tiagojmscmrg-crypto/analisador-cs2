@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit', 'leitura', 'quiz_eco']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -2138,6 +2138,112 @@
     try { desenhaSelecao(st, T); fichaCoach(st, T); } catch (e) { /* */ }
     return r;
   };
+
+  // ---------- Leitura dos adversários (Debrief) ----------
+  const LADO_N = { CT: 'CT', TR: 'TR' };
+  dash.draw('app-leitura-adv', (box) => {
+    const L = dash.data('leitura');
+    if (L.status !== 'ok' || !L.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const k = +partidaAtual();
+    const as = L.data.adversarios.filter((a) => +a.partida === k);
+    if (!as.length) { box.append(el('p', 'note', 'Sem dados dos adversários nesta partida.')); return; }
+    const prev = (a) => Object.values(a.zonas).reduce((s, z) => s + z.n / Math.max(1, z.total), 0) / Math.max(1, Object.keys(a.zonas).length);
+    const mais = [...as].sort((a, b) => prev(b) - prev(a))[0];
+    box.append(el('div', 'cr-cont', null));
+    box.lastChild.append(el('b', null, `Mais previsível: ${mais.nome}`), el('span', 'ai-dica', ` · ${Object.entries(mais.zonas).map(([l, z]) => `${l}: ${z.lugar} em ${z.n} de ${z.total} rounds`).join(' · ')}`));
+    const grade = el('div', 'la-grade');
+    for (const a of as) {
+      const c = el('div', 'la-card');
+      const h = el('div', 'la-h'); h.append(el('b', null, a.nome), el('span', 'la-est ' + (a.estilo === 'agressivo' ? 'ag' : 'pa'), a.estilo === 'agressivo' ? 'agressivo' : 'passivo'));
+      c.append(h);
+      c.append(el('div', 'la-l', `1º contato em média aos ${a.contato == null ? '—' : fmt(a.contato, 0) + ' s'} · esteve na 1ª kill do round em ${a.abertura} de ${a.rounds}`));
+      for (const [lado, z] of Object.entries(a.zonas)) {
+        const lin = el('div', 'la-l');
+        lin.append(el('span', 'la-lado ' + lado.toLowerCase(), LADO_N[lado] || lado), document.createTextNode(` aos 25 s: ${z.lugar} em ${z.n} de ${z.total}`));
+        if (z.resto) lin.append(el('span', 'ai-dica', ` · nos 4 primeiros rounds ficou mais em ${z.ini}; repetiu depois em ${z.repetiu} de ${z.resto}`));
+        const rs = el('span', 'la-rs'); for (const r of z.rounds) { const b = el('button', 'la-r', `R${r}`); b.type = 'button'; b.title = 'Ver este round aos 20 s'; b.onclick = () => verReplay(a.partida, r, 20); rs.append(b); } lin.append(rs);
+        c.append(lin);
+      }
+      if (a.rot_n) c.append(el('div', 'la-l', `Como CT, saiu do lugar (mais de 15 m em 10 s) em ${a.rot_sim} de ${a.rot_n} vezes em que o time dele fez o primeiro contato longe dele${a.rot_sim / a.rot_n >= 0.6 ? ' · rotaciona rápido: um fake pode puxá-lo' : a.rot_sim / a.rot_n <= 0.3 ? ' · fica ancorado' : ''}`));
+      if (a.gran) c.append(el('div', 'la-l', `Granada que repete: ${a.gran.tipo} em ${a.gran.destino} (${a.gran.n}x)`));
+      if (a.apos_2v != null && a.normal != null) { const dif = a.normal - a.apos_2v; c.append(el('div', 'la-l' + (dif > 8 ? ' la-alerta' : ''), `Depois de 2 vitórias seguidas do time dele: contato aos ${fmt(a.apos_2v, 0)} s (nos outros rounds, ${fmt(a.normal, 0)} s)${dif > 8 ? ' · vem mais cedo quando está confiante: dá para esperar ele no ângulo' : ''}`)); }
+      grade.append(c);
+    }
+    box.append(grade, el('p', 'note', 'Posição aos 25 s de cada round, primeiro contato (primeira kill ou morte dele) e granadas que ele lançou mais de uma vez para o mesmo lugar. "Repetiu depois" compara os 4 primeiros rounds de cada lado com o resto. São padrões desta partida: com poucos rounds, trate como pista, não como certeza.'));
+  });
+
+  // ---------- Como seria jogar contra vocês (Evolução) ----------
+  dash.draw('app-contra-nos', (box) => {
+    const L = dash.data('leitura');
+    if (L.status !== 'ok' || !L.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const k = +partidaAtual();
+    const T = L.data.time.find((x) => +x.partida === k);
+    if (!T) { box.append(el('p', 'note', 'Sem dados desta partida.')); return; }
+    const tot = L.data.time.reduce((o, x) => ({ qn: o.qn + x.quebra.n, qg: o.qg + x.quebra.ganhos, fn: o.fn + x.fakes.n, fg: o.fg + x.fakes.ganhos }), { qn: 0, qg: 0, fn: 0, fg: 0 });
+    const tl = el('div', 'rc-top');
+    const kpi = (rot, v, sub) => { const c = el('div', 'ai-kpi'); c.append(el('div', 'ai-kpi-l', rot), el('div', 'ai-kpi-v', v)); if (sub) c.append(el('div', 'ai-dica', sub)); tl.append(c); };
+    for (const [lado, z] of Object.entries(T.previsivel)) kpi(`Você como ${lado} aos 25 s`, `${z.lugar}`, `em ${z.n} de ${z.total} rounds${z.n / z.total >= 0.6 ? ' · bem previsível' : ''}`);
+    kpi('Round rápido depois de 2 lentos (TR)', tot.qn ? `${tot.qg} de ${tot.qn}` : '—', 'vitórias, em todas as partidas');
+    kpi('Fakes (TR)', tot.fn ? `${tot.fg} de ${tot.fn}` : '—', 'granadas num bomb e plant no outro · vitórias, em todas as partidas');
+    box.append(tl);
+    const tr = T.rounds.filter((x) => x.lado === 'TR');
+    if (tr.length) {
+      box.append(el('h3', 'ev-h3', 'Ritmo dos rounds de TR nesta partida'));
+      const fx = el('div', 'cn-fx');
+      for (const x of tr) {
+        const b = el('button', 'cn-r ' + (x.ritmo === 'rápido' ? 'ra' : x.ritmo === 'lento' ? 'le' : 'me') + (x.ganhou ? ' v' : ' d')); b.type = 'button';
+        b.append(el('b', null, `R${x.r}`), el('span', null, x.ritmo || '—'), el('span', 'ai-dica', `${x.t1 != null ? `1º contato ${fmt(x.t1, 0)} s` : 'sem contato'}${x.plant != null ? ` · plant ${fmt(x.plant, 0)} s ${x.site}` : ''}`), el('span', 'cn-res', `${x.ganhou ? 'V' : 'D'}${x.fake ? ' · fake' : ''}`));
+        b.title = x.fake ? `Granadas do time em: ${Object.entries(x.gran_sites).map(([s_, n]) => `${s_} (${n})`).join(', ')} · plant no ${x.site}` : '';
+        b.onclick = () => verReplay(k, x.r, 0); fx.append(b);
+      }
+      box.append(fx);
+      const seq = tr.map((x) => x.ritmo).filter(Boolean);
+      let maior = 0, cur = 0; for (let i = 0; i < seq.length; i++) { cur = i && seq[i] === seq[i - 1] ? cur + 1 : 1; maior = Math.max(maior, cur); }
+      if (maior >= 4) box.append(el('div', 'mt-causa', `💡 ${maior} rounds seguidos no mesmo ritmo. Alternar (um rápido depois de vários lentos) pega os CTs ainda arrumando as granadas.`));
+    }
+    box.append(el('p', 'note', 'Rápido = plant antes de 50 s (sem plant: contato antes de 20 s); lento = plant depois de 70 s (sem plant: contato depois de 45 s). Fake = 2 ou mais granadas do seu time num bomb antes do plant e plant no outro. Posição aos 25 s mostra quanto você repete o mesmo lugar: o adversário que presta atenção percebe.'));
+  });
+
+  // ---------- Quiz de economia (Treinar decisões) ----------
+  const QZ = { i: null, resp: '' };
+  dash.draw('app-quiz-eco', (box) => {
+    const Q = dash.data('quiz_eco');
+    if (Q.status !== 'ok' || !Q.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    if (!Q.data.length) { box.append(el('p', 'note', 'Nenhum round disponível ainda.')); return; }
+    const pl = LS.le('cs-quiz-eco', { a: 0, n: 0 });
+    if (QZ.i == null || QZ.i >= Q.data.length) QZ.i = Math.floor(Math.random() * Q.data.length);
+    const x = Q.data[QZ.i];
+    const top = el('div', 'br-ctl'); top.append(el('b', null, `${x.mapa} · round ${x.r} · adversário de ${x.lado_adv}`), el('span', 'ai-dica', `placar do quiz: ${pl.a} de ${pl.n}`));
+    box.append(top);
+    const ctx = el('div', 'cr-cont');
+    ctx.append(el('span', null, `Round anterior deles: ${x.ant_tipo === 'full' ? 'compra cheia' : x.ant_tipo || '?'}, ${x.ant_venceu ? 'venceram' : 'perderam'}${x.ant_eq != null ? `, ${'$'}${(+x.ant_eq).toLocaleString('pt-BR')} em equipamento` : ''}. ${x.perdas ? `Perderam ${x.perdas} seguida${x.perdas === 1 ? '' : 's'} (bônus de derrota maior).` : 'Vêm de vitória.'}`));
+    box.append(ctx);
+    const ops = el('div', 'cp-ctl');
+    for (const [v, r] of [['eco', 'Eco'], ['force', 'Force'], ['cheia', 'Compra cheia']]) {
+      const b = el('button', 'cp-bt' + (QZ.resp === v ? ' on' : '') + (QZ.resp && v === x.resposta ? ' qz-certo' : ''), r); b.type = 'button'; b.disabled = !!QZ.resp;
+      b.onclick = () => { QZ.resp = v; const p = LS.le('cs-quiz-eco', { a: 0, n: 0 }); p.n += 1; if (v === x.resposta) p.a += 1; LS.grava('cs-quiz-eco', p); dash.draw('app-quiz-eco'); };
+      ops.append(b);
+    }
+    box.append(el('b', null, 'O que eles compram neste round?'), ops);
+    if (QZ.resp) {
+      const ok = QZ.resp === x.resposta;
+      box.append(el('div', 'rv-res ' + (ok ? 'v' : 'd'), `${ok ? '✓ Acertou' : '✕ Era ' + x.resposta}: ${'$'}${(+x.eq).toLocaleString('pt-BR')} em equipamento no time deles.`));
+      if (x.pos && x.pos.length) {
+        let g = `<image href="/radar/${x.radar}.png" width="1024" height="1024" opacity=".85"/>`;
+        for (const p of x.pos) g += `<circle cx="${p[0]}" cy="${p[1]}" r="16" fill="#e66a6a" stroke="#111" stroke-width="4"><title>${p[2]}</title></circle>`;
+        const f = el('div', 'qz-fig'); f.innerHTML = `<svg viewBox="0 0 1024 1024" width="260" height="260">${g}</svg>`;
+        box.append(el('div', 'ai-dica', 'Onde eles estavam aos 20 s:'), f);
+      }
+      const bs = el('div', 'pl3-bs');
+      const nx = el('button', 'hr-b1', 'Próximo round ›'); nx.type = 'button'; nx.onclick = () => { QZ.i = null; QZ.resp = ''; dash.draw('app-quiz-eco'); };
+      const vr = el('button', 'ai-tre-b', '▶ Ver o round'); vr.type = 'button'; vr.onclick = () => verReplay(x.partida, x.r, 0);
+      bs.append(nx, vr); box.append(bs);
+    }
+    box.append(el('p', 'note', 'Pistol (rounds 1 e 13) fica de fora. Eco = quase nada comprado; force = compra parcial (pistola boa, SMG, colete); cheia = fuzil e granadas para todos. Times sem dinheiro costumam juntar todos num bomb ou jogar ângulos curtos: confira onde eles estavam.'));
+  });
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------
   dash.draw('app-mortes-treino', (box) => {
