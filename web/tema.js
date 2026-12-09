@@ -38,7 +38,7 @@
       const r = orig.apply(this, arguments);
       try { localStorage.setItem('cs-aba', a); } catch (e) { /* */ }
       ajusta();
-      if (a === 'replay') setTimeout(() => { const rp = document.querySelector('#replay .rp2'); if (rp) { const y = rp.getBoundingClientRect().top + window.scrollY - parseInt(getComputedStyle(document.documentElement).getPropertyValue('--topo') || 60, 10) - 8; if (window.scrollY < y - 4 || window.scrollY > y + 4) window.scrollTo({ top: Math.max(0, y) }); } }, 80);
+      if (a === 'replay') setTimeout(() => { const rp = document.querySelector('#replay'); if (rp) { const y = rp.getBoundingClientRect().top + window.scrollY - parseInt(getComputedStyle(document.documentElement).getPropertyValue('--topo') || 60, 10) - 8; if (window.scrollY < y - 4 || window.scrollY > y + 4) window.scrollTo({ top: Math.max(0, y) }); } }, 80);
       return r;
     };
   }

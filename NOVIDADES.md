@@ -1,4 +1,15 @@
-Visual "HUD tático": barra lateral numerada, cabeçalho da partida e painéis retos.
+Replay ajustado para janelas menores, escala do Windows e tela cheia.
+
+- Com pouca largura (janela menor, escala de 125–150% ou barra lateral aberta), o painel de Lances, Coach e Estudo desce para baixo do replay e o mapa fica com a largura toda. Antes ele ficava espremido entre os cartões.
+- "O que você faria?", "Ver a dupla" e "Comparar lances" ficam numa barra acima do mapa, sem cobrir o radar. O aviso da neblina vai para essa mesma barra.
+- No mapa, a chance de vitória fica embaixo à esquerda e a ficha do lance embaixo à direita, menor, sem cobrir uma à outra.
+- Neblina de guerra: os cartões dos adversários continuam na coluna com o nome e "fora da visão". Vida e armas só aparecem quando o seu time os vê.
+- A curva de chance de vitória segue tracejada até o fim da linha do tempo depois que o round é decidido, em vez de parecer cortada.
+- Ações sob a linha do tempo numa linha só ("Voltar ao evento", "Repetir trecho", "+ Playlist"). Na tela cheia, mapa, linha do tempo, ações e rounds cabem na altura da janela.
+- Ao abrir o Replay, a linha de atalhos aparece inteira no topo, sem ficar cortada pela barra superior. O título repetido saiu.
+- A barra lateral fica mais compacta em janelas baixas e cabe sem rolagem própria. Com pouca altura, as demos recentes encolhem ou somem; "todas as partidas" continua no rodapé da lista.
+
+Versão 0.1.32 — Visual "HUD tático": barra lateral numerada, cabeçalho da partida e painéis retos.
 
 - Navegação numa barra lateral fixa com as telas numeradas em quatro grupos (Início, Partida, Estudar, Táticas), as 6 demos mais recentes (um clique abre a partida) e o jogador com o acesso às configurações no rodapé.
 - Barra superior com a demo aberta (arquivo e rounds), "Demo analisada" e a busca (Ctrl+K).

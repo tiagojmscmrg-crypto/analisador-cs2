@@ -45,7 +45,7 @@
       w = el('div', 'rx13');
       const volta = el('button', 'rp2-btn rx13-volta', '⤺ Voltar ao evento');
       volta.onclick = () => { const e = RX.ev; if (!e) return; if (+st.k !== e.k || +st.r !== e.r) { irOrig(e.r, e.t, e.k, true); return; } st.t = e.t; if (st.setPlay) st.setPlay(false); st.render(); };
-      const loop = el('button', 'rp2-btn rx13-loop', '🔁 Repetir trecho'); loop.setAttribute('aria-pressed', 'false');
+      const loop = el('button', 'rp2-btn rx13-loop', '↻ Repetir trecho'); loop.title = 'Repete de 4 s antes a 2 s depois do evento'; loop.setAttribute('aria-pressed', 'false');
       loop.onclick = () => {
         if (RX.loop) { RX.loop = null; } else { const c = RX.ev && +st.k === RX.ev.k && +st.r === RX.ev.r ? RX.ev.t : st.t; RX.loop = { k: +st.k, r: +st.r, a: Math.max(0, c - 4), b: c + 2 }; st.t = RX.loop.a; if (st.setPlay) st.setPlay(true); }
         atualiza(); st.render();
@@ -59,7 +59,7 @@
       const e = RX.ev; const v = w.querySelector('.rx13-volta'); const l = w.querySelector('.rx13-loop'); const n = w.querySelector('.rx13-n');
       v.disabled = !e; v.title = e ? `Partida #${e.k}, round ${e.r}, ${window.csRelogio(e.k, e.r, e.t).txt}` : 'Abra um evento de outra aba para voltar a ele';
       l.classList.toggle('on', !!RX.loop); l.setAttribute('aria-pressed', String(!!RX.loop));
-      l.textContent = RX.loop ? `🔁 Repetindo ${n1(RX.loop.a)}–${n1(RX.loop.b)} s` : '🔁 Repetir trecho (4 s antes, 2 s depois)';
+      l.textContent = RX.loop ? `↻ Repetindo ${n1(RX.loop.a)}–${n1(RX.loop.b)} s` : '↻ Repetir trecho';
       n.textContent = 'Cone = direção da mira, reconstrução aproximada (não é o que o jogador via).';
     }
   }

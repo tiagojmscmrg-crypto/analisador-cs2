@@ -2586,7 +2586,7 @@
   function tiraNeblina(st) {
     if (!st._neb) return;
     st.gPl.selectAll('g.pl').style('display', null);
-    for (const [, c] of st.cards || []) c.c.style.visibility = '';
+    for (const [, c] of st.cards || []) { c.c.style.visibility = ''; c.c.classList.remove('neb-oc'); }
     st.svg.select('g.neb-fant').remove();
     if (st._nebAviso) st._nebAviso.remove();
     st._neb = false; st._nebAviso = null;
@@ -2602,7 +2602,8 @@
     const R = idx.get(st.k + '|' + st.r) || new Map();
     const visivel = (n) => (R.get(n) || []).some(([a, b]) => a <= T && T <= b);
     st.gPl.selectAll('g.pl').style('display', (d) => (d && tm(d.p) !== meu && !visivel(nome(d.p)) ? 'none' : null));
-    for (const [p, c] of st.cards || []) c.c.style.visibility = tm(p) === meu ? '' : 'hidden';
+    // adversário fora da visão do time: o cartão fica (nome), mas vida e armas somem, como no jogo
+    for (const [p, c] of st.cards || []) c.c.classList.toggle('neb-oc', tm(p) !== meu && !visivel(nome(p)));
     let gg = st.svg.select('g.neb-fant'); if (gg.empty()) gg = st.svg.append('g').attr('class', 'neb-fant td13-fant');
     const fant = [];
     for (const [p, arr] of o.players) {
@@ -2619,7 +2620,7 @@
     const sel = gg.selectAll('g').data(fant, (d) => d.p).join((en) => { const g = en.append('g'); g.append('circle').attr('r', 15); g.append('text').attr('text-anchor', 'middle').attr('dy', '0.35em').text('?'); g.append('text').attr('class', 'td13-ft').attr('text-anchor', 'middle').attr('y', 32); return g; });
     sel.attr('transform', (d) => `translate(${d.x},${d.y})`).style('opacity', (d) => Math.max(0.3, 1 - d.s / 15));
     sel.select('text.td13-ft').text((d) => `visto há ${fmt(d.s, 1)} s`);
-    if (!st._nebAviso && st.mapBox) { st._nebAviso = el('div', 'neb-av', '🌫 Neblina de guerra: só os inimigos que o seu time via · N desliga'); st.mapBox.append(st._nebAviso); }
+    if (!st._nebAviso && st.mapBox) { st._nebAviso = el('div', 'neb-av', 'Neblina: só os inimigos que o seu time via · N desliga'); (st.mapBox.querySelector('.rp16-acoes') || st.mapBox).append(st._nebAviso); }
     st._neb = true;
   }
   const antExtra = window.rpExtraRender;

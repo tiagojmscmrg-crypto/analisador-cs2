@@ -162,8 +162,62 @@ body{font-family:var(--sans)!important;padding:0 0 24px calc(var(--lateral) + 24
 .cs #placar th,.cs .card table th{white-space:normal!important;line-height:1.25;vertical-align:bottom;overflow-wrap:anywhere;padding-left:4px!important;padding-right:4px!important}
 .cs #placar table,.cs #placar .tbl-wrap,.cs #placar>*{max-width:none!important}
 
+/* ---------- Replay 2D ---------- */
+/* título repetido some (a barra lateral já diz a tela); atalhos e ferramentas numa linha só, inteira à vista */
+.cs #replay>h2{display:none}
+.cs #replay>.ai-dica-at{max-width:none!important;margin:0 0 8px;font:400 .75rem/1.6 var(--mono);color:var(--apoio);padding:2px 0 4px}
+.cs #replay>.ai-dica-at a,.cs #replay>.ai-dica-at button{white-space:nowrap}
+/* área estreita: mapa com toda a largura e o painel de lances embaixo */
+.cs .rp2.rp15.rp15-estreito[data-rp15="desktop"],.cs .rp2.rp15.rp15-estreito.rp15-foco[data-rp15="desktop"]{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"nav" "head" "stage" "pan"!important}
+.cs .rp2.rp15.rp15-estreito[data-rp15="desktop"] .rp15-pan{grid-row:auto!important;grid-area:pan!important;max-height:none;position:static}
+.cs .rp2.rp15.rp15-estreito[data-rp15="desktop"] .rp15-pane{max-height:70vh}
+.cs .rp2.rp15.rp15-estreito[data-rp15="desktop"] .rp15-stage{grid-template-columns:clamp(140px,14vw,180px) minmax(0,1fr) clamp(140px,14vw,180px)}
+/* botões "O que você faria? / Ver a dupla / Comparar" numa barra acima do mapa, sem cobrir o radar */
+.cs .rp2.rp15 .rp15-ctr .rp2-map,.cs .rp2.rp15 .rp2-map{display:flex!important;flex-direction:column;align-items:center}
+.cs .rp2.rp15 .rp2-map>.rp3-placar{align-self:stretch}
+.cs .rp2.rp15 .rp2-map>svg{order:1}
+.cs .rp2.rp15 .rp16-acoes{position:static!important;order:0;align-self:stretch;flex-direction:row!important;flex-wrap:nowrap!important;max-width:none!important;overflow-x:auto;gap:6px;padding:6px;border-bottom:1px solid var(--borda);background:#0C0E11;scrollbar-width:thin}
+.cs .rp2.rp15 .rp16-acoes>*{white-space:nowrap;flex:none;border-radius:var(--r-ctl)!important;font:500 .75rem var(--mono)!important}
+/* cantos do mapa: chance de vitória embaixo à esquerda, ficha do lance embaixo à direita, aviso da neblina em cima à direita */
+.cs .rp2-wp{border-radius:0!important;background:rgba(11,13,16,.92)!important;border-color:var(--borda-forte)!important}
+.cs .rp2-map .ch-ficha{right:8px;bottom:8px;max-width:min(320px,calc(100% - 200px));min-width:200px;font-size:.8125rem!important;padding:6px 9px!important;border-radius:0;border-color:var(--borda-forte);border-left:2px solid var(--acao);background:rgba(11,13,16,.95)}
+.cs .rp2-map .ch-ficha .ch-a{border-radius:var(--r-ctl)!important}
+.cs .rp2-map .rp16-acoes .neb-av{position:static;margin-left:auto;align-self:center;flex:0 1 auto;min-width:0}
+.cs .rp2-map .neb-av{left:auto;right:8px;bottom:auto;top:52px;transform:none;border-radius:0;border-color:var(--ct);font:400 .6875rem var(--mono);max-width:calc(100% - 16px);overflow:hidden;text-overflow:ellipsis}
+/* neblina: cartão do adversário fica com o nome; vida e armas só quando o time o vê */
+.cs .rp2-card.neb-oc{opacity:.5}
+.cs .rp2-card.neb-oc .rp15-hp,.cs .rp2-card.neb-oc .rp15-f2,.cs .rp2-card.neb-oc .rp15-hb,.cs .rp2-card.neb-oc .rp2-l2,.cs .rp2-card.neb-oc .rp2-l3,.cs .rp2-card.neb-oc .rp2-inv{visibility:hidden}
+.cs .rp2-card.neb-oc .rp15-f1{flex-wrap:wrap}
+.cs .rp2-card.neb-oc .rp15-hp{display:none}
+.cs .rp2-card.neb-oc .rp15-f1::after{flex-basis:100%;content:'fora da visão';font:400 .6875rem var(--mono);color:var(--apoio)}
+/* ações sob a linha do tempo numa linha só */
+.cs .rp2.rp15 .rx13{flex-direction:row!important;flex-wrap:wrap;gap:6px}
+.cs .rp2.rp15 .rx13>button{width:auto!important;min-height:28px!important;padding:4px 10px!important;font:500 .75rem var(--mono)!important}
+/* o mapa desconta a barra de ações e a linha de atalhos: linha do tempo à vista sem rolar */
+@media (min-width:1001px){.cs #replay .rp2.rp3-lay .rp2-map svg{height:max(260px,calc(100vh - var(--topo) - 285px))!important}}
+/* tela cheia: mapa, linha do tempo, ações e rounds cabem na altura da janela */
+.rp2-portal .rp2.rp3-lay.rp2-full .rp2-map svg{height:calc(100vh - 315px)!important;min-height:280px!important;width:auto;max-width:100%}
+.rp2-portal{background:var(--fundo)!important}
+
 /* sticky e alturas com a barra superior menor */
 .cs .ini-grade>#hero{top:calc(var(--topo) + 12px)}
+/* janelas baixas (escala do Windows 125–150%): barra lateral mais compacta para caber sem rolar */
+@media (max-height:1100px) and (min-width:901px){
+  .hud-grupo{padding:8px 20px 2px}
+  .hud-it{padding:4px 18px 4px 20px;font-size:.875rem}
+  .hud-demo{padding:6px 18px 6px 20px}
+  .hud-demo small{display:none}
+  .hud-demos .hud-demo:nth-of-type(n+4){display:none}
+}
+@media (max-height:800px) and (min-width:901px){
+  .hud-demos .hud-demo:nth-of-type(n+3){display:none}
+  .hud-marca,.hud-pe{min-height:0}
+  .hud-pe{padding:8px 16px}
+}
+@media (max-height:720px) and (min-width:901px){
+  .hud-lat>.hud-grupo:has(+.hud-demos),.hud-demos .hud-demo{display:none!important}
+  .hud-it{padding:3px 18px 3px 20px}
+}
 @media (max-width:900px){
   body{padding-left:12px!important}
   .hud-lat{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--borda);margin:0 -12px}

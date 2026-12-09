@@ -64,6 +64,12 @@
       c.append('line').attr('x1', 0).attr('x2', 1000).attr('y1', 17).attr('y2', 17).style('stroke', '#2a333e').style('stroke-dasharray', '4 4');
       c.append('path').attr('d', d3.area().x((q) => xs(q[0])).y0(33).y1((q) => ys(q[1]))(pts)).style('fill', '#c8f560').style('opacity', 0.15);
       c.append('path').attr('d', d3.line().x((q) => xs(q[0])).y((q) => ys(q[1]))(pts)).style('fill', 'none').style('stroke', '#c8f560').style('stroke-width', 1.6).attr('vector-effect', 'non-scaling-stroke');
+      // depois do último cálculo (round já decidido) a curva segue tracejada até o fim da linha do tempo, sem parecer cortada
+      const ult = pts[pts.length - 1], xu = xs(ult[0]);
+      if (xu < 998) {
+        c.append('line').attr('x1', xu).attr('x2', 1000).attr('y1', ys(ult[1])).attr('y2', ys(ult[1])).style('stroke', '#c8f560').style('opacity', 0.55).style('stroke-width', 1.2).style('stroke-dasharray', '3 4').attr('vector-effect', 'non-scaling-stroke');
+        c.append('line').attr('x1', xu).attr('x2', xu).attr('y1', 1).attr('y2', 33).style('stroke', '#8C949E').style('opacity', 0.6).style('stroke-width', 1).attr('vector-effect', 'non-scaling-stroke');
+      }
     };
     // pontos cruciais na linha do tempo do round (verde = acerto, vermelho = erro)
     if (!st.mmarks) { st.mmarks = el('div', 'rp2-mmarks'); st.marks.parentNode.append(st.mmarks); }

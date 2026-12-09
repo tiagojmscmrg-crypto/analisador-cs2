@@ -115,6 +115,8 @@
     document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if (S.dd || S.cam) { S.dd = S.cam = false; abre(st); } else if (S.foco) foco(st, false); } });
     document.addEventListener('pointerdown', (ev) => { if ((S.dd || S.cam) && !ev.target.closest('.rp15-dd,.rp15-cam,.rp15-selbt,.rp15-pill')) { S.dd = S.cam = false; abre(st); } });
     window.addEventListener('resize', () => aplica(st));
+    // a largura também muda sem 'resize': tela cheia na camada da janela, troca de aba, barra lateral
+    if (window.ResizeObserver) { let rq = 0; new ResizeObserver(() => { cancelAnimationFrame(rq); rq = requestAnimationFrame(() => aplica(st)); }).observe(st.root); }
     window.addEventListener('orientationchange', () => setTimeout(() => aplica(st), 120));
     abas(st); abre(st);
     return true;
@@ -140,6 +142,10 @@
   function aplica(st, forca) {
     const X = st.x15; if (!X) return;
     const m = modoDe(); const fixo = m === 'paisagem' && window.innerHeight <= 600;
+    // área estreita (janela pequena, escala do Windows em 125–150% ou barra lateral aberta): o painel desce para baixo do mapa
+    const larg = st.root.getBoundingClientRect().width;
+    const est = m === 'desktop' && larg > 0 && larg < 1240;
+    if (larg > 0 && est !== X.est) { X.est = est; st.root.classList.toggle('rp15-estreito', est); forca = true; }
     if (!forca && X.modo === m && X.fixo === fixo) return;
     const antes = X.modo; X.modo = m; X.fixo = fixo;
     st.root.dataset.rp15 = m;

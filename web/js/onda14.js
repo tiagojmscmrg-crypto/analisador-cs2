@@ -55,7 +55,7 @@
     try {
       const w = st.root && st.root.querySelector('.rx13');
       if (w && !w.querySelector('.pl14-agora')) {
-        const b = el('button', 'rp2-btn pl14-agora', '+ Playlist (este instante)');
+        const b = el('button', 'rp2-btn pl14-agora', '+ Playlist'); b.title = 'Adicionar este instante à playlist';
         b.onclick = () => { const s = window.rpSt; adiciona({ k: +s.k, r: +s.r, t: Math.max(0, +s.t - 3), rot: `#${s.k} R${s.r} · ${rel(+s.k, +s.r, +s.t)}` }); };
         w.insertBefore(b, w.querySelector('.rx13-n'));
       }
