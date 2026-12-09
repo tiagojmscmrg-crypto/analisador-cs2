@@ -1,0 +1,246 @@
+"""Telas de estudo calculadas a partir do Debrief de todas as partidas:
+tempo de reação por duelo, situações numéricas, quando você joga melhor e comandos para treinar uma morte."""
+import math
+import time
+from collections import defaultdict
+
+from .notas import _b, _n
+
+
+def _por_partida(linhas):
+    out = defaultdict(list)
+    for r in linhas:
+        out[int(r.get('partida', 0) or 0)].append(r)
+    return out
+
+
+# ---------------------------------------------------------------- tempo de reação
+_TIROS = {}
+
+
+def _tiros(k, pasta):
+    """Tempos de tiro de cada jogador em cada round (tabela replay_tiros do pacote do replay)."""
+    import os
+    from .motor.pacote import ler_json
+    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        return {}
+    if _TIROS.get(k, (None,))[0] != mt:
+        t = ler_json(f)['tabelas']['replay_tiros']
+        c = t['c']
+        ir, it, ip, iq = c.index('r'), c.index('t'), c.index('p'), c.index('tipo')
+        d = defaultdict(list)
+        for v in t['v']:
+            if v[iq] == 'tiro':
+                try:
+                    d[(int(v[ir]), int(v[ip]))].append(float(v[it]))
+                except (TypeError, ValueError):
+                    pass
+        for x in d.values():
+            x.sort()
+        _TIROS[k] = (mt, d)
+    return _TIROS[k][1]
+
+
+def reacao(D, partidas, pasta):
+    vis = {v['id']: v for v in D('lances_vis')}
+    pm = {p['partida']: p for p in partidas}
+    duelos = []
+    for l in D('lances'):
+        if l.get('tipo') != 'duelo':
+            continue
+        v = vis.get(l['id'])
+        if not v:
+            continue
+        tv = _n(v.get('t_vi_eu'))
+        if tv is None:
+            continue
+        ts = _tiros(int(l['partida']), pasta).get((int(l['r']), int(l.get('eu_p', -1))), [])
+        fim = (_n(l.get('t_fim')) or tv) + 0.5
+        meu_tiro = next((t for t in ts if tv - 0.5 <= t <= fim), None)
+        r = None if meu_tiro is None else round(meu_tiro - tv, 3)
+        if r is not None and r > 3:  # tiro muito depois de ver: outra troca, não reação
+            continue
+        tva = _n(v.get('t_vi_adv'))
+        cls = 'sem' if r is None else 'prefire' if r < -0.05 else 'rapida' if r <= 0.25 else 'media' if r <= 0.5 else 'lenta'
+        p = pm.get(int(l['partida']), {})
+        duelos.append(dict(partida=l['partida'], id=l['id'], r=l['r'], t=l['t0'], reacao=r, cls=cls, adv=l.get('adv', ''),
+                           lugar=l.get('lugar', ''), resultado=l.get('resultado', ''), arma=l.get('eu_arma', ''), mira=_n(v.get('mira_err')),
+                           viu_antes=None if tva is None else round(tva - tv, 2), mapa=p.get('mapa', ''), data=p.get('data', '')))
+    por = []
+    for k, ds in sorted(_por_partida(duelos).items(), key=lambda x: (pm.get(x[0], {}).get('ordem') or x[0])):
+        rs = sorted(d['reacao'] for d in ds if d['reacao'] is not None and d['reacao'] >= 0)
+        p = pm.get(k, {})
+        por.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), ordem=p.get('ordem'), n=len(ds),
+                        mediana=round(rs[len(rs) // 2], 3) if rs else None,
+                        lentas=sum(1 for d in ds if d['cls'] in ('lenta', 'sem')), prefire=sum(1 for d in ds if d['cls'] == 'prefire'),
+                        venceu_rapida=_taxa([d for d in ds if d['cls'] in ('rapida', 'prefire')]),
+                        venceu_lenta=_taxa([d for d in ds if d['cls'] in ('media', 'lenta', 'sem')])))
+    return dict(duelos=duelos, partidas=por)
+
+
+def _taxa(ds):
+    dd = [d for d in ds if d['resultado'] in ('venceu', 'morreu')]
+    return round(100 * sum(1 for d in dd if d['resultado'] == 'venceu') / len(dd)) if len(dd) >= 3 else None
+
+
+# ---------------------------------------------------------------- situações numéricas
+def situacoes(D, partidas):
+    from .motor.mapdata import MD
+    pm = {p['partida']: p for p in partidas}
+    times = {}
+    eu_nome = {}
+    for x in D('placar'):
+        times.setdefault(int(x['partida']), {})[x['nome']] = x.get('time')
+        if _b(x.get('eu')):
+            eu_nome[int(x['partida'])] = x['nome']
+    ganhou = {(int(r['partida']), int(r['r'])): _b(r.get('ganhou')) for r in D('rounds_deb')}
+    estados = defaultdict(lambda: [0, 0])  # (mapa, estado) -> [rounds, vitórias]
+    clutch = defaultdict(lambda: [0, 0])
+    for (k, r), ks in sorted(_por_round(D('kills_all')).items()):
+        tm = times.get(k)
+        if not tm or (k, r) not in ganhou:
+            continue
+        meu, adv, eu_vivo = 5, 5, True
+        vistos = set()
+        g = ganhou[(k, r)]
+        mapa = pm.get(k, {}).get('mapa', '')
+        for x in sorted(ks, key=lambda x: _n(x.get('t')) or 0):
+            if not _b(x.get('valida')):
+                continue
+            if tm.get(x['v']) == 'meu':
+                meu -= 1
+                if x['v'] == eu_nome.get(k):
+                    eu_vivo = False
+            else:
+                adv -= 1
+            if meu <= 0 or adv <= 0:
+                break
+            e = f'{meu}v{adv}'
+            if e in vistos:
+                continue
+            vistos.add(e)
+            for m in (mapa, ''):
+                s = estados[(m, e)]
+                s[0] += 1
+                s[1] += g
+            if meu == 1 and eu_vivo and ('c', adv) not in vistos:
+                vistos.add(('c', adv))
+                for m in (mapa, ''):
+                    s = clutch[(m, adv)]
+                    s[0] += 1
+                    s[1] += g
+    tab = [dict(mapa=m, estado=e, rounds=n, vitorias=v, pct=round(100 * v / n)) for (m, e), (n, v) in estados.items()]
+    cl = [dict(mapa=m, contra=a, rounds=n, vitorias=v, pct=round(100 * v / n)) for (m, a), (n, v) in clutch.items()]
+    # duelos: quantos de cada lado estavam vivos e quantos inimigos estavam perto do adversário
+    lado_r = {(int(r['partida']), int(r['r'])): r.get('lado', '') for r in D('rounds_deb')}
+    du = []
+    for l in D('lances'):
+        if l.get('tipo') != 'duelo' or l.get('resultado') not in ('venceu', 'morreu'):
+            continue
+        vm, va = int(_n(l.get('vivos_meu')) or 0), int(_n(l.get('vivos_adv')) or 0)
+        md = MD.get(l.get('radar') or '', {})
+        px15 = 15 / (float(md.get('scale', 5)) * 0.0254) if md else 120
+        perto = 1
+        for o in str(l.get('outros') or '').split(';'):
+            pp = o.split(':')
+            if len(pp) >= 4 and pp[1] == 'a':
+                try:
+                    if math.hypot(float(pp[2]) - float(l['adv_x']), float(pp[3]) - float(l['adv_y'])) <= px15:
+                        perto += 1
+                except (TypeError, ValueError, KeyError):
+                    pass
+        p = pm.get(int(l['partida']), {})
+        du.append(dict(partida=l['partida'], mapa=p.get('mapa', ''), r=l['r'], t=l['t0'], venceu=l['resultado'] == 'venceu',
+                       contagem='vantagem' if vm > va else 'desvantagem' if vm < va else 'igual', perto=perto,
+                       lugar=l.get('lugar', ''), adv=l.get('adv', ''), lado=lado_r.get((int(l['partida']), int(l['r'])), '')))
+    return dict(estados=tab, clutch=cl, duelos=du)
+
+
+def _por_round(linhas):
+    out = defaultdict(list)
+    for x in linhas:
+        out[(int(x['partida']), int(x['r']))].append(x)
+    return out
+
+
+# ---------------------------------------------------------------- quando você joga melhor
+FAIXAS = [(0, 6, 'Madrugada (0h–6h)'), (6, 12, 'Manhã (6h–12h)'), (12, 18, 'Tarde (12h–18h)'), (18, 23, 'Noite (18h–23h)'), (23, 24, 'Depois das 23h')]
+
+
+def quando(partidas, notas):
+    nt = {x['partida']: x.get('nota') for x in notas}
+    ps = sorted([p for p in partidas if p.get('ts') and p.get('kills') is not None], key=lambda p: p['ts'])
+    linhas = []
+    sessao, ant = 0, None
+    for p in ps:
+        if ant is None or p['ts'] - ant['ts'] > 3 * 3600:
+            sessao, pos, prev = sessao + 1, 1, None
+        else:
+            pos += 1
+            prev = ant
+        h = time.localtime(p['ts']).tm_hour
+        faixa = next(n for a, b, n in FAIXAS if a <= h < b)
+        linhas.append(dict(partida=p['partida'], faixa=faixa, pos=pos, apos=None if prev is None else prev.get('resultado'),
+                           venceu=p.get('resultado') == 'Vitória', nota=nt.get(p['partida']), adr=_n(p.get('adr')),
+                           dia=time.strftime('%w', time.localtime(p['ts']))))
+        ant = p
+
+    def grupo(chave, ordem=None):
+        g = defaultdict(list)
+        for x in linhas:
+            v = chave(x)
+            if v is not None:
+                g[v].append(x)
+        out = []
+        for v in (ordem or sorted(g)):
+            xs = g.get(v)
+            if not xs:
+                continue
+            ns = [x['nota'] for x in xs if x['nota'] is not None]
+            ad = [x['adr'] for x in xs if x['adr'] is not None]
+            out.append(dict(grupo=v, n=len(xs), vit=round(100 * sum(x['venceu'] for x in xs) / len(xs)),
+                            nota=round(sum(ns) / len(ns)) if ns else None, adr=round(sum(ad) / len(ad), 1) if ad else None))
+        return out
+    return dict(
+        horario=grupo(lambda x: x['faixa'], [n for _, _, n in FAIXAS]),
+        sessao=grupo(lambda x: '1ª partida da sessão' if x['pos'] == 1 else '2ª partida' if x['pos'] == 2 else '3ª ou mais'),
+        depois=grupo(lambda x: None if x['apos'] is None else ('Depois de vitória' if x['apos'] == 'Vitória' else 'Depois de derrota')),
+        n=len(linhas))
+
+
+# ---------------------------------------------------------------- treinar uma morte no servidor local
+def mortes_treino(D, partidas):
+    vis = {v['id']: v for v in D('lances_vis')}
+    pm = {p['partida']: p for p in partidas}
+    lado = {(int(r['partida']), int(r['r'])): r.get('lado') for r in D('rounds_deb')}
+    causa = {}
+    for m in D('mortes_causa'):
+        if m.get('round') is not None:
+            causa[(int(m['partida']), int(m['round']))] = m
+    out = []
+    for l in D('lances'):
+        if l.get('tipo') != 'duelo' or l.get('resultado') != 'morreu':
+            continue
+        v = vis.get(l['id'])
+        if not v or _n(v.get('eu_wx')) is None or _n(v.get('adv_wx')) is None:
+            continue
+        k, r = int(l['partida']), int(l['r'])
+        p = pm.get(k, {})
+        meu = lado.get((k, r), '')
+        radar = l.get('radar') or p.get('radar', '')
+        bot = 'bot_add_t' if meu == 'CT' else 'bot_add_ct'
+        time_ = 3 if meu == 'CT' else 2
+        cfg = ('sv_cheats 1; mp_warmup_end; mp_limitteams 0; mp_autoteambalance 0; mp_freezetime 0; mp_roundtime_defuse 60; '
+               'mp_buy_anywhere 1; mp_respawn_on_death_ct 1; mp_respawn_on_death_t 1; bot_kick; bot_stop 1; bot_dont_shoot 1; '
+               f'jointeam {time_}; {bot}')
+        bot_pos = f"setpos {_n(v['adv_wx']):.1f} {_n(v['adv_wy']):.1f} {_n(v['adv_wz']):.1f}; setang 89 0 0; bot_place"
+        eu_pos = f"setpos {_n(v['eu_wx']):.1f} {_n(v['eu_wy']):.1f} {_n(v['eu_wz']):.1f}; setang {_n(v['eu_pitch']):.1f} {_n(v['eu_wyaw']):.1f} 0"
+        c = causa.get((k, r), {})
+        out.append(dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), r=r, t=l['t0'], adv=l.get('adv', ''),
+                        lugar=l.get('lugar', ''), lugar_adv=l.get('lugar_adv', ''), arma=l.get('eu_arma', ''), arma_adv=l.get('adv_arma', ''),
+                        causa=c.get('texto', ''), dica=c.get('dica', ''), lado=meu,
+                        comandos=[f'map {radar}', cfg, bot_pos, eu_pos]))
+    return out

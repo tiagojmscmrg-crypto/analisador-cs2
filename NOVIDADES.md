@@ -1,6 +1,9 @@
-Nota da partida e "Faça isto primeiro".
+Tempo de reação, situações numéricas, quando você joga melhor, plano em 3 passos, treinar mortes no servidor e neblina de guerra.
 
-- Cada partida ganhou uma nota de 0 a 100 e uma letra (A a E), com 4 pilares: Mira e duelos, Posicionamento, Decisões e Utilitária. Cada item compara você com a média dos outros 9 jogadores da partida (ou com uma régua fixa), e 50 é a média.
-- No Debrief, a nova seção "Nota da partida" mostra o que pesou em cada pilar e o foco daquela partida, com um treino.
-- Na Início, "Faça isto primeiro": o ponto mais fraco nas suas últimas 5 partidas, onde mais acontece, um treino curto e o próximo ponto depois dele.
-- Os cartões das partidas mostram a letra e a nota.
+- Mira › Tempo de reação: quanto você leva do inimigo aparecer até o primeiro tiro, em cada duelo, com os duelos mais lentos para ver no replay.
+- Mira › Treine suas mortes no servidor local: para cada morte em duelo, os comandos de console que recriam a situação (você no seu lugar e um bot parado onde estava quem te matou).
+- Duelos e mapa › Situações numéricas: quanto o seu time ganha em cada contagem de vivos (5v4, 4v5, 1v1…), seus clutches e seus duelos com vantagem, desvantagem ou contra 2+ inimigos.
+- Evolução › Quando você joga melhor: nota por horário, pela posição na sessão e depois de vitória ou derrota.
+- Início › Faça isto primeiro virou um plano em 3 passos (reveja, treine, teste) com caixinhas de feito e uma meta para as próximas 3 partidas.
+- Replay 2D › Neblina de guerra (tecla N): só os inimigos que o seu time via; quem saiu da vista fica marcado onde foi visto pela última vez.
+- As partidas já analisadas são completadas sozinhas mais uma vez (cerca de 1 minuto por partida) para ganhar a neblina de guerra.

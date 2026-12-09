@@ -183,13 +183,17 @@ def foco_geral(notas, n=5):
         for p in x['pilares']:
             for i in p['itens']:
                 if i['nota'] is not None:
-                    s = soma.setdefault(i['k'], [i, [], []])
+                    s = soma.setdefault(i['k'], [i, [], [], [], []])
                     s[1].append(i['nota'])
                     s[2].append(x['partida'])
+                    if i['v'] is not None:
+                        s[3].append(i['v'])
+                    if i['ref'] is not None:
+                        s[4].append(i['ref'])
     if not soma:
         return None
     ordem = sorted(soma.values(), key=lambda s: (sum(s[1]) / len(s[1]), -len(s[1])))
-    base, vals, ks = ordem[0]
+    base, vals, ks, vv, rr = ordem[0]
     tit, como, treino = FOCO[base['k']]
     media = round(sum(vals) / len(vals))
     pil = {p['k']: [] for p in rec[0]['pilares']}
@@ -198,6 +202,8 @@ def foco_geral(notas, n=5):
             if p['nota'] is not None:
                 pil[p['k']].append(p['nota'])
     return dict(k=base['k'], titulo=tit, como=como, treino=treino, item=base['nome'], nota=media, n=len(rec), partidas=ks,
+                v=round(sum(vv) / len(vv), 2) if vv else None, ref=round(sum(rr) / len(rr), 2) if rr else None,
+                suf=base['suf'], menor=base['menor'],
                 segundo=(FOCO[ordem[1][0]['k']][0] if len(ordem) > 1 else ''),
                 pilares=[dict(k=k_, nome=nm, nota=round(sum(pil[k_]) / len(pil[k_])) if pil.get(k_) else None) for k_, nm, _ in PILARES],
                 nota_media=round(sum(x['nota'] for x in rec if x['nota'] is not None) / max(1, sum(1 for x in rec if x['nota'] is not None))))

@@ -761,6 +761,7 @@ def mira(c):
     sp = p.parse_ticks(['X', 'Y', 'Z', 'yaw', 'pitch', 'team_num', 'is_alive', 'approximate_spotted_by', 'ducking'], ticks=ticks_r)
     sp['steamid'] = sp.steamid.astype(str)
     eu = sp[sp.steamid == ME].drop_duplicates('tick').set_index('tick')
+    neblina = _neblina(c, sp)
     erros = []
     for sid, g in sp[sp.steamid != ME].groupby('steamid'):
         g = g.sort_values('tick')
@@ -855,7 +856,42 @@ def mira(c):
         mortes.append(dict(partida=partida, mapa=c.mapa, radar=c.mp, round=R0['r'] if R0 else None, t=round((t - R0['t0']) / TR, 2) if R0 else None,
                            x=mx, y=my, lugar=lg, causa=causa, texto=txt, dica=dica, assassino=an, arma=s(d.weapon), sozinho=sozinho,
                            trocado=bool(trocado), dist_colega=round(dist_col) if dist_col is not None else None))
-    return dict(mira_jogadores=jog, mortes_causa=mortes)
+    return dict(mira_jogadores=jog, mortes_causa=mortes, neblina=neblina)
+
+
+def _neblina(c, sp):
+    """Quando cada inimigo estava no radar do seu time (alguém do seu time o via), em intervalos por round."""
+    ME = c.ME
+    tm = {}
+    for t, sid, team in zip(sp.tick, sp.steamid, sp.team_num):
+        tm[(int(t), sid)] = team
+    out = []
+    for x in c.R:
+        g = sp[(sp.tick >= x['t0']) & (sp.tick <= x['t1'])]
+        if not len(g):
+            continue
+        meu = g[g.steamid == ME].team_num
+        if not len(meu):
+            continue
+        meu = int(meu.iloc[0])
+        meus = {sid for sid, team in zip(g.steamid, g.team_num) if team == meu}
+        for (sid, nome), h in g[g.team_num != meu].groupby(['steamid', 'name']):
+            h = h.sort_values('tick')
+            vis = [bool(al) and bool({str(v) for v in (sp_ if sp_ is not None else [])} & meus) for al, sp_ in zip(h.is_alive, h.approximate_spotted_by)]
+            iv, ini, ult = [], None, None
+            for t, v in zip(h.tick, vis):
+                if v and ini is None:
+                    ini = t
+                if not v and ini is not None:
+                    iv.append((ini, t))
+                    ini = None
+                ult = t
+            if ini is not None:
+                iv.append((ini, ult + 8))
+            if iv:
+                out.append(dict(partida=c.k, r=x['r'], nome=str(nome),
+                                iv=';'.join(f"{(a - x['t0']) / TR:.2f}-{(b - x['t0']) / TR:.2f}" for a, b in iv)))
+    return out
 
 
 # ---------------------------------------------------------------- duelos por zona e trilha da mira
