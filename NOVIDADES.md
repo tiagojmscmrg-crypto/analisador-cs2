@@ -1,6 +1,5 @@
-Busca de rounds, análise de spray e caminhos sobrepostos.
+Metas e melhores momentos.
 
-- Replay › Buscar rounds: filtros como "morri primeiro", "matei primeiro", "3+ kills", "clutch", "eco que ganhamos", "vantagem desperdiçada" e "bomba no A/B", por mapa e por lado. Clique num round para abri-lo no replay.
-- Mira › Análise de spray: o seu acerto em cada bala da rajada (1ª, 2ª, 3ª…) comparado com o do lobby, até qual bala você segura o spray e quanto você puxa a mira para baixo. Separado por arma (AK-47, M4A4, M4A1-S, SMG…).
-- Duelos e mapa › Seus caminhos sobrepostos: todos os seus caminhos num mapa e lado de uma vez, coloridos por vitória/derrota, bomb site ou partida. Mostra rotas repetidas e onde você costuma morrer. Clique numa linha para abrir o round no replay.
-- As partidas já analisadas são completadas sozinhas mais uma vez (cerca de 1 minuto por partida) para ganhar a análise de spray.
+- Início › Suas metas: escolha um número para melhorar (nota da partida, acertos na cabeça, 1ª bala, parado ao atirar, tempo de reação, mortes sem troca, ADR…) e um alvo. O programa acompanha partida a partida e marca quando você bate a meta na média das 3 últimas partidas. Tem também um botão que sugere 3 metas pelos seus pontos mais fracos.
+- Replay › Seus melhores momentos: ACEs, 4 e 3 kills, clutches vencidos e kills de abertura, do mais impressionante para o menos. "Gravar MP4" abre o round e já prepara o gravador com o trecho certo.
+- O que você marca na tela (metas e o plano em 3 passos) agora fica guardado entre uma abertura e outra do programa.

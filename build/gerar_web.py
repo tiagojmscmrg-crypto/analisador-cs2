@@ -128,8 +128,10 @@ corpo = '''</head><body><div class="cs" data-read lang="pt-BR">
 <nav class="abas" data-x8="1" aria-label="Abas do programa">''' + ''.join(f'<button data-para="{a}">{t}</button>' for a, t in ABAS) + '''</nav>
 <div class="ctl" id="ab-ctl" hidden><div class="fld"><span class="fld-l">Partida</span><select class="dash-select" data-draw="ab-sel" aria-label="Partida"></select></div></div>
 <section class="card" data-aba="inicio"><h2>Início</h2><div data-draw="app-inicio"></div></section>
+<section class="card" id="metas" data-aba="inicio"><h2>Suas metas</h2><div data-draw="app-metas"></div></section>
 <section class="card" id="decisoes-todas" data-aba="treino"><h2>Treinar decisões</h2><div data-draw="td-lista"></div></section>
 ''' + SECOES + '''<section class="card" id="replay" data-aba="replay"><h2>Replay 2D</h2><p class="note ai-dica-at">Atalhos: espaço toca/pausa · ← → 5 s · ↑ ↓ round · 1 a 6 velocidade · F tela cheia · <button type="button" class="ai-linkb" onclick="window.csAjudaAtalhos()">ver todos (?)</button> · <button type="button" class="ai-linkb" onclick="window.csGravarLance &amp;&amp; window.csGravarLance()">🎬 Gravar vídeo deste trecho</button> · <button type="button" class="ai-linkb neb-bt" onclick="window.csNeblina()">🌫 Neblina de guerra</button></p><div data-draw="replay"></div></section>
+<section class="card" id="momentos" data-aba="replay"><h2>Seus melhores momentos</h2><div data-draw="app-momentos"></div></section>
 <section class="card" id="busca-rounds" data-aba="replay"><h2>Buscar rounds</h2><p class="note">Marque os filtros para achar os rounds que quer rever; clique num round para abri-lo no replay acima.</p><div data-draw="app-busca"></div></section>
 <section class="card" id="lances" data-aba="replay"><h2>Lances salvos</h2><div data-draw="ls-lista"></div></section>
 <section class="card" id="playlists" data-aba="replay"><h2>Playlists</h2><div data-draw="pl14-lista"></div></section>

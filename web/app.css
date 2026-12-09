@@ -171,3 +171,11 @@
 .cs .br-res{grid-row:span 2;align-self:center;text-align:center;border-radius:6px;color:#111;font-weight:800;padding:4px 0}.cs .br-it.v .br-res{background:#5fcf8a}.cs .br-it.d .br-res{background:#e66a6a}
 .cs .sb-wrap{display:grid;grid-template-columns:minmax(0,620px) minmax(200px,1fr);gap:14px;align-items:start}.cs .sb-fig{background:#111;border-radius:10px;overflow:hidden}.cs .sb-p{cursor:pointer}.cs .sb-p:hover{stroke-opacity:1;stroke-width:6}
 @media (max-width:900px){.cs .sb-wrap{grid-template-columns:1fr}}
+
+.cs .mt2-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:10px}
+.cs .mt2-card{background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}.cs .mt2-card.ok{border-color:#5fcf8a}
+.cs .mt2-top{display:flex;justify-content:space-between;gap:8px}.cs .mt2-x{background:none;border:0;color:#9aa;cursor:pointer;font:inherit}.cs .mt2-x:hover{color:#e66a6a}
+.cs .mt2-v span:first-child{font-size:22px;font-weight:800}.cs .mt2-v .good{color:#5fcf8a}.cs .mt2-s{font-size:13px}
+.cs .mt2-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cs .mt2-add select,.cs .mt2-in{font:inherit;font-size:13px;padding:4px 8px;border-radius:7px;background:rgba(255,255,255,.05);color:inherit;border:1px solid var(--color-border-line)}.cs .mt2-in{width:90px}
+.cs .mm-it{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:rgba(255,255,255,.03);border:1px solid var(--color-border-line);border-radius:8px;padding:6px 10px}.cs .mm-ico{font-size:20px;text-align:center}
+.cs .mt2-add .ai-tre-b{width:auto;flex:none}.cs .mm-it .pl3-bs{display:flex;flex-direction:row;gap:6px;flex-wrap:nowrap}.cs .mm-it .ai-tre-b{width:auto;white-space:nowrap}

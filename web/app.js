@@ -668,7 +668,7 @@
     const r = await fetch('/api/salvar_video?nome=' + encodeURIComponent(nome), { method: 'POST', body: blob }).then((x) => x.json()).catch(() => ({}));
     info.textContent = r.arquivo ? `Vídeo salvo em ${r.arquivo}` : `Não foi possível salvar o vídeo${r.erro ? ': ' + r.erro : ''}.`;
   }
-  window.csGravarLance = () => {
+  window.csGravarLance = (pre) => {
     let d = document.getElementById('ai-grava');
     if (d) { d.remove(); return; }
     const st = window.rpSt;
@@ -676,7 +676,7 @@
     d.append(el('b', null, '🎬 Gravar vídeo deste trecho'));
     d.append(el('div', 'ai-dica', st && st.idx ? `A partir do instante atual do replay (round ${st.r}).` : 'Abra uma partida no Replay 2D e pare no lance.'));
     const campo = (rot, v, min, max, passo) => { const l = el('label', 'ai-gr-l'); const i = el('input'); i.type = 'number'; i.min = min; i.max = max; i.step = passo; i.value = v; l.append(el('span', null, rot), i); d.append(l); return i; };
-    const a = campo('Segundos antes', 5, 0, 60, 1), b = campo('Segundos depois', 5, 1, 60, 1);
+    const a = campo('Segundos antes', pre && pre.antes != null ? pre.antes : 5, 0, 60, 1), b = campo('Segundos depois', pre && pre.depois != null ? pre.depois : 5, 1, 60, 1);
     const vl = el('label', 'ai-gr-l'); const sv = el('select'); for (const v of [0.5, 1, 2]) sv.append(new Option(`${String(v).replace('.', ',')}x`, v)); sv.value = '1'; vl.append(el('span', null, 'Velocidade'), sv); d.append(vl);
     const info = el('div', 'ai-dica', 'O vídeo vai para a pasta Vídeos › Analisador CS2.');
     const bts = el('div', 'ai-gr-b');
@@ -952,6 +952,163 @@
     for (const [rot, c] of itens) { const i = el('span'); const q = el('i'); q.style.background = c; i.append(q, document.createTextNode(rot)); lg.append(i); }
     lado.append(lg, el('p', 'note', 'Cada linha é o seu caminho em um round, do início até morrer (✕) ou o round acabar (●). Linhas que se repetem mostram rotas previsíveis; os ✕ agrupados mostram onde você costuma morrer. Clique numa linha para abrir o round no replay.'));
     const wrap = el('div', 'sb-wrap'); wrap.append(fig, lado); box.append(wrap);
+  });
+
+  // ---------- suas metas (aba Início) ----------
+  const LS = { le: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, grava: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } } };
+  // catálogo: os itens da nota da partida + nota geral + tempo de reação
+  function seriesMetas() {
+    const N = dash.data('notas'), R = dash.data('reacao');
+    if (N.status !== 'ok' || !N.data) return null;
+    const cat = {};
+    const add = (k, nome, suf, menor, partida, ordem, v) => {
+      if (v == null || isNaN(v)) return;
+      const c = cat[k] || (cat[k] = { k, nome, suf, menor, pts: [] });
+      c.pts.push({ partida, ordem, v: +v });
+    };
+    for (const p of N.data.partidas || []) {
+      add('nota', 'Nota da partida', '', false, p.partida, p.ordem, p.nota);
+      for (const pl of p.pilares || []) for (const it of pl.itens || []) add(it.k, it.nome, it.suf || '', !!it.menor, p.partida, p.ordem, it.v);
+    }
+    if (R.status === 'ok' && R.data) for (const p of R.data.partidas || []) add('reacao', 'Tempo de reação (mediana)', ' s', true, p.partida, p.ordem, p.mediana);
+    for (const c of Object.values(cat)) c.pts.sort((a, b) => a.ordem - b.ordem);
+    return cat;
+  }
+  const media = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+  const casas = (c) => (c.suf === ' s' ? 2 : 0);
+  const bateu = (m, v) => (v == null ? false : m.menor ? v <= m.alvo : v >= m.alvo);
+  dash.draw('app-metas', (box) => {
+    const cat = seriesMetas();
+    if (!cat) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    let metas = LS.le('cs-metas', []);
+    const salva = () => { LS.grava('cs-metas', metas); dash.draw('app-metas'); };
+    const ativas = metas.filter((m) => cat[m.k]);
+    if (!ativas.length) box.append(el('p', 'note', 'Escolha 1 a 3 números para melhorar. O programa acompanha cada um partida a partida e avisa quando você chega lá (média das 3 últimas partidas).'));
+    const grade = el('div', 'mt2-grade');
+    for (const m of ativas) {
+      const c = cat[m.k]; m.menor = c.menor;
+      const ult = c.pts.slice(-3).map((x) => x.v), atual = media(ult);
+      const desde = c.pts.filter((x) => x.ordem >= (m.desde || 0));
+      const inicio = m.inicio != null ? m.inicio : (c.pts.length ? c.pts[0].v : null);
+      const ok = bateu(m, atual);
+      const card = el('div', 'mt2-card' + (ok ? ' ok' : ''));
+      const top = el('div', 'mt2-top');
+      top.append(el('b', null, c.nome));
+      const x = el('button', 'mt2-x', '✕'); x.type = 'button'; x.title = 'Tirar esta meta'; x.onclick = () => { metas = metas.filter((y) => y !== m); salva(); };
+      top.append(x); card.append(top);
+      const vv = el('div', 'mt2-v'); vv.append(el('span', ok ? 'good' : '', atual == null ? '—' : fmt(atual, casas(c)) + c.suf), el('span', 'ai-dica', ` meta ${c.menor ? '≤' : '≥'} ${fmt(m.alvo, casas(c))}${c.suf}`));
+      card.append(vv);
+      const nb = desde.filter((p) => bateu(m, p.v)).length;
+      const lp = c.pts[c.pts.length - 1];
+      let msg;
+      if (ok) msg = '🎯 Meta batida na média das 3 últimas partidas. Mantenha por mais algumas e troque por uma mais difícil.';
+      else if (lp && bateu(m, lp.v)) msg = `✓ Bateu na última partida (${fmt(lp.v, casas(c))}${c.suf}). Falta repetir para a média chegar lá.`;
+      else if (atual != null && inicio != null) { const andou = c.menor ? inicio - atual : atual - inicio; msg = `Faltam ${fmt(Math.abs(m.alvo - atual), casas(c))}${c.suf}. Quando criou a meta: ${fmt(inicio, casas(c))}${c.suf}; ${andou > 0 ? 'melhorando' : andou < 0 ? 'piorou desde então' : 'sem mudança ainda'}.`; }
+      else msg = 'Aparece depois da próxima partida.';
+      card.append(el('div', 'mt2-s', msg));
+      // linha partida a partida com a meta tracejada
+      const pts = c.pts.slice(-15);
+      if (pts.length >= 2) {
+        const W = 300, H = 70, M = 6;
+        const vs = [...pts.map((p) => p.v), m.alvo]; const lo = Math.min(...vs), hi = Math.max(...vs), sp = (hi - lo) || 1;
+        const X = (i) => M + i * (W - 2 * M) / (pts.length - 1), Y = (v) => H - M - (v - lo) / sp * (H - 2 * M);
+        let g = `<line x1="${M}" x2="${W - M}" y1="${Y(m.alvo)}" y2="${Y(m.alvo)}" stroke="#facc15" stroke-dasharray="4 3"/>`;
+        g += `<path d="M${pts.map((p, i) => `${X(i)},${Y(p.v)}`).join('L')}" fill="none" stroke="#7cc4ff" stroke-width="2"/>`;
+        pts.forEach((p, i) => { g += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="3.5" fill="${bateu(m, p.v) ? '#5fcf8a' : '#e66a6a'}"><title>Partida ${p.partida}: ${fmt(p.v, casas(c))}${c.suf}</title></circle>`; });
+        const sv = el('div', 'mt2-g'); sv.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg>`; card.append(sv);
+      }
+      card.append(el('div', 'ai-dica', `${nb} de ${desde.length} partida${desde.length === 1 ? '' : 's'} desde a criação dentro da meta`));
+      grade.append(card);
+    }
+    if (ativas.length) box.append(grade);
+    // adicionar
+    if (ativas.length < 5) {
+      const add = el('div', 'mt2-add');
+      const sel = el('select');
+      const disp = Object.values(cat).filter((c) => !ativas.some((m) => m.k === c.k) && c.pts.length);
+      for (const c of disp) { const a = media(c.pts.slice(-3).map((x) => x.v)); sel.append(new Option(`${c.nome} (hoje ${fmt(a, casas(c))}${c.suf})`, c.k)); }
+      const inp = el('input'); inp.type = 'number'; inp.step = 'any'; inp.className = 'mt2-in'; inp.setAttribute('aria-label', 'Alvo');
+      const rot = el('span', 'ai-dica');
+      const sugere = () => { const c = cat[sel.value]; if (!c) return; const a = media(c.pts.slice(-3).map((x) => x.v)); let alvo;
+        if (c.suf === '%') alvo = c.menor ? Math.max(0, Math.round(a - 5)) : Math.min(100, Math.round(a + 5));
+        else if (c.suf === ' s') alvo = Math.max(0.1, +(a - 0.03).toFixed(2));
+        else alvo = Math.round(c.menor ? a * 0.9 : a * 1.1);
+        inp.value = alvo; rot.textContent = c.menor ? 'quanto menor, melhor' : 'quanto maior, melhor'; };
+      sel.onchange = sugere; sugere();
+      const b = el('button', 'ai-tre-b', '+ Criar meta'); b.type = 'button';
+      b.onclick = () => { const c = cat[sel.value]; const v = parseFloat(String(inp.value).replace(',', '.')); if (!c || isNaN(v)) return;
+        metas.push({ k: c.k, alvo: v, menor: c.menor, inicio: media(c.pts.slice(-3).map((x) => x.v)), desde: (c.pts[c.pts.length - 1] || {}).ordem + 1 || 0, criada: Date.now() }); salva(); };
+      add.append(el('b', null, 'Nova meta:'), sel, inp, rot, b);
+      if (!ativas.length && disp.length) {
+        const sug = el('button', 'ai-linkb', 'ou sugerir 3 metas pelos seus pontos mais fracos'); sug.type = 'button';
+        sug.onclick = () => {
+          const N = dash.data('notas').data.partidas || []; const nota = {};
+          for (const p of N.slice(-5)) for (const pl of p.pilares || []) for (const it of pl.itens || []) if (it.nota != null) (nota[it.k] = nota[it.k] || []).push(it.nota);
+          const fracos = Object.entries(nota).map(([k, v]) => [k, media(v)]).filter(([k]) => cat[k]).sort((a, b) => a[1] - b[1]).slice(0, 3);
+          for (const [k] of fracos) { sel.value = k; sugere(); b.onclick(); }
+        };
+        add.append(sug);
+      }
+      box.append(add);
+    }
+  });
+
+  // ---------- melhores momentos (aba Replay) ----------
+  const MM = { tipo: '' };
+  function momentos() {
+    const K = dash.data('kills_all'), P = dash.data('placar'), RD = dash.data('rounds_deb'), PA = dash.data('partidas');
+    if ([K, P, RD].some((d) => d.status !== 'ok' || !d.data)) return null;
+    const eu = {}; for (const x of P.data) if (x.eu === true || x.eu === 'True' || x.eu === 'true') eu[+x.partida] = x.nome;
+    const info = {}; if (PA.status === 'ok' && PA.data) for (const p of PA.data) info[+p.partida] = p;
+    const meus = {};
+    for (const k of K.data) { if (eu[+k.partida] !== k.a || k.valida === false || k.valida === 'False' || k.pos_round === true || k.pos_round === 'True') continue; (meus[`${k.partida}|${k.r}`] = meus[`${k.partida}|${k.r}`] || []).push(k); }
+    const rd = {}; for (const r of RD.data) rd[`${r.partida}|${r.r}`] = r;
+    const out = [];
+    for (const [ch, ks] of Object.entries(meus)) {
+      ks.sort((a, b) => a.t - b.t);
+      const [k, r] = ch.split('|').map(Number); const R = rd[ch] || {}; const p = info[k] || {};
+      const base = { partida: k, r, mapa: p.mapa || '', data: p.data || '', ganhou: R.ganhou === true || R.ganhou === 'True', lado: R.lado || '' };
+      const hs = ks.filter((x) => x.hs === true || x.hs === 'True').length;
+      const ARMA_N = { m4a1_silencer: 'M4A1-S', m4a1: 'M4A4', ak47: 'AK-47', galilar: 'Galil', famas: 'FAMAS', awp: 'AWP', ssg08: 'Scout', deagle: 'Deagle', usp_silencer: 'USP-S', hkp2000: 'P2000', glock: 'Glock', p250: 'P250', mac10: 'MAC-10', mp9: 'MP9', sg556: 'SG 553', aug: 'AUG', tec9: 'Tec-9', fiveseven: 'Five-SeveN', cz75a: 'CZ75', elite: 'Dual Berettas', revolver: 'R8', ump45: 'UMP-45', p90: 'P90', mp7: 'MP7', inferno: 'fogo', hegrenade: 'HE', knife: 'faca' };
+      const an = (a) => ARMA_N[a] || a;
+      const armas = [...new Set(ks.map((x) => an(x.arma)))].join(', ');
+      const t0 = Math.max(0, ks[0].t - 4), t1 = ks[ks.length - 1].t + 2;
+      const cl = String(R.clutch || '');
+      if (cl && base.ganhou) { const n = +cl.split('x')[1] || 1; out.push({ ...base, tipo: 'clutch', tit: `Clutch 1v${n} vencido`, pts: 60 + 10 * n + ks.length, t0, t1, sub: `${ks.length} kill${ks.length === 1 ? '' : 's'} · ${armas}` }); }
+      if (ks.length >= 3) out.push({ ...base, tipo: 'multi', tit: ks.length >= 5 ? 'ACE' : `${ks.length} kills no round`, pts: [0, 0, 0, 50, 80, 100][Math.min(5, ks.length)] + hs, t0, t1, sub: `${hs} na cabeça · ${armas} · em ${fmt(ks[ks.length - 1].t - ks[0].t, 0)} s` });
+      const ab = ks.find((x) => x.abertura === true || x.abertura === 'True');
+      if (ab && ks.length < 3 && !(cl && base.ganhou)) out.push({ ...base, tipo: 'abertura', tit: 'Kill de abertura', pts: 20 + (ab.hs === true || ab.hs === 'True' ? 3 : 0) + (base.ganhou ? 5 : 0), t0: Math.max(0, ab.t - 4), t1: ab.t + 2, sub: `em ${ab.v} · ${an(ab.arma)}${ab.hs === true || ab.hs === 'True' ? ' · cabeça' : ''}` });
+    }
+    return out.sort((a, b) => b.pts - a.pts || b.partida - a.partida);
+  }
+  window.csAbreMomento = (x, gravar) => {
+    window.abMostrar('replay'); window.rpIrPara && window.rpIrPara(+x.r, x.t0, x.partida, true);
+    const rp = document.getElementById('replay'); if (rp) rp.scrollIntoView({ behavior: 'smooth' });
+    if (gravar) setTimeout(() => { if (document.getElementById('ai-grava')) document.getElementById('ai-grava').remove(); window.csGravarLance({ antes: 0, depois: Math.min(60, Math.max(3, Math.ceil(x.t1 - x.t0))) }); }, 1800);
+  };
+  dash.draw('app-momentos', (box) => {
+    const L = momentos();
+    if (!L) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    if (!L.length) { box.append(el('p', 'note', 'Nenhum multi-kill, clutch ou kill de abertura encontrado ainda.')); return; }
+    const ctl = el('div', 'cp-ctl');
+    const n = (t) => L.filter((x) => !t || x.tipo === t).length;
+    for (const [v, rot] of [['', 'Todos'], ['multi', '3+ kills'], ['clutch', 'Clutches'], ['abertura', 'Aberturas']]) { if (v && !n(v)) continue; const b = el('button', 'cp-bt' + (MM.tipo === v ? ' on' : ''), `${rot} · ${n(v)}`); b.type = 'button'; b.onclick = () => { MM.tipo = v; dash.draw('app-momentos'); }; ctl.append(b); }
+    box.append(ctl);
+    const lst = el('div', 'br-lst');
+    const ICO = { multi: '🔥', clutch: '🧊', abertura: '⚡' };
+    for (const x of L.filter((y) => !MM.tipo || y.tipo === MM.tipo).slice(0, 40)) {
+      const it = el('div', 'mm-it');
+      it.append(el('span', 'mm-ico', ICO[x.tipo]), el('div', 'mm-t', null));
+      const tx = it.lastChild; tx.append(el('b', null, x.tit), el('div', 'ai-dica', `${x.mapa} ${x.data ? '· ' + x.data + ' ' : ''}· round ${x.r} · ${x.lado}${x.ganhou ? ' · venceu' : ' · perdeu'} · ${x.sub}`));
+      const bs = el('div', 'pl3-bs');
+      const v = el('button', 'ai-tre-b', '▶ Ver'); v.type = 'button'; v.onclick = () => window.csAbreMomento(x, false);
+      const g = el('button', 'ai-tre-b', '🎬 Gravar MP4'); g.type = 'button'; g.onclick = () => window.csAbreMomento(x, true);
+      bs.append(v, g); it.append(bs); lst.append(it);
+    }
+    box.append(lst);
+    box.append(el('p', 'note', 'Ordenados do mais impressionante para o menos: ACE, 4 kills, clutches vencidos (quanto mais inimigos, mais alto), 3 kills e kills de abertura. "Gravar MP4" abre o round no replay e já prepara o gravador do início ao fim do lance; o vídeo vai para Vídeos › Analisador CS2.'));
   });
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------

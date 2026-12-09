@@ -42,7 +42,10 @@ def main():
         import webview
         w = webview.create_window(f'Analisador CS2 {VERSAO}', url, width=1440, height=920, min_size=(900, 600))
         servidor.JANELA['w'] = w
-        webview.start()
+        try:  # guarda o que o jogador marca na tela (metas, plano em 3 passos) entre uma abertura e outra
+            webview.start(private_mode=False, storage_path=os.path.join(config.pasta_dados(), 'janela'))
+        except TypeError:
+            webview.start()
     except Exception as e:  # sem o componente de janela do Windows: usa o navegador
         print('janela própria indisponível:', e)
         webbrowser.open(url)
