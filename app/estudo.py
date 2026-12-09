@@ -706,3 +706,69 @@ def quiz_economia(D, partidas, pasta):
                         ant_tipo=(ant[0] or {}).get('tipo'), ant_venceu=(ant[0] or {}).get('venceu'), ant_eq=(ant[0] or {}).get('eq'),
                         ant_din=(ant[0] or {}).get('dinheiro'), perdas=perdas, resposta=resp, eq=a['eq'], pos=pos))
     return out
+
+
+# ---------------------------------------------------------------- controle do relógio
+def relogio(D, partidas, pasta):
+    """Rounds marcados por como cada lado usou o tempo: mortes cedo de CT, granadas para atrasar,
+    CT que gastou granadas cedo, lurk e pós-plant. Cada item é um round, com o que serve para mostrar."""
+    from .motor.mapdata import MD
+    eu_nome = {int(x['partida']): x['nome'] for x in D('placar') if _b(x.get('eu'))}
+    rdeb = {(int(r['partida']), int(r['r'])): r for r in D('rounds_deb')}
+    kills = _por_round([k for k in D('kills_all') if _b(k.get('valida'))])
+    gran = defaultdict(list)
+    for g in D('gran_efeito'):
+        gran[(int(g['partida']), int(g['r']))].append(g)
+    out = []
+    for p in partidas:
+        kp = int(p['partida'])
+        rp = _rp(kp, pasta)
+        if not rp or kp not in eu_nome:
+            continue
+        eu = eu_nome[kp]
+        esc = float(MD.get(rp['radar'], {}).get('scale', 5)) * 0.0254
+        for r, (pts_s, _m) in sorted(rp['trilha'].items()):
+            rd = rdeb.get((kp, r))
+            if not rd:
+                continue
+            lado, ganhou = rd.get('lado', ''), _b(rd.get('ganhou'))
+            pl, df, fim = _n(rd.get('plant')), _n(rd.get('defuse')), _n(rd.get('t_fim'))
+            ks = sorted(kills.get((kp, r), []), key=lambda k: float(k['t']))
+            t1 = float(ks[0]['t']) if ks else None
+            morte = next((float(k['t']) for k in ks if k['v'] == eu), None)
+            gs = gran.get((kp, r), [])
+            base = dict(partida=kp, mapa=p.get('mapa', ''), r=r, lado=lado, ganhou=ganhou, plant=pl, t1=t1, morte=morte)
+            pts = _pts(pts_s)
+            if lado == 'CT':
+                # morte que entrega o tempo: antes dos 20 s
+                if morte is not None and morte < 20:
+                    a, b = _em(pts, 3), _em(pts, morte)
+                    dist = round(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 * esc) if a and b else None
+                    out.append(dict(base, tipo='ct_cedo', t=morte, dist=dist, lugar=_lugar(rp['radar'], b)))
+                # granadas do CT para atrasar: 2+ logo no primeiro contato (de 5 s antes a 15 s depois)
+                if t1 is not None:
+                    at = [g for g in gs if g.get('lado') == 'CT' and t1 - 5 <= float(g['t']) <= t1 + 15]
+                    out.append(dict(base, tipo='ct_atraso' if len(at) >= 2 else 'ct_sem_atraso', t=t1, n=len(at),
+                                    entrada=pl if pl is not None else fim))
+            elif lado == 'TR':
+                cedo = [g for g in gs if g.get('lado') == 'CT' and float(g['t']) < 40]
+                tarde = pl is not None and pl > 70
+                out.append(dict(base, tipo='tr_ct_gastou' if len(cedo) >= 2 and tarde else 'tr_outros', t=pl if pl is not None else 0, n=len(cedo), tarde=tarde))
+                # lurk: 20 s ou mais a mais de 30 m de todo colega vivo, entre 10 e 70 s
+                cols = [_pts(c.split('|', 1)[1]) for c in rp['colegas'].get(r, [])]
+                longe = 0
+                for i in range(10, min(70, len(pts))):
+                    q = pts[i]
+                    if not q:
+                        continue
+                    ds = [((q[0] - c[i][0]) ** 2 + (q[1] - c[i][1]) ** 2) ** 0.5 * esc for c in cols if i < len(c) and c[i]]
+                    if ds and min(ds) > 30:
+                        longe += 1
+                if longe >= 20:
+                    out.append(dict(base, tipo='tr_lurk', t=10, seg=longe, k=int(_n(rd.get('eu_k')) or 0)))
+                # pós-plant: você vivo no plant
+                if pl is not None and (morte is None or morte > pl):
+                    vivo = (morte if morte is not None else (fim or pl)) - pl
+                    out.append(dict(base, tipo='tr_posplant', t=pl, vivo=round(vivo, 1), cedo=morte is not None and morte - pl < 10,
+                                    defuse=df, sobrou=round(40 - (df - pl), 1) if df is not None else None))
+    return out

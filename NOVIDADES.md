@@ -1,5 +1,6 @@
-Leitura dos adversários, como seria jogar contra vocês e quiz de economia.
+Controle do relógio.
 
-- Debrief › Leitura dos adversários: um cartão para cada inimigo da partida: agressivo ou passivo (quando faz o primeiro contato e quantas vezes está na primeira kill do round), onde joga aos 25 s em cada lado (com os rounds para ver no replay), se o que mostrou nos 4 primeiros rounds se repetiu depois, se como CT rotaciona rápido ou fica ancorado, a granada que ele repete e se vem mais cedo depois de 2 vitórias seguidas do time dele. No topo, o adversário mais previsível.
-- Evolução › Como seria jogar contra vocês: onde você costuma estar aos 25 s em cada lado, o ritmo de cada round de TR (rápido, médio, lento, com o primeiro contato e o plant), quanto vocês ganham com um round rápido depois de 2 lentos e os fakes (granadas num bomb e plant no outro) com o resultado.
-- Treinar decisões › Quiz de economia: com o que se sabia antes do round (compra e resultado do round anterior deles, derrotas seguidas), adivinhe se o adversário vai de eco, force ou compra cheia. Depois aparece a resposta e onde eles estavam aos 20 s.
+- Estudar › Duelos e mapa › Controle do relógio, por mapa ou com todos juntos:
+  - Como CT: quantas vezes você morreu antes dos 20 s (e a quantos metros de onde começou), quanto o time ganha nesses rounds contra os outros, e os rounds em que o seu time usou 2 ou mais granadas no primeiro contato para atrasar o TR, com o momento do plant e as vitórias, contra os rounds sem isso.
+  - Como TR: rounds em que o CT gastou 2 ou mais granadas antes dos 40 s e vocês só entraram depois dos 70 s, seus rounds de lurk (20 s ou mais longe de todo colega) com kills e resultado, e o pós-plant com você vivo: quanto tempo você sobreviveu depois do plant, se morreu nos 10 s seguintes e quanto sobrou no relógio quando o CT desarmou.
+  - Cada número traz os rounds que formam a conta, para abrir no replay.

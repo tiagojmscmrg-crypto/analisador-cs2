@@ -18,7 +18,7 @@ from app import analisador, config, servidor  # noqa: E402
 
 DADOS = ['partidas', 'notas', 'lances', 'rounds_deb', 'placar', 'kills_all', 'gran_efeito', 'mira_jogadores', 'mortes_causa',
          'economia', 'nota_rounds', 'lineups', 'duelos', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'oportunidades',
-         'reacao', 'situacoes', 'quando', 'mortes_treino', 'decisoes', 'treino', 'rp_9001', 'trilhas_pro', 'faceit', 'rt_9001_3', 'leitura', 'quiz_eco']
+         'reacao', 'situacoes', 'quando', 'mortes_treino', 'decisoes', 'treino', 'rp_9001', 'trilhas_pro', 'faceit', 'rt_9001_3', 'leitura', 'quiz_eco', 'relogio']
 
 
 def main():

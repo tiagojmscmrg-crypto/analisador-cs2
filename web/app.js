@@ -22,7 +22,7 @@
   const recarrega = () => api('/api/estado').then((e) => {
     const terminou = ST.rodava && !e.analise.rodando;
     ST.e = e; ST.rodava = e.analise.rodando;
-    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit', 'leitura', 'quiz_eco']);
+    if ((terminou || (e.analise.rodando && e.analise.feitas !== ST.feitas)) && window.csRecarregarDados) window.csRecarregarDados(['partidas', 'replays_pro', 'jogadas', 'treino', 'lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'placar', 'kills_all', 'notas', 'neblina', 'corpo', 'spray', 'rounds_busca', 'trilhas', 'gran_efeito', 'oportunidades', 'trilhas_pro', 'mira_jogadores', 'mortes_causa', 'economia', 'eco_jog', 'compras_conselho', 'nota_rounds', 'lineups', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'posicao_tempo', 'all_momentos', 'all_resumo', 'all_prob', 'reacao', 'situacoes', 'quando', 'mortes_treino', 'faceit', 'leitura', 'quiz_eco', 'relogio']);
     ST.feitas = e.analise.feitas;
     desenha();
     clearTimeout(ST.timer);
@@ -2243,6 +2243,45 @@
       bs.append(nx, vr); box.append(bs);
     }
     box.append(el('p', 'note', 'Pistol (rounds 1 e 13) fica de fora. Eco = quase nada comprado; force = compra parcial (pistola boa, SMG, colete); cheia = fuzil e granadas para todos. Times sem dinheiro costumam juntar todos num bomb ou jogar ângulos curtos: confira onde eles estavam.'));
+  });
+
+  // ---------- Controle do relógio (Duelos e mapa) ----------
+  const RL = { mapa: '' };
+  dash.draw('app-relogio', (box) => {
+    const R = dash.data('relogio');
+    if (R.status !== 'ok' || !R.data) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
+    box.replaceChildren();
+    const mapas = [...new Set(R.data.map((x) => x.mapa))];
+    const ch = el('div', 'cp-ctl');
+    for (const m of ['', ...mapas]) { const b = el('button', 'cp-bt' + (RL.mapa === m ? ' on' : ''), m || 'Todos os mapas'); b.type = 'button'; b.onclick = () => { RL.mapa = m; dash.draw('app-relogio'); }; ch.append(b); }
+    box.append(ch);
+    const D = R.data.filter((x) => !RL.mapa || x.mapa === RL.mapa);
+    const de = (t) => D.filter((x) => x.tipo === t);
+    const vit = (xs) => (xs.length ? `${xs.filter((x) => x.ganhou).length} de ${xs.length}` : '—');
+    const pct = (xs) => (xs.length ? Math.round(100 * xs.filter((x) => x.ganhou).length / xs.length) : null);
+    const media = (xs, f) => { const v = xs.map(f).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const roundsCT = [...new Set(D.filter((x) => x.lado === 'CT').map((x) => `${x.partida}|${x.r}`))].length;
+    const lista = (xs, rot, t) => { const w = el('div', 'rl-rs'); for (const x of xs.slice(0, 12)) { const b = el('button', 'la-r' + (x.ganhou ? ' v' : ' d'), `${x.mapa.slice(0, 3)} R${x.r}`); b.type = 'button'; b.title = rot(x); b.onclick = () => verReplay(x.partida, x.r, Math.max(0, t(x))); w.append(b); } return w; };
+    const bloco = (tit, linhas, dica) => { const c = el('div', 'rl-b'); c.append(el('h3', 'ev-h3', tit)); for (const l of linhas) if (l) c.append(l); if (dica) c.append(el('div', 'ai-dica', dica)); return c; };
+    const item = (rot, val, sub, lst, alerta) => { const d = el('div', 'rl-it' + (alerta ? ' al' : '')); const h = el('div', 'rl-ih'); h.append(el('span', null, rot), el('b', null, val)); d.append(h); if (sub) d.append(el('div', 'ai-dica', sub)); if (lst) d.append(lst); return d; };
+    // CT
+    const cedo = de('ct_cedo'), at = de('ct_atraso'), sat = de('ct_sem_atraso');
+    const ctTodos = [...at, ...sat];
+    const pCedo = pct(cedo), pOut = pct(ctTodos.filter((x) => !cedo.some((c) => c.partida === x.partida && c.r === x.r)));
+    const ct = bloco('Como CT: atrasar o TR', [
+      item('Você morreu antes dos 20 s', `${cedo.length} de ${roundsCT} rounds`, cedo.length ? `o time venceu ${vit(cedo)} desses (${pCedo}%)${pOut != null ? `; nos outros rounds de CT, ${pOut}%` : ''} · em média a ${fmt(media(cedo, (x) => x.dist), 0)} m de onde começou` : 'você não entregou o tempo cedo', lista(cedo, (x) => `morreu aos ${fmt(x.t, 0)} s em ${x.lugar}`, (x) => x.t - 6), cedo.length >= 2 && pCedo != null && pOut != null && pCedo < pOut),
+      item('Granadas no 1º contato (2 ou mais)', `${vit(at)} vitórias`, at.length || sat.length ? `plant/fim em média aos ${fmt(media(at, (x) => x.entrada), 0)} s · sem granadas para atrasar: ${vit(sat)} vitórias, plant/fim aos ${fmt(media(sat, (x) => x.entrada), 0)} s` : '', lista(sat, (x) => `${x.n} granada(s) do seu time no 1º contato`, (x) => x.t - 3)),
+    ], 'Morrer cedo como CT, longe de onde começou, entrega o mapa e o relógio para o TR. Granadas do seu time de 5 s antes a 15 s depois do primeiro contato contam como "atrasar". Os rounds listados no segundo item são os SEM granadas para atrasar.');
+    // TR
+    const gastou = de('tr_ct_gastou'), outros = de('tr_outros'), lurk = de('tr_lurk'), pp = de('tr_posplant');
+    const ppCedo = pp.filter((x) => x.cedo), desarm = pp.filter((x) => x.sobrou != null);
+    const tr = bloco('Como TR: gastar o tempo e as granadas do CT', [
+      item('CT gastou 2+ granadas antes dos 40 s e vocês entraram depois dos 70 s', `${vit(gastou)} vitórias`, `nos outros rounds de TR: ${vit(outros)}`, lista(gastou, (x) => `${x.n} granadas do CT antes dos 40 s · plant aos ${fmt(x.plant, 0)} s`, (x) => 30)),
+      item('Lurk (20 s ou mais a mais de 30 m de todo colega)', `${lurk.length} round${lurk.length === 1 ? '' : 's'}`, lurk.length ? `o time venceu ${vit(lurk)} · você fez ${lurk.reduce((a, x) => a + x.k, 0)} kills nesses rounds · ${fmt(media(lurk, (x) => x.seg), 0)} s longe do time em média` : 'você não ficou sozinho no meio do round', lista(lurk, (x) => `${x.seg} s longe do time · ${x.k} kills`, (x) => 15)),
+      item('Pós-plant com você vivo', `${vit(pp)} vitórias`, pp.length ? `você ficou vivo ${fmt(media(pp, (x) => x.vivo), 0)} s depois do plant em média · morreu nos 10 s seguintes em ${ppCedo.length}${desarm.length ? ` · quando o CT desarmou, sobraram ${fmt(media(desarm, (x) => x.sobrou), 1)} s no relógio` : ''}` : '', lista(pp, (x) => `vivo ${fmt(x.vivo, 0)} s depois do plant${x.cedo ? ' · morreu cedo' : ''}`, (x) => x.t), ppCedo.length >= 2),
+    ], 'No pós-plant, cada segundo que você continua vivo é um segundo a menos para o desarme. Morrer nos primeiros 10 s depois do plant devolve o tempo ao CT.');
+    const g = el('div', 'rl-g'); g.append(ct, tr); box.append(g);
+    box.append(el('p', 'note', 'Os botões são os rounds que formam cada conta (verde = vencido, vermelho = perdido); clique para ver no replay. Com poucas partidas os números mudam bastante: trate como pista.'));
   });
 
   // ---------- treinar uma morte no servidor local (aba Mira) ----------
