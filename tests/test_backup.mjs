@@ -15,7 +15,7 @@ function pc(mapa) {
   ctx.window = ctx; vm.createContext(ctx); vm.runInContext(codigo, ctx);
   return { ctx, ls: localStorage, md: ctx.csMeusDados, le: (k) => JSON.parse(localStorage.getItem(k)) };
 }
-const SIG = { d2: '206157899-b2da659255cd495e', nk: '251233499-7e60800032cc3bb1' };
+const SIG = { d2: '100000001-aaaaaaaaaaaaaaaa', nk: '100000002-bbbbbbbbbbbbbbbb' };
 const mapaA = { 1: { sig: SIG.d2, mapa: 'Dust2', data: '27/11', placar: '13-7', partida_id: '111' }, 2: { sig: SIG.nk, mapa: 'Nuke', data: '28/11', placar: '9-13', partida_id: '222' } };
 let n = 0; const ok = (t) => { n++; console.log('ok', t); };
 

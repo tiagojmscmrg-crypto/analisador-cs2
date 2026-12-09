@@ -31,15 +31,15 @@ def test_flashes_proximas_ficam_separadas_mesmo_com_a_lista_invertida():
     juntos = a['blinds'] + b['blinds']
     for lista in (juntos, list(reversed(juntos))):
         ea, eb = por_nome(roda(a, lista)), por_nome(roda(b, lista))
-        assert ea['J7']['resta_s'] == 2.1 and ea['J7']['contato'] == 'cego', ea   # xeretinha → 2,1 s
-        assert eb['J7']['resta_s'] == 3.4 and eb['J7']['contato'] == 'cego', eb   # Nazke_ → 3,4 s
+        assert ea['J7']['resta_s'] == 2.1 and ea['J7']['contato'] == 'cego', ea   # J10 → 2,1 s
+        assert eb['J7']['resta_s'] == 3.4 and eb['J7']['contato'] == 'cego', eb   # J5 → 3,4 s
         assert 'J6' not in eb  # colega cegado não entra como inimigo
     assert FE.texto_contato(roda(b)) == 'J7: contato com 3,4 s de cegueira restante'
 
 
 def test_morto_cego_ligado_e_assistencia_mantem_o_tipo():
-    e = por_nome(roda(POR['83328:432']))  # flash de J3 (JΛMΞS) no round 13
-    assert e['J7']['morto_cego'] and e['J7']['morto_por'] == 'J6', e['J7']   # Tio_Thom_81 morto cego por Nick
+    e = por_nome(roda(POR['83328:432']))  # flash de J3 no round 13
+    assert e['J7']['morto_cego'] and e['J7']['morto_por'] == 'J6', e['J7']   # J7 morto cego por J6
     assert e['J7']['assist_tipo'] == 'dano' and not e['J7']['assist_oficial']  # a assistência dessa morte é de dano, de outro jogador
     f = por_nome(roda(POR['81475:110']))  # flash de J8 com assistência de flash oficial
     assert any(x['assist_oficial'] and x['assist_tipo'] == 'flash' and x['morto_cego'] for x in f.values()), f
