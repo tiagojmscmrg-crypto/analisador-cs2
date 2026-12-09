@@ -226,9 +226,9 @@ const ptN = (v, d = 0) => (v == null || v === '' || isNaN(+v) ? '—' : (+v).toL
 window.CS_RADAR_FB = { ''' + ", ".join(f"{m}: '/radar/{m}.png'" for m in MAPAS) + ''' };
 </script>
 '''
-html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css">' + corpo +
+html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css"><link rel="stylesheet" href="/web/tema.css">' + corpo +
         '<script src="/web/js/d3.min.js"></script>' + ''.join(f'<script src="/web/js/{s}"></script>' for s in SCRIPTS) +
-        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/marcos_ab.js"></script><script src="/web/efeito_gran.js"></script><script src="/web/meusdados.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
+        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/marcos_ab.js"></script><script src="/web/efeito_gran.js"></script><script src="/web/meusdados.js"></script><script src="/web/tema.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
         'document.querySelectorAll(".abas button").forEach((b)=>{b.onclick=()=>window.abMostrar(b.dataset.para);});})();'
         'abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
 open(os.path.join(WEB, 'index.html'), 'w', encoding='utf-8').write(html)

@@ -14,6 +14,7 @@ from .versao import VERSAO
 mimetypes.add_type('application/javascript', '.js')
 mimetypes.add_type('text/css', '.css')
 mimetypes.add_type('image/png', '.png')
+mimetypes.add_type('font/woff2', '.woff2')
 JANELA = {'w': None}  # janela do pywebview (para o seletor de pasta)
 
 

@@ -19,18 +19,29 @@
     if (window.rpIrPara) window.rpIrPara(+c.r, Math.max(0, +c.t), +c.k, true);
     botaoVolta();
   }
+  // faixa no topo do replay (não flutua): só aparece no Replay e enquanto ele mostra o lance que veio do cálculo
   function botaoVolta() {
-    document.querySelectorAll('.ev-volta-w').forEach((b) => b.remove());
+    document.querySelectorAll('.ev-volta-faixa,.ev-volta-w').forEach((b) => b.remove());
     const v = window.csVolta; if (!v || !v.aba) return;
+    const sec = document.getElementById('replay'); if (!sec) return;
+    const st = window.rpSt;
+    if (v.caso && st && st.k != null && +st.k !== +v.caso.k) return; // outra partida no replay: o retorno não vale mais aqui
+    const w = el('div', 'ev-volta-faixa'); w.setAttribute('role', 'region'); w.setAttribute('aria-label', 'Origem deste lance');
+    const orig = el('span', 'ev-orig', `Aberto a partir de "Como foi calculado?"${v.caso ? ` · partida ${v.caso.k} · round ${v.caso.r}` : ''}`);
     const b = el('button', 'ev-volta', '← Voltar para o cálculo'); b.type = 'button';
     b.onclick = () => {
-      window.abMostrar(v.aba); ABERTOS.add(v.evId); b.closest('.ev-volta-w').remove(); window.csVolta = null;
-      setTimeout(() => { const d = document.querySelector(`[data-ev="${CSS.escape(v.evId)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } else window.scrollTo(0, v.y); }, 60);
+      window.csVolta = null; w.remove(); window.abMostrar(v.aba); ABERTOS.add(v.evId);
+      setTimeout(() => { const d = document.querySelector(`[data-ev="${CSS.escape(v.evId)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); const s = d.querySelector('summary'); if (s) s.focus({ preventScroll: true }); } else window.scrollTo(0, v.y); }, 60);
     };
-    const w = el('div', 'ev-volta-w'); w.append(b);
-    if (window.csAbrirAB && v.caso) { const ab = el('button', 'ev-volta ev-ab', '⇄ Comparar este momento (A/B)'); ab.type = 'button'; ab.onclick = () => { w.remove(); const st = window.rpSt; window.csAbrirAB(v.caso.k, v.caso.r, st && +st.k === +v.caso.k ? st.t : v.caso.t, v.caso.gid); }; w.append(ab); }
-    document.body.append(w);
+    w.append(orig, b);
+    if (window.csAbrirAB && v.caso) {
+      const ab = el('button', 'ev-volta ev-ab', '⇄ Comparar este momento (A/B)'); ab.type = 'button';
+      ab.onclick = () => { const s2 = window.rpSt; const t = s2 && +s2.k === +v.caso.k && +s2.r === +v.caso.r ? s2.t : v.caso.t; window.csAbrirAB(v.caso.k, v.caso.r, t, v.caso.gid); };
+      w.append(ab);
+    }
+    const alvo = sec.querySelector('h2'); if (alvo) alvo.after(w); else sec.prepend(w);
   }
+  window.csEvFaixaVolta = botaoVolta;
 
   // ---------- o cartão ----------
   // spec: { id, definicao, base: [[rótulo, valor]], referencia, num, den, partidas, unidade, estado, periodos: [{rot, num, den, partidas}],

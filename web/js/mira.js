@@ -14,8 +14,9 @@
   };
 
   function reacoes(partida) {
-    const P = dash.data('posicoes'); if (P.status !== 'ok') return [];
-    return P.data.filter((r) => String(r.camada).startsWith('reacao') && num(r.reacao_s) && +r.reacao_s > 0 && (!partida || String(r.partida) === partida)).map((r) => +r.reacao_s);
+    // mesma fonte da seção "Tempo de reação": duelos medidos (contato estimado → 1º tiro)
+    const R = dash.data('reacao'); if (R.status !== 'ok' || !R.data) return [];
+    return (R.data.duelos || []).filter((d) => num(d.reacao) && +d.reacao >= 0 && (!partida || String(d.partida) === partida)).map((d) => +d.reacao);
   }
 
   dash.draw('mi-tiles', (box) => {
@@ -27,8 +28,8 @@
     const lobby = J.data.filter((r) => String(r.partida) === csAba.partida && !bool(r.eu));
     const time = lobby.filter((r) => r.time === 'meu');
     const tiles = [
-      { t: 'Tempo de reação', v: med(reacoes(csAba.partida)), d: 2, suf: ' s', geral: med(reacoes('')), menor: true,
-        info: 'Do momento em que o inimigo aparece para você até o seu primeiro tiro (mediana).' },
+      { t: 'Tempo estimado do contato ao 1º tiro', v: med(reacoes(csAba.partida)), d: 2, suf: ' s', geral: med(reacoes('')), menor: true, vazio: dash.data('reacao').status === 'ok' ? 'sem duelo medido nesta partida' : 'carregando…',
+        info: 'Do instante estimado em que o inimigo fica visível para você até o seu primeiro tiro (mediana dos duelos medidos).' },
       { t: 'Parado ao atirar', v: euP.parado_pct, suf: '%', geral: avg(eu.map((r) => r.parado_pct)), lob: avg(lobby.map((r) => r.parado_pct)), tim: avg(time.map((r) => r.parado_pct)),
         info: 'Rajadas em que você estava parado (ou quase) na primeira bala: o counter-strafe.' },
       { t: 'Precisão da 1ª bala', v: euP.primeira_bala_pct, suf: '%', geral: avg(eu.map((r) => r.primeira_bala_pct)), lob: avg(lobby.map((r) => r.primeira_bala_pct)), tim: avg(time.map((r) => r.primeira_bala_pct)),
@@ -42,14 +43,15 @@
     for (const x of tiles) {
       const c = el('div', 'mi-tile');
       c.append(el('div', 'mi-t', x.t));
-      const big = el('div', 'mi-v', num(x.v) ? fmt(x.v, x.d) + x.suf : '–');
+      const big = el('div', 'mi-v', num(x.v) ? fmt(x.v, x.d) + x.suf : '—');
+      if (!num(x.v)) big.title = x.vazio || 'dado indisponível nesta partida';
       if (num(x.v) && x.geral != null) big.classList.add((x.menor ? +x.v <= x.geral : +x.v >= x.geral) ? 'good' : 'bad');
       c.append(big);
       const cmp = [];
       if (x.geral != null) cmp.push(`sua média nas partidas: ${fmt(x.geral, x.d)}${x.suf}`);
       if (x.tim != null) cmp.push(`seu time nesta partida: ${fmt(x.tim, x.d)}${x.suf}`);
       if (x.lob != null) cmp.push(`os outros 9: ${fmt(x.lob, x.d)}${x.suf}`);
-      c.append(el('div', 'mi-c', cmp.join(' · ')), el('div', 'mi-i', x.info));
+      c.append(el('div', 'mi-c', num(x.v) ? cmp.join(' · ') : (x.vazio || 'dado indisponível nesta partida')), el('div', 'mi-i', x.info));
       grid.append(c);
     }
     box.append(grid);
@@ -83,8 +85,10 @@
         svg.selectAll('circle').data(v).join('circle').attr('cx', (p) => x(p.partida)).attr('cy', (p) => y(p.v)).attr('r', (p) => (String(p.partida) === csAba.partida ? 5 : 3))
           .style('fill', (p) => (String(p.partida) === csAba.partida ? 'var(--color-fg)' : dash.colors[0]))
           .on('pointermove', (ev, p) => tip.show(ev, `Partida #${p.partida}: ${fmt(p.v, nome.includes('(s)') ? 2 : 1)}`)).on('pointerleave', () => tip.hide());
-        svg.append('text').attr('x', M).attr('y', H - 1).text('#1').style('font-size', '10px').style('fill', 'var(--cds-text-secondary)');
-        svg.append('text').attr('x', W - M).attr('y', H - 1).attr('text-anchor', 'end').text('#15').style('font-size', '10px').style('fill', 'var(--cds-text-secondary)');
+        const ult = v[v.length - 1]; const dd = nome.includes('(s)') ? 2 : 1; const ext = d3.extent(v, (p) => p.v);
+        c.append(el('div', 'mi-ev-ult', `Mais recente (partida #${ult.partida}): ${fmt(ult.v, dd)} · média ${fmt(media, dd)} · escala ${fmt(ext[0], dd)}–${fmt(ext[1], dd)} · ${v.length} partidas`));
+        svg.append('text').attr('x', M).attr('y', H - 1).text('#' + v[0].partida).style('font-size', '11px').style('fill', 'var(--cds-text-secondary)');
+        svg.append('text').attr('x', W - M).attr('y', H - 1).attr('text-anchor', 'end').text('#' + v[v.length - 1].partida).style('font-size', '11px').style('fill', 'var(--cds-text-secondary)');
       }
       grid.append(c);
     }

@@ -1,0 +1,162 @@
+/* Tema 0.1.31: paleta, Open Sans local, escala tipográfica, componentes unificados e correções de blocos sem estilo.
+   Carregado por último: ajusta as variáveis compartilhadas antes de criar exceções locais. */
+@font-face{font-family:'Open Sans';font-style:normal;font-weight:400;font-display:swap;src:url(/web/fontes/open-sans-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Open Sans';font-style:normal;font-weight:600;font-display:swap;src:url(/web/fontes/open-sans-latin-600-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Open Sans';font-style:normal;font-weight:700;font-display:swap;src:url(/web/fontes/open-sans-latin-700-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+2074,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Open Sans';font-style:normal;font-weight:400;font-display:swap;src:url(/web/fontes/open-sans-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Open Sans';font-style:normal;font-weight:600;font-display:swap;src:url(/web/fontes/open-sans-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Open Sans';font-style:normal;font-weight:700;font-display:swap;src:url(/web/fontes/open-sans-latin-ext-700-normal.woff2) format('woff2');unicode-range:U+0100-02AF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+:root{
+  --fundo:#10151B;--painel:#192129;--elevado:#232D37;--borda:#43515F;--texto:#EEF2F5;--apoio:#B6C1CC;
+  --acao:#EF83AE;--tinta-acao:#21121A;--ct:#80C6FF;--tr:#F2BD68;--vitoria:#74D699;--derrota:#FF8691;--atencao:#F4D76F;--foco:#F4F7FA;
+  --fs-etiqueta:.75rem;--fs-apoio:.8125rem;--fs-tabela:.875rem;--fs-corpo:1rem;--fs-secao:1.25rem;--fs-titulo:1.5rem;--fs-numero:2rem;
+  --r-ctl:6px;--r-card:10px;--r-pilula:999px;--topo:60px;
+  /* variáveis já usadas pelo programa, apontadas para a paleta */
+  --color-fg:var(--texto);--color-fg-muted:var(--apoio);--color-bg:var(--fundo);--color-panel:var(--painel);--color-border-line:var(--borda);
+  --color-ok:var(--vitoria);--color-bad:var(--derrota);--color-warn:var(--atencao);
+  --font-anthropic-sans:'Open Sans','Segoe UI',system-ui,sans-serif;--font-anthropic-serif:'Open Sans','Segoe UI',system-ui,sans-serif;
+  --cds-font-size-title:var(--fs-titulo);--cds-font-size-heading:var(--fs-secao);--cds-font-size-caption:var(--fs-apoio);--cds-font-size-body:var(--fs-tabela);
+  --cds-radius:var(--r-card);--cds-text-secondary:var(--apoio)
+}
+html{background:var(--fundo)}
+body{background:var(--fundo)!important;color:var(--texto);font-family:'Open Sans','Segoe UI',system-ui,sans-serif;padding:0 16px 16px!important}
+.cs{font-family:'Open Sans','Segoe UI',system-ui,sans-serif;line-height:1.45;gap:24px}
+.cs button,.cs select,.cs input,.ev-volta,.md-aviso{font-family:inherit}
+.cs h2{font-size:var(--fs-secao);font-weight:600;letter-spacing:0}
+.cs h3{font-size:1.0625rem;font-weight:600}
+.cs .card{background:var(--painel);border:1px solid #2b3641;border-radius:var(--r-card);padding:16px 20px}
+/* números: tabulares e com peso de placar */
+.cs .lc-placar,.cs .lc-d,.cs .mt-v,.cs .du-pct,.cs .ai-kpi-v,.cs .rp2-clock,.cs .mi-v,.cs td{font-variant-numeric:tabular-nums}
+.cs .lc-placar,.cs .lc-d,.cs .du-pct{font-weight:700}
+.cs .lc-mapa{font-weight:700}
+/* texto corrido com linha legível */
+.cs .note,.cs .ai-dica,.cs p,.cs .mi-i,.cs .ev-def{max-width:75ch}
+.cs .note,.cs .ai-dica{color:var(--apoio)}
+
+/* ---------- controles: principal preenchido, secundário contornado, discreto ---------- */
+.cs .md-prim,.cs .ai-tre-b,.cs .hr-b1{background:var(--acao)!important;color:var(--tinta-acao)!important;border:1px solid var(--acao)!important;border-radius:var(--r-ctl)!important;font-weight:700;min-height:32px;padding:6px 14px;width:auto}
+.cs .cp-bt,.cs .ai-b,.cs .rp2-btn{border-radius:var(--r-pilula);border:1px solid var(--borda);background:transparent;color:var(--texto);min-height:28px;padding:4px 12px}
+.cs .cp-bt.on,.cs .rp2-btn.on,.cs .cs-subb.on{background:var(--elevado);border-color:var(--acao);color:var(--texto);box-shadow:inset 0 -2px 0 var(--acao);font-weight:600}
+.cs .cs-subb{border-radius:var(--r-pilula);min-height:30px}
+.cs .ai-linkb{color:var(--ct)}
+.cs select,.cs .dash-select{background:var(--elevado);color:var(--texto);border:1px solid var(--borda);border-radius:var(--r-ctl);min-height:32px}
+.cs :focus-visible,.ev-volta:focus-visible{outline:2px solid var(--foco);outline-offset:2px;border-radius:var(--r-ctl)}
+
+/* ---------- cabeçalho: uma faixa fixa (nome curto, abas, partida quando controla a tela, busca) ---------- */
+.topo-faixa{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;min-height:var(--topo);margin:0 -16px;padding:0 16px;background:rgba(16,21,27,.96);backdrop-filter:blur(6px);border-bottom:1px solid #26313b}
+.topo-faixa header.app-topo{display:flex;align-items:center;gap:12px;margin:0;padding:0;flex:none}
+.topo-faixa header.app-topo h1{font-size:1rem;font-weight:700;letter-spacing:.02em;margin:0;white-space:nowrap}
+.topo-faixa nav.abas{display:flex;align-items:stretch;gap:2px;border:0;margin:0;flex:1;min-width:0;align-self:stretch;flex-wrap:wrap}
+.topo-faixa nav.abas button{font-size:var(--fs-tabela);padding:0 12px;min-height:var(--topo);border-radius:0;color:var(--apoio);background:none;border:0;border-bottom:2px solid transparent}
+.topo-faixa nav.abas button.on2,.topo-faixa nav.abas button.on{color:var(--texto);border-bottom-color:var(--acao);font-weight:600}
+.topo-faixa nav.abas .bk-bt{margin-left:auto;align-self:center;min-height:32px;border:1px solid var(--borda);border-radius:var(--r-ctl);color:var(--texto)}
+.topo-faixa #ab-ctl{margin:0;flex:none;padding:0}
+.topo-faixa #ab-ctl .fld{flex-direction:row;align-items:center;gap:8px}
+.topo-faixa #ab-ctl .fld-l,.topo-faixa #ab-ctl label>span{font-size:var(--fs-etiqueta);color:var(--apoio)}
+.topo-faixa #ab-ctl[hidden]{display:none!important}
+.cs .cs-sub{margin-top:-8px}
+@media (max-width:1100px){.topo-faixa{flex-wrap:wrap;gap:4px 12px}.topo-faixa nav.abas button{min-height:44px}}
+
+/* ---------- retorno ao cálculo: faixa no cabeçalho do replay (não flutua sobre o conteúdo) ---------- */
+.ev-volta-w{display:none!important}
+.ev-volta-faixa{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--borda);border-radius:var(--r-card);background:var(--elevado)}
+.ev-volta-faixa .ev-orig{color:var(--apoio);font-size:var(--fs-apoio)}
+.ev-volta-faixa .ev-volta{position:static;box-shadow:none;font:600 var(--fs-tabela)/1.2 'Open Sans','Segoe UI',sans-serif;padding:6px 12px;border-radius:var(--r-ctl);background:var(--acao);color:var(--tinta-acao);border:1px solid var(--acao);cursor:pointer}
+.ev-volta-faixa .ev-ab{background:transparent!important;color:var(--texto)!important;border:1px solid var(--borda)!important}
+
+/* ---------- replay: o radar inteiro e os controles na mesma tela ---------- */
+@media (min-width:1001px){
+  .cs .rp2.rp3-lay .rp2-map svg{height:calc(100vh - var(--topo) - 236px);min-height:260px}
+  .cs .rp2.rp3-lay .rp2-col{max-height:max(420px,calc(100vh - var(--topo) - 160px))}
+}
+.cs .rp2 .rp2-btn{border-radius:var(--r-ctl)}
+
+/* ---------- Mira: blocos que estavam sem estilo ---------- */
+.cs .mi-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:8px}
+.cs .mi-tile{background:var(--elevado);border:1px solid #2f3b47;border-radius:var(--r-card);padding:12px 16px;display:flex;flex-direction:column;gap:4px}
+.cs .mi-t{font-size:var(--fs-apoio);color:var(--apoio);font-weight:600}
+.cs .mi-v{font-size:var(--fs-numero);font-weight:700;line-height:1.1;color:var(--texto)}
+.cs .mi-v.good{color:var(--vitoria)}.cs .mi-v.bad{color:var(--derrota)}
+.cs .mi-c{font-size:var(--fs-apoio);color:var(--texto)}
+.cs .mi-i{font-size:var(--fs-etiqueta);color:var(--apoio)}
+.cs .mi-evol{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,320px));gap:12px 20px}
+.cs .mi-ev{background:var(--elevado);border-radius:var(--r-card);padding:10px 12px;max-width:320px}
+.cs .mi-spark{width:100%;max-width:320px;height:auto;display:block}
+.cs .mi-ev-ult{font-size:var(--fs-etiqueta);color:var(--apoio);margin-top:2px}
+.cs .mi-bars{display:flex;flex-direction:column;gap:6px;max-width:900px}
+.cs .mi-bar{display:grid;grid-template-columns:minmax(160px,260px) 1fr 90px 80px;align-items:center;gap:12px;font-size:var(--fs-tabela)}
+.cs .mi-bw{height:10px;background:#2a3540;border-radius:var(--r-pilula);overflow:hidden;display:block}
+.cs .mi-bb{display:block;height:100%;border-radius:var(--r-pilula)}
+.cs .mi-bn{text-align:right;font-variant-numeric:tabular-nums}.cs .mi-be{color:var(--apoio);font-size:var(--fs-etiqueta)}
+@media (max-width:700px){.cs .mi-bar{grid-template-columns:1fr 70px}.cs .mi-bw,.cs .mi-be{display:none}.cs .mi-evol{grid-template-columns:1fr}}
+/* indicadores (Mira, Utilitárias) */
+.cs .ai-kpi{background:var(--elevado);border-radius:var(--r-card);padding:10px 14px;display:flex;flex-direction:column;gap:2px}
+.cs .ai-kpi-l{font-size:var(--fs-apoio);color:var(--apoio)}
+.cs .ai-kpi-v{font-size:1.5rem;font-weight:700}
+.cs .ai-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))!important}
+
+/* ---------- Prancheta: ferramentas agrupadas, quadro centrado e pela altura ---------- */
+.cs .pt-ctl,.cs .pt-fer,.cs .pt-cores{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 16px 8px 0;vertical-align:middle;padding:6px 8px;border:1px solid #2f3b47;border-radius:var(--r-card);background:var(--elevado)}
+.cs .pt-cor{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.cs .pt-cor.on{border-color:var(--foco);box-shadow:0 0 0 2px var(--fundo) inset}
+.cs .pt-wrap{display:flex;justify-content:center;margin-top:8px}
+.cs .pt-wrap .pt-svg{height:calc(100vh - var(--topo) - 200px);min-height:420px;max-width:100%;width:auto;aspect-ratio:1;background:#0b0f14;border-radius:var(--r-card)}
+.cs .pt-msg{color:var(--apoio);font-size:var(--fs-apoio)}
+.cs .pt-lista{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.cs .pt-inp{background:var(--elevado);color:var(--texto);border:1px solid var(--borda);border-radius:var(--r-ctl);padding:6px 10px;min-height:32px}
+
+/* ---------- demais blocos sem estilo ---------- */
+.cs .pc-wrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,420px));gap:16px}
+.cs .pc-cel{background:var(--elevado);border-radius:var(--r-card);padding:10px 12px}
+.cs .pc-cel svg{width:100%;max-width:420px;height:auto;display:block}
+.cs .pc-h{font-weight:600}.cs .pc-s,.cs .pc-z{font-size:var(--fs-apoio);color:var(--apoio)}
+.cs .rdet{margin-top:8px;padding:10px 12px;background:var(--elevado);border-radius:var(--r-card);font-size:var(--fs-tabela);max-width:75ch}
+.cs .rdet-h{font-weight:600;margin-bottom:4px}
+.cs .rlista{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-tabela)}
+.cs .rlista-h{font-weight:600;color:var(--apoio);font-size:var(--fs-etiqueta);text-transform:uppercase;letter-spacing:.04em}
+.cs .fld{display:flex;flex-direction:column;gap:4px}.cs .fld-l{font-size:var(--fs-etiqueta);color:var(--apoio)}
+
+/* ---------- mapas de análise: tetos por função ---------- */
+.cs #mapa-erros svg,.cs [data-draw="mp-mapa"] svg,.cs .mp-fig svg{max-width:900px;max-height:calc(100vh - var(--topo) - 140px);margin:0 auto;display:block}
+.cs .db-mini{max-width:420px}
+
+/* ---------- Configurações: formulário legível ---------- */
+.cs [data-draw="app-config"],.cs [data-draw="app-meus-dados"]{max-width:840px}
+
+/* ---------- Economia: quadrado e número na mesma célula de round ---------- */
+.cs .ec-grade2{display:flex;flex-direction:row;align-items:flex-start;gap:4px;overflow-x:auto;padding-bottom:6px}
+.cs .ec-nomes{display:flex;flex-direction:column;gap:4px;margin-right:8px;flex:none}
+.cs .ec-nomes .ec-nome{height:28px;display:flex;align-items:center;font-size:var(--fs-apoio);font-weight:600}
+.cs .ec-nomes .ec-nome-r{height:18px;color:var(--apoio);font-weight:400;font-size:var(--fs-etiqueta)}
+.cs .ec-col{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}
+.cs .ec-col.meio{margin-left:14px;position:relative}
+.cs .ec-col.meio::before{content:'';position:absolute;left:-9px;top:0;bottom:0;border-left:1px dashed var(--borda)}
+.cs .ec-grade2 .ec-q{box-sizing:border-box;width:28px;height:28px;margin:0;font-size:11px;font-weight:700;color:#10151B;display:flex;align-items:center;justify-content:center}
+.cs .ec-grade2 .ec-q.vazio{background:transparent;border:1px dashed var(--borda)}
+.cs .ec-grade2 .ec-n{width:28px;height:18px;font-size:var(--fs-etiqueta);margin:0;font-variant-numeric:tabular-nums}
+
+/* ---------- Placar: o mesmo modelo de colunas para os dois times ---------- */
+.cs #placar table{table-layout:fixed;width:100%;max-width:1200px}
+.cs #placar th:first-child,.cs #placar td:first-child{width:22%;text-align:left}
+.cs #placar th:last-child,.cs #placar td:last-child{width:130px}
+.cs #placar td,.cs #placar th{text-align:right;padding:6px 10px}
+.cs #placar td:last-child,.cs #placar th:last-child{text-align:right}
+
+/* um só retorno no replay quando o lance veio de um cálculo */
+.cs #replay:has(.ev-volta-faixa) .rp5-volta{display:none!important}
+
+/* ---------- Início em duas colunas ---------- */
+.cs .ini-grade{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+.cs .ini-grade[hidden]{display:none}
+@media (min-width:1280px){
+  .cs .ini-grade{grid-template-columns:minmax(0,1fr) 400px}
+  .cs .ini-grade>#hero{position:sticky;top:calc(var(--topo) + 12px)}
+  .cs .ini-grade>#hero *{flex-wrap:wrap}
+}
+.cs .card table{max-width:1200px}
+@media (min-width:1001px){.cs #replay .rp2.rp3-lay .rp2-map svg{height:max(260px,calc(100vh - var(--topo) - 200px))!important;min-height:0!important;width:auto;max-width:100%}}
+.cs .pt-wrap{max-width:none!important;width:100%!important;display:flex!important;justify-content:center}
+.cs .pt-wrap .pt-svg{width:auto!important;height:max(380px,calc(100vh - var(--topo) - 220px))!important;max-width:100%}
+.cs .mp12-svg{max-width:min(900px,100%)!important;max-height:calc(100vh - var(--topo) - 120px);width:auto!important;height:auto;margin:0 auto;display:block}
+.cs .pc-svg{max-width:420px}

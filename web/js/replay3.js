@@ -54,7 +54,7 @@ function rpAplicaPendente(st) {
   else if (p.t != null) { st.t = Math.max(0, p.t - 3); st.render(); st.setPlay(true); }
   if (st.el.scrollIntoView) st.el.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
-const RP_COR = { 2: '#f0a640', 3: '#5aa9f5' };
+const RP_COR = { 2: '#F2BD68', 3: '#80C6FF' }; // TR âmbar, CT azul (tema)
 const RP_LADO = { 2: 'TR', 3: 'CT' };
 const rpMmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const rpBool = (v) => String(v).toLowerCase() === 'true';

@@ -123,27 +123,25 @@
     box.replaceChildren();
     const es = E.data.filter((e) => String(e.partida) === csAba.partida);
     const rounds = [...new Set(es.map((e) => +e.r))].sort((a, b) => a - b);
-    const grade = el('div', 'ec-grade');
-    for (const time of ['meu', 'adv']) {
-      const linha = el('div', 'ec-linha');
-      linha.append(el('span', 'ec-nome', time === 'meu' ? 'Seu time' : 'Adversários'));
-      const cel = el('div', 'ec-cels');
-      for (const r of rounds) {
-        const e = es.find((x) => +x.r === r && x.time === time); if (!e) continue;
-        const q = el('span', 'ec-q' + (bool(e.venceu) ? ' v' : ''));
-        q.style.background = TIPO[e.tipo][1];
-        q.title = `Round ${r} · ${e.lado} · ${TIPO[e.tipo][0]} · equipamento médio $${(+e.eq).toLocaleString('pt-BR')} · ${bool(e.venceu) ? 'venceu' : 'perdeu'}`;
-        if (r === 13) q.classList.add('meio');
-        cel.append(q);
+    // uma coluna por round: quadrado do seu time, do adversário e o número na MESMA célula (o intervalo vale para a coluna toda)
+    const troca = (r) => r === 13 || (r > 24 && (r - 25) % 3 === 0); // intervalo e meios da prorrogação (MR3)
+    const grade = el('div', 'ec-grade ec-grade2');
+    const nomes = el('div', 'ec-nomes'); nomes.append(el('span', 'ec-nome', 'Seu time'), el('span', 'ec-nome', 'Adversários'), el('span', 'ec-nome ec-nome-r', 'Round')); grade.append(nomes);
+    for (const r of rounds) {
+      const col = el('div', 'ec-col' + (troca(r) ? ' meio' : '')); col.dataset.r = r;
+      for (const time of ['meu', 'adv']) {
+        const e = es.find((x) => +x.r === r && x.time === time);
+        const q = el('span', 'ec-q' + (e && bool(e.venceu) ? ' v' : '') + (e ? '' : ' vazio'));
+        if (e) { q.style.background = TIPO[e.tipo][1]; q.title = `Round ${r} · ${time === 'meu' ? 'seu time' : 'adversário'} · ${e.lado} · ${TIPO[e.tipo][0]} · equipamento médio $${(+e.eq).toLocaleString('pt-BR')} · ${bool(e.venceu) ? 'venceu (V)' : 'perdeu (D)'}`; q.textContent = bool(e.venceu) ? 'V' : ''; }
+        col.append(q);
       }
-      linha.append(cel); grade.append(linha);
+      col.append(el('span', 'ec-n', r));
+      grade.append(col);
     }
-    const nums = el('div', 'ec-linha'); nums.append(el('span', 'ec-nome', ''));
-    const nc = el('div', 'ec-cels'); rounds.forEach((r) => { const n = el('span', 'ec-n' + (r === 13 ? ' meio' : ''), r); nc.append(n); }); nums.append(nc); grade.append(nums);
     box.append(grade);
     const lg = el('div', 'ec-leg');
     for (const [k, [n, c]] of Object.entries(TIPO)) { const i = el('span', 'ec-li'); const s = el('i'); s.style.background = c; i.append(s, document.createTextNode(n)); lg.append(i); }
-    const v = el('span', 'ec-li'); const vi = el('i', 'v'); v.append(vi, document.createTextNode('borda clara = round vencido')); lg.append(v);
+    const v = el('span', 'ec-li'); const vi = el('i', 'v'); v.append(vi, document.createTextNode('V e borda clara = round vencido')); lg.append(v);
     box.append(lg);
     // resumo: rounds vencidos por tipo de compra (seu time) e confrontos
     const meu = es.filter((e) => e.time === 'meu');

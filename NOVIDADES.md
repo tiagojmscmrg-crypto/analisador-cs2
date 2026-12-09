@@ -1,4 +1,15 @@
-O que cada granada causou: flash e molotov mesmo sem kill e sem dano.
+Visual novo: cabeçalho compacto, cores e fonte unificadas, replay inteiro na tela.
+
+- Os botões "Voltar para o cálculo" e "Comparar este momento (A/B)" não ficam mais presos sobre as outras telas: aparecem numa faixa no topo do Replay só quando o lance veio de um cálculo, e somem ao sair dele. "Voltar" devolve o foco ao cálculo aberto.
+- Mira › "Sua mira nesta partida" voltou a ter cartões (rótulo, valor, comparação e explicação); o tempo até o 1º tiro usa os duelos medidos e diz quando não há dado. Os minigráficos de evolução ficaram menores e mostram o valor mais recente, a média, a escala e o período.
+- Cabeçalho numa faixa só, fixa no topo: nome, abas, busca e o seletor de partida, que só aparece nas telas que ele controla.
+- Replay: o radar se ajusta à altura da janela, com reprodução e linha do tempo à vista (testado em 1920×1080 e 1366×768 a 125%).
+- Início: suas partidas na coluna principal e a jogada recomendada ao lado; foco da semana e metas logo abaixo.
+- Placar: as duas equipes usam as mesmas colunas. Economia: quadrado e número de cada round na mesma coluna, com o intervalo (e os meios da prorrogação) marcando a coluna inteira e "V" nos rounds vencidos.
+- Prancheta com ferramentas agrupadas e o quadro centrado e dimensionado pela altura; mapas de análise com no máximo 900 px.
+- Paleta nova (CT em azul, TR em âmbar, rosa para ação e seleção), fonte Open Sans incluída no programa (funciona sem internet; licença em web/fontes), botões padronizados e foco visível no teclado.
+
+Versão 0.1.30 — O que cada granada causou: flash e molotov mesmo sem kill e sem dano.
 
 - Utilitárias › O que cada granada causou: abra uma granada e veja a ficha. Vale para os dois times; "Minhas granadas" é o atalho.
   - Flash: uma linha por adversário cegado, com a duração da cegueira e a leitura: cegou sem combate observado, combate durante a cegueira (quem, quanto dano, quanta cegueira restava; inclui o cego acertando seu colega), abate durante a cegueira, ou combate indeterminado quando falta a posição dele. Mostra também o primeiro contato depois do fim da cegueira (+X s, só com a mesma vítima e até 5 s), os colegas que entraram no lugar onde ele estava cego, os disparos dele (disparo não é combate), a assistência oficial do jogo em campo próprio e os colegas cegados pela mesma flash.
