@@ -54,6 +54,14 @@ def main():
     a, b = duas[0]
     assert a['gid'] != b['gid'] and a['tl'] is not None and b['tl'] is not None and a['tl'] != b['tl'] and a['lx'] is not None
     print('ok Nuke r15: as duas smokes do mesmo jogador com projétil e lançamento próprios')
+    tc = ler_json(os.path.join(PASTA, 'rp', f'deb_{kn}.json')).get('trocas_ctx', [])
+    assert tc, 'a Nuke ainda não foi reanalisada com a regra de troca (trocas_ctx vazio)'
+    andar = [x for x in tc if x['estado'] == 'outro_nivel']
+    assert andar and all(x['d_plano'] <= 15 and abs(x['dz']) > 2.5 for x in andar), andar
+    print(f"ok Nuke: {len(andar)} morte(s) de colega perto no plano mas em outro andar ficam fora da condição (ex.: R{andar[0]['r']}, {andar[0]['d_plano']} m no plano e {abs(andar[0]['dz'])} m de altura)")
+    tr = [x for x in tc if x['estado'] == 'condicao' and x['trocou']]
+    assert tr, 'nenhuma troca registrada dentro da condição'
+    print(f"ok Nuke: troca registrada com condição (ex.: R{tr[0]['r']}, trocou em {tr[0]['t_troca']} s)")
 
 
 if __name__ == '__main__':

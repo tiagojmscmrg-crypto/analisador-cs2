@@ -558,7 +558,7 @@
   // ================= meta ligada à revisão =================
   const LS_META = 'cs-meta-lance-v1';
   const META_DEF = {
-    sozinho: { nome: 'Morrer sem colega para trocar', op: 'seus duelos', oc: 'mortes em duelo marcadas pelo Coach como "sozinho"', mede: 'proximidade: no início do lance não havia colega a até 15 m (distância no radar). Não mede troca concretizada nem a chance real de apoio; a troca concretizada aparece à parte.' },
+    sozinho: { nome: 'Morrer sem colega para trocar', op: 'seus duelos', oc: 'mortes em duelo marcadas pelo Coach como "sozinho"', mede: 'proximidade: no início do lance não havia colega a até 15 m (distância no plano; nas partidas reanalisadas, colega em outro andar também não conta). Não mede a chance real de troca (visão do inimigo); a condição de troca completa está na meta "Trocar o colega".' },
     entrada: { nome: 'Entrar sem utilitária', op: 'seus duelos', oc: 'entradas marcadas pelo Coach sem utilitária usada antes', mede: 'se você morreu entrando com granada no inventário e sem utilitária sua lançada antes; não sabe se havia combinação por voz.' },
     abertura: { nome: 'Abertura perdida', op: 'seus duelos', oc: 'primeiras mortes do round que foram suas', mede: 'a primeira morte do round ser sua, num duelo.' },
     bolso: { nome: 'Morrer com utilitária no bolso', op: 'seus duelos', oc: 'mortes marcadas pelo Coach com utilitária não usada', mede: 'granadas no inventário no momento da morte.' },

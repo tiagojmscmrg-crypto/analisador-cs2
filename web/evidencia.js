@@ -64,7 +64,7 @@
     const exc = (s.excluidos || []).filter((x) => x.n);
     if (exc.length) { o.append(el('div', 'ev-sub', 'Ficaram de fora da conta')); const ul = el('ul', 'ev-ul'); for (const x of exc.sort((a, b) => b.n - a.n)) ul.append(el('li', null, `${x.motivo}: ${x.n}`)); o.append(ul); }
     if (s.incompletos && s.incompletos.length) {
-      o.append(el('div', 'ev-sub', `Casos incompletos (fora da conta, ${s.incompletos.length}): abra para ver o que faltou`));
+      o.append(el('div', 'ev-sub', `Casos fora da conta que vale conferir (${s.incompletos.length}): abra para ver o que faltou ou por que não contou`));
       const g = el('div', 'ev-casos'); for (const c of s.incompletos.slice(0, 20)) { const bt = el('button', 'ev-caso inc', c.rot); bt.type = 'button'; bt.onclick = () => abreCaso(c, s.id); g.append(bt); } o.append(g);
     }
     const nt = sec('Natureza da evidência');
@@ -94,16 +94,16 @@
 
   // ---------- metas de comportamento (troca, flash, perto, granada) ----------
   const DEF = {
-    troca: 'Conta cada vez que um colega seu morreu enquanto você estava vivo a até 15 m dele (distância no radar, no segundo da morte). Acerto: você matou o assassino dele em até 5 s.',
+    troca: 'Conta cada morte de colega em que havia condição de troca: você vivo a até 15 m dele no plano, no mesmo nível (diferença de altura até 2,5 m) e o próprio jogo marcou o assassino como visto por você nos 5 s seguintes. Acerto: você matou o assassino em até 5 s. Proximidade no plano sozinha não conta: aparece com a distância observada e o que falta conferir.',
     flash: 'Conta cada duelo seu no lado TR. Acerto: uma flash do seu time (sua ou de um colega) estourou entre 3 s antes e 0,3 s depois do início do duelo.',
-    perto: 'Conta cada duelo seu em que havia pelo menos um colega vivo. Acerto: o colega mais perto estava a até 10 m de você no início do duelo.',
+    perto: 'Conta cada duelo seu em que havia pelo menos um colega vivo. Acerto: o colega mais perto estava a até 10 m de você no plano no início do duelo. É proximidade observada: não confere andar nem se ele via o inimigo, então não diz que a troca era possível.',
     gran: 'Conta cada duelo em que você tinha granada no inventário. Acerto: você usou uma granada antes do duelo.',
   };
   const NATS = { troca: ['registro', 'calculo'], flash: ['registro', 'calculo'], perto: ['calculo'], gran: ['registro', 'calculo'] };
   const LIM = {
-    troca: ['A posição de cada jogador é lida 1 vez por segundo; a distância é a do radar.', 'A demo não diz se havia linha de visão: "em condição estimada" usa só a distância até o assassino (até 25 m).'],
+    troca: ['"Visto por você" é a marcação de radar do próprio jogo (m_bSpottedByMask): exige linha de visão, mas não diz se dava para atirar (arma, distância, cegueira).', 'Altura e visão são lidas na demo no instante da morte e de 0,125 s em 0,125 s depois; partidas analisadas antes desta regra só têm a distância no plano e ficam fora da conta até a reanálise.'],
     flash: ['A flash conta pelo horário em que estourou, não por onde caiu.', 'Cegueira restante no contato é estimada: início da cegueira + duração gravada pelo jogo, até o primeiro tiro ou dano entre os dois.'],
-    perto: ['Posição lida 1 vez por segundo; distância no radar.'],
+    perto: ['Posição lida 1 vez por segundo; distância no radar, sem altura: na Nuke, colega "perto" pode estar em outro andar.', 'Falta para avaliar a troca: a altura dos dois e se o colega via o inimigo (veja a meta "Trocar o colega").'],
     gran: ['O inventário é o do início do duelo; granada comprada no meio do round pode faltar.'],
   };
   window.csEvMeta = (k, m, ctx) => {
@@ -113,14 +113,22 @@
     const per = (xs) => { const a = xs.filter((c) => c.status !== 'inconc'); return { num: a.filter((c) => c.status === 'ok').length, den: a.length, partidas: part(a) }; };
     const andar = usa.some((c) => c.andar_incerto);
     const lim = [...(LIM[k] || [])]; if (andar) lim.push('Inclui Nuke (ou outro mapa de vários andares): dois jogadores podem estar "perto" no radar e em andares diferentes. Revise esses casos.');
-    const motivos = {}; for (const c of inc) motivos[c.motivo || c.txt || 'sem dado'] = (motivos[c.motivo || c.txt || 'sem dado'] || 0) + 1;
-    for (const c of fora || []) motivos[c.motivo] = (motivos[c.motivo] || 0) + 1;
+    const EST = { longe: 'colega a mais de 15 m no plano', outro_nivel: 'perto no plano, mas em outro andar', sem_visao: 'perto e no mesmo nível, mas o jogo não marcou o assassino como visto por você', so_plano: 'só a proximidade no plano é conhecida (partida aguardando reanálise)', sem_posicao: 'sem posição' };
+    const motivos = {}; const conta = (m) => { motivos[m] = (motivos[m] || 0) + 1; };
+    for (const c of inc) conta(c.motivo || c.txt || 'sem dado');
+    for (const c of fora || []) conta(k === 'troca' && EST[c.estado] && c.motivo !== 'você já tinha morrido' ? EST[c.estado] : c.motivo);
     const cats = [];
     if (k === 'troca') {
-      cats.push({ rot: 'Colega perto (até 15 m)', n: av.length, def: 'você vivo e a até 15 m do colega quando ele morreu' });
-      const cc = av.filter((c) => c.condicao === true).length, sd = av.filter((c) => c.condicao == null).length;
-      cats.push({ rot: 'Em condição estimada de troca', n: cc, def: `além de perto, o assassino estava a até 25 m de você${sd ? ` (${sd} sem a posição do assassino)` : ''}` });
-      cats.push({ rot: 'Trocou de fato', n: ok.length, def: 'você matou o assassino em até 5 s' });
+      const F = fora || []; const est = (e) => F.filter((c) => c.estado === e).length;
+      const novos = av.length + est('outro_nivel') + est('sem_visao');
+      const pend = F.filter((c) => c.estado === 'so_plano' && c.status === 'pendente');
+      cats.push({ rot: 'Perto no plano (até 15 m), com altura e visão conferidas', n: novos, def: 'você vivo; partidas já reanalisadas' });
+      cats.push({ rot: '…no mesmo nível', n: av.length + est('sem_visao'), def: `${est('outro_nivel')} em outro andar` });
+      cats.push({ rot: '…e você viu o assassino: condição de troca', n: av.length, def: 'é o denominador' });
+      cats.push({ rot: 'Trocou de fato', n: ok.length, def: 'matou o assassino em até 5 s' });
+      const longeTrocou = F.filter((c) => c.trocou && !['condicao', 'so_plano'].includes(c.estado)).length;
+      if (longeTrocou) cats.push({ rot: 'Trocou fora da regra', n: longeTrocou, def: 'trocou mesmo longe, em outro andar ou sem a marcação de visão: não entra na conta, mas está nos casos abaixo' });
+      if (pend.length) cats.push({ rot: 'Só proximidade no plano', n: pend.length, def: `${pl(new Set(pend.map((c) => c.partida)).size, 'partida')} aguardando reanálise: falta a altura e a visão do assassino, por isso ficam fora da conta` });
     }
     if (k === 'flash') {
       const fl = ok.map((c) => c.fl).filter(Boolean);
@@ -129,8 +137,12 @@
       cats.push({ rot: 'Duelos com flash do time', n: ok.length });
       cats.push({ rot: '…a flash cegou inimigo (1 s ou mais)', n: soma('ini_cegos') });
       cats.push({ rot: '…inimigo ainda cego no contato', n: soma('contato_cego') });
-      cats.push({ rot: '…inimigo morto ainda cego', n: temEf ? soma('mortos_cegos') : 'dado indisponível', def: semEf ? `${pl(semEf, 'flash', 'flashes')} de partidas analisadas antes desta versão ficam sem esse dado até a reanálise automática` : '' });
-      cats.push({ rot: '…assistência de flash oficial do jogo', n: temEf ? soma('assist_oficial') : 'dado indisponível', def: 'marcada pelo próprio jogo na morte; não é a mesma coisa que cegar' });
+      const comDado = fl.filter((x) => x.mortos_cegos != null);
+      const pendP = new Set(ok.filter((c) => c.fl && c.fl.mortos_cegos == null).map((c) => c.partida)).size;
+      const somaD = (f) => comDado.reduce((a, x) => a + (+x[f] > 0 ? 1 : 0), 0);
+      const nota = semEf ? ` · ${pl(semEf, 'flash', 'flashes')} de ${pl(pendP, 'partida')} aguardando reanálise ficam fora desta conta (não contam como zero)` : '';
+      cats.push({ rot: '…inimigo morto ainda cego', n: comDado.length ? `${somaD('mortos_cegos')} de ${comDado.length}` : 'dado indisponível', def: `contado só nas flashes que já têm o dado${nota}` });
+      cats.push({ rot: '…assistência de flash oficial do jogo', n: comDado.length ? `${somaD('assist_oficial')} de ${comDado.length}` : 'dado indisponível', def: `marcada pelo próprio jogo na morte; não é a mesma coisa que cegar${nota}` });
     }
     const PA = dash.data('partidas'); const mapas = PA.status === 'ok' && PA.data ? [...new Set(PA.data.filter((p) => usa.some((c) => +c.partida === +p.partida)).map((p) => p.mapa))] : [];
     return {
@@ -143,7 +155,8 @@
       periodos: usa === dep && ant.length ? [{ rot: 'Antes da meta', ...per(ant) }, { rot: 'Desde a meta', ...per(dep) }] : [],
       categorias: cats, excluidos: Object.entries(motivos).map(([motivo, n]) => ({ motivo, n })),
       natureza: NATS[k] || ['calculo'], limites: lim,
-      incompletos: inc.map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, rot: `? ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.motivo || c.txt}` })),
+      incompletos: [...inc.map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, rot: `? ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.motivo || c.txt}` })),
+        ...(k === 'troca' ? (fora || []).filter((c) => ['outro_nivel', 'sem_visao'].includes(c.estado) || c.status === 'pendente' || c.trocou).map((c) => ({ k: c.partida, r: c.r, t: +c.t, rot: `${c.trocou ? '↺' : '·'} partida ${c.partida} · R${c.r} · ${c.colega}: ${c.motivo}` })) : [])],
       casos: usa.filter((c) => c.status !== 'inconc').map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, st: c.status, gid: c.fl ? c.fl.gid : null, rot: `${c.status === 'ok' ? '✓' : '✕'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.txt}` })),
     };
   };

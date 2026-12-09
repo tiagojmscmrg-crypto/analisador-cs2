@@ -245,7 +245,7 @@
     const ut = String(m.pre_inv || '').split('|').filter((x) => /grenade|flash|molotov|smoke|decoy|incendi/i.test(x));
     f.push(['Sua utilitária', ut.length ? ut.join(', ').replace(/Flashbang/g, 'flash').replace(/Smoke Grenade/g, 'smoke').replace(/Molotov|Incendiary Grenade/g, 'molotov').replace(/High Explosive Grenade|HE Grenade/g, 'HE') : 'nenhuma']);
     const ap = apoioEv(m);
-    f.push(['Colega mais perto', m.pre_colega ? `${ap.curto}${+m.pre_colegas_15 > 1 ? ` (${m.pre_colegas_15} colegas a até 15 m)` : ''}` : 'nenhum vivo']);
+    f.push(['Colega mais perto', m.pre_colega ? `${ap.curto}${+m.pre_colegas_15 > 1 ? ` (${m.pre_colegas_15} colegas a até 15 m no plano)` : ''}` : 'nenhum vivo']);
     f.push(['Inimigos no radar do time', m.pre_inimigos_vistos ? `${m.pre_inimigos_vistos} (registro de avistamento do jogo)` : 'nenhum nos 15 s antes da pausa (registro de avistamento do jogo)']);
     if (m.pre_som) f.push(['Som', m.pre_som + '; um som próximo não prova que você ouviu']);
     if (m.pre_util_ativa) f.push(['Utilitária no mapa', m.pre_util_ativa]);

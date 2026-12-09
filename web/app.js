@@ -1673,10 +1673,10 @@
     distancia: { tit: 'Não duelar na distância errada para a minha arma', fase: 'comp', op: null, antes: 'Reveja as mortes com pistola/SMG de longe e marque onde daria para encurtar a distância.', durante: 'Com pistola ou SMG, procure ângulos curtos; de longe, espere o time.' },
   };
   const OPS = {
-    perto: { tit: 'Duelar com um colega a até 10 m (para ter troca)', ok: 'colega a até 10 m no contato', erro: 'colega a mais de 10 m' },
+    perto: { tit: 'Duelar com um colega a até 10 m no plano', ok: 'colega a até 10 m no plano no contato', erro: 'colega a mais de 10 m' },
     gran: { tit: 'Usar a granada antes de abrir, quando tenho uma', ok: 'usou granada antes do duelo', erro: 'tinha granada e não usou' },
     flash: { tit: 'Entrar com flash no lado TR (sua ou do time)', ok: 'flash estourou até 3 s antes', erro: 'entrou sem flash' },
-    troca: { tit: 'Trocar o colega quando estou a até 15 m dele', ok: 'matou o assassino em até 5 s', erro: 'não trocou' },
+    troca: { tit: 'Trocar o colega quando há condição de troca', ok: 'matou o assassino em até 5 s', erro: 'havia condição e não trocou' },
   };
   const ord = () => { const N = dash.data('notas'); const o = {}; if (N.status === 'ok' && N.data) for (const p of N.data.partidas || []) o[+p.partida] = +p.ordem; return o; };
   // casos de cada comportamento, a partir das demos
@@ -1688,7 +1688,12 @@
     const vazio = (v) => v == null || v === '' || v === 'None';
     const out = []; const fora = [];
     const add = (o) => out.push({ ...o, ordem: ORD[+o.partida] != null ? ORD[+o.partida] : +o.partida, mapa: (info[crCh(o)] || {}).mapa || '' });
-    if (k === 'troca') for (const o of O.data) { if (o.status === 'fora') { fora.push(o); continue; } add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, andar_incerto: o.andar_incerto, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${o.dist_ass != null ? ` · assassino a ${fmt(o.dist_ass, 0)} m` : ''} · ${o.motivo}` }); }
+    if (k === 'troca') for (const o of O.data) {
+      if (o.status === 'fora' || o.status === 'pendente') { fora.push(o); continue; }
+      const alt = o.dz != null ? ` · ${Math.abs(o.dz) < 0.05 ? 'mesmo nível' : `${fmt(Math.abs(o.dz), 1)} m de altura`}` : '';
+      const viu = o.viu ? ` · viu o assassino${o.t_viu != null ? ` em ${fmt(o.t_viu, 1)} s` : ''}` : '';
+      add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}` });
+    }
     else for (const l of L.data) {
       if (l.tipo !== 'duelo' || !info[crCh(l)]) continue;
       const base = { partida: l.partida, r: l.r, t: +l.t0 - 3, lid: l.id };
@@ -1772,7 +1777,7 @@
       const vz = (v) => !v || v === 'None';
       const fase = (tit, t, linhas) => { const c = el('button', 'rv-fase'); c.type = 'button'; c.append(el('b', null, tit), ...linhas.filter(Boolean).map((x) => el('div', null, '· ' + x)), el('span', 'ai-dica', `▶ ver a partir de ${fmt(Math.max(0, t), 0)} s`)); c.onclick = () => ver(t, false); fases.append(c); };
       fase('1. Preparação', +a.t0 - 8, [`${a.vivos_meu} vivos contra ${a.vivos_adv}; chance do time antes: ${a.prob_antes === '' ? '?' : fmt(100 * a.prob_antes, 0) + '%'}`,
-        a.colega_m === '' ? 'posição do colega desconhecida' : `colega mais perto: ${a.colega} a ${fmt(+a.colega_m, 0)} m${+a.colega_m > 15 ? ' (longe demais para trocar)' : ''}`,
+        a.colega_m === '' ? 'posição do colega desconhecida' : `colega mais perto: ${a.colega} a ${fmt(+a.colega_m, 0)} m no plano${+a.colega_m > 15 ? ' (longe demais para trocar)' : ' (proximidade observada; altura e visão não conferidas)'}`,
         vz(a.util_minha) && vz(a.util_col) ? 'nenhuma granada sua ou do time estourou perto antes do contato' : [a.util_minha, a.util_col].filter((x) => !vz(x)).join(' | '),
         a.gran ? `você ainda tinha ${a.eu_gran}` : 'você não tinha granada']);
       fase('2. Compromisso', +a.t0 - 2, [`contato aos ${fmt(+a.t0, 1)} s em ${String(a.lugar).replace(/^no /, '')}, a ${fmt(+a.dist_m, 0)} m`,

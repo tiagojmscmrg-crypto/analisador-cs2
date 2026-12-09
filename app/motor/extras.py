@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from . import flash_efeito as FE
+from . import troca as TC
 from . import lugares
 from .recursos import recurso
 from .winprob import rounds_of
@@ -845,6 +846,10 @@ def mira(c):
         primeiro_hit_dele = hits_dele.tick.min() if len(hits_dele) else t
         colegas = g1[(g1.team_num == me1.team_num) & (g1.steamid != ME) & g1.is_alive.astype(bool)]
         dist_col = float(np.min(np.hypot(colegas.X - me1.X, colegas.Y - me1.Y))) / 39.37 if len(colegas) else None
+        # colega que conta como apoio: perto no plano e no mesmo nível (andar)
+        perto_nivel = [((x_ - me1.X) ** 2 + (y_ - me1.Y) ** 2) ** 0.5 / 39.37 for x_, y_, z_ in zip(colegas.X, colegas.Y, colegas.Z)
+                       if abs(z_ - me1.Z) / 39.37 <= TC.NIVEL_M]
+        dist_col_nivel = min(perto_nivel) if perto_nivel else None
         an = s(d.attacker_name)
         if a == '' or a == ME:
             causa, txt, dica = 'outro', 'Morte sem inimigo (queda ou dano do mundo).', ''
@@ -874,10 +879,10 @@ def mira(c):
             causa = 'troca_justa'
             txt = f'Você acertou {int(hits_meus.dmg_health.sum())} de dano em {an} antes de morrer {lg}: duelo disputado.'
             dica = 'Duelos parelhos dependem de vantagem: jogue com colega para a troca ou use utilitária antes de aparecer.'
-        sozinho = dist_col is None or dist_col > 15
+        sozinho = dist_col_nivel is None or dist_col_nivel > TC.PERTO_M  # colega perto no radar mas em outro andar não conta
         trocado = ((de.a.map(lambda x: time_.get(x) == me1.team_num)) & (de.u == a) & (de.tick > t) & (de.tick <= t + 5 * TR)).any()
         mortes.append(dict(partida=partida, mapa=c.mapa, radar=c.mp, round=R0['r'] if R0 else None, t=round((t - R0['t0']) / TR, 2) if R0 else None,
-                           x=mx, y=my, lugar=lg, causa=causa, texto=txt, dica=dica, assassino=an, arma=s(d.weapon), sozinho=sozinho,
+                           x=mx, y=my, lugar=lg, causa=causa, texto=txt, dica=dica, assassino=an, arma=s(d.weapon), sozinho=sozinho, col_plano_m=None if dist_col is None else round(dist_col, 1), col_nivel_m=None if dist_col_nivel is None else round(dist_col_nivel, 1),
                            trocado=bool(trocado), dist_colega=round(dist_col) if dist_col is not None else None))
     return dict(mira_jogadores=jog, mortes_causa=mortes, neblina=neblina, corpo=_corpo(c, hh))
 
@@ -1185,7 +1190,7 @@ def spray(c):
     return dict(spray=out)
 
 
-PARTES = [('placar', placar), ('economia', economia), ('granadas', granadas), ('mira', mira), ('duelos', duelos), ('spray', spray)]
+PARTES = [('placar', placar), ('economia', economia), ('granadas', granadas), ('mira', mira), ('duelos', duelos), ('spray', spray), ('trocas', TC.contexto)]
 
 
 def gera(dem, k, sid, d, lances):

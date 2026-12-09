@@ -362,7 +362,7 @@
     mk.style.left = (100 * s.t / (st.dur || 1)) + '%'; mk.title = s.tx;
     const perto = T >= s.t - 4 && T <= s.t + 6;
     const linhas = [];
-    if (s.tipo === 'flash' && s.hits && T >= s.t) for (const h of s.hits) { const a = rpAt(o.players.get(h.p) || [], s.t); if (a) linhas.push({ x: a[1], y: a[2], ali: h.ali, k: h.p }); }
+    if (s.tipo === 'flash' && s.hits && T >= s.t) for (const h of s.hits) { const a = rpAt(o.players.get(h.p) || [], s.t); if (a && a[1] != null) linhas.push({ x: a[1], y: a[2], ali: h.ali, k: h.p }); }
     if (s.tipo === 'kill' && !isNaN(s.ox)) linhas.push({ x: s.ox, y: s.oy, ali: false, k: 'kill' });
     X.gSel.selectAll('line').data(perto ? linhas : [], (d) => d.k).join('line')
       .attr('x1', s.x).attr('y1', s.y).attr('x2', (d) => d.x).attr('y2', (d) => d.y)

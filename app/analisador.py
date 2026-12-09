@@ -273,7 +273,7 @@ def partidas():
     ok = [d for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')]
     if any(not d.get('exemplo') for d in ok):  # a partida de exemplo some quando chega a primeira partida de verdade
         ok = [d for d in ok if not d.get('exemplo')]
-    P = sorted([dict(d['linha']) for d in ok], key=_ordem)
+    P = sorted([dict(d['linha'], deb_v=int(d.get('deb') or 0), deb_atual=int(d.get('deb') or 0) >= DEB) for d in ok], key=_ordem)
     menor = None
     for r in reversed(P):
         t = _ts(r)

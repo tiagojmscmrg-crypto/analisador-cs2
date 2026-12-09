@@ -62,6 +62,18 @@ def test_mesma_granada_em_partidas_diferentes():
     assert roda(a, a['blinds'] + outra) == roda(a)
 
 
+def test_condicao_de_troca():
+    from app.motor import troca as TC
+    # números de dois casos reais da Nuke (round 1: colega 7,6 m no plano e 5,7 m abaixo; round 14: mesmo nível e assassino visto)
+    assert TC.classifica(7.6, 5.7, False)[0] == 'outro_nivel'
+    assert TC.classifica(7.6, 5.7, True)[0] == 'outro_nivel'  # ver o assassino não compensa estar em outro andar
+    assert TC.classifica(2.9, 0.0, True)[0] == 'condicao'
+    assert TC.classifica(12.0, 0.4, False)[0] == 'sem_visao'
+    assert TC.classifica(21.0, 0.0, True)[0] == 'longe'
+    e, m = TC.classifica(7.6, None, None)
+    assert e == 'so_plano' and 'a altura' in m and 'assassino' in m and '8 m no plano' in m  # mostra a proximidade e o que falta
+
+
 if __name__ == '__main__':
     n = 0
     for k, f in list(globals().items()):

@@ -111,7 +111,7 @@
     }
     box.append(lista);
     const soz = todas.filter((m) => bool(m.sozinho) && !bool(m.trocado)).length;
-    box.append(el('p', 'note', `${todas.length} mortes suas nas 15 partidas. Em ${soz} delas (${Math.round(100 * soz / todas.length)}%) você estava a mais de 15 m do colega mais perto e ninguém trocou. A causa é a primeira que se aplica, nesta ordem: cego, recarregando, pego de lado ou pelas costas, não chegou a atirar, ele acertou primeiro, atirou andando, atirou primeiro e errou, duelo disputado.`));
+    box.append(el('p', 'note', `${todas.length} mortes suas nas 15 partidas. Em ${soz} delas (${Math.round(100 * soz / todas.length)}%) nenhum colega estava a até 15 m no mesmo andar (partidas ainda não reanalisadas: distância no plano) e ninguém trocou. A causa é a primeira que se aplica, nesta ordem: cego, recarregando, pego de lado ou pelas costas, não chegou a atirar, ele acertou primeiro, atirou andando, atirou primeiro e errou, duelo disputado.`));
   });
 
   dash.draw('mi-mortes', (box) => {

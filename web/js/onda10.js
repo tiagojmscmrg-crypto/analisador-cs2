@@ -156,7 +156,7 @@
     const inv = String(l.eu_inv || '').split('|').filter((x) => x && !/knife/.test(x)).map(objPt);
     linha(b2, 'fato', 'Sua mão e inventário:', `${objPt(l.eu_arma) || '—'} em mãos; carregava ${inv.join(', ') || 'nada além da faca'}.`);
     if (l.adv) linha(b2, 'fato', `${l.adv}:`, `${objPt(l.adv_arma) || '—'} em mãos.`);
-    if (l.colega) linha(b2, 'fato', 'Colega mais perto:', `${l.colega} a ${n1(l.colega_m, 1)} m; ${l.colegas_15 || 0} colega${l.colegas_15 === 1 ? '' : 's'} a até 15 m.`);
+    if (l.colega) linha(b2, 'fato', 'Colega mais perto:', `${l.colega} a ${n1(l.colega_m, 1)} m no plano; ${l.colegas_15 || 0} colega${l.colegas_15 === 1 ? '' : 's'} a até 15 m no plano (sem altura nem visão conferidas).`);
     else linha(b2, 'fato', 'Colegas:', 'nenhum colega vivo neste instante.');
     linha(b2, 'fato', 'Utilitária de colega:', l.util_col ? l.util_col + '.' : 'nenhuma estourou a até 25 m de você ou do adversário entre 3 s antes e 2 s depois.');
     if (l.util_minha) linha(b2, 'fato', 'Sua utilitária:', l.util_minha + '.');
@@ -184,7 +184,7 @@
     if (/sem usar|granada|utilit/.test(l.coach_tx || '') && l.tipo === 'duelo') {
       const chk = [];
       chk.push(l.util_col ? `havia utilitária de colega chegando (${l.util_col.split(' | ').length})` : 'não havia utilitária de colega registrada perto');
-      chk.push(l.colegas_15 ? `havia ${l.colegas_15} colega${l.colegas_15 > 1 ? 's' : ''} a até 15 m para trocar` : 'nenhum colega a até 15 m para trocar');
+      chk.push(l.colegas_15 ? `${l.colegas_15} colega${l.colegas_15 > 1 ? 's' : ''} a até 15 m no plano (proximidade observada; altura e visão do inimigo não conferidas, então não dá para afirmar que a troca era possível)` : 'nenhum colega a até 15 m, nem no plano: não havia quem trocasse');
       chk.push(/Grenade|Molotov|Flashbang/.test(l.eu_arma || '') ? `você estava com ${objPt(l.eu_arma)} na mão no 1º tiro: pode ter sido pego no meio do arremesso` : 'você estava com arma na mão, não com granada');
       linha(b4, 'est', 'Antes de concluir:', `granada no inventário, sozinha, não basta para classificar a decisão. Neste lance ${chk.join('; ')}. Comunicação de voz não está na demo.`);
     }

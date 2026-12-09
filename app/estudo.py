@@ -435,9 +435,45 @@ def round_detalhe(k, r, pasta):
 
 
 def oportunidades(D, partidas, pasta):
-    """Oportunidades de troca: um colega morreu com você vivo a até 15 m dele (distância no radar, sem andar).
-    condicao = o assassino também estava a até 25 m de você (estimativa: a demo não diz se havia linha de visão).
-    Acerto = você matou o assassino em até 5 s. Mortes de colegas fora disso vêm com status 'fora' e o motivo."""
+    """Oportunidades de troca (regra em app/motor/troca.py). status:
+    ok/erro = havia condição de troca (perto no plano, mesmo nível e você viu o assassino) e você trocou ou não;
+    fora = não era oportunidade (longe, outro andar, sem visão do assassino, você já morto), com o motivo;
+    pendente = partida analisada antes da regra: só a proximidade no plano é conhecida; fica fora do denominador;
+    inconc = faltou posição."""
+    from .motor import troca as TC
+    out = []
+    ctx = {}
+    for x in D('trocas_ctx'):
+        ctx.setdefault(int(x['partida']), []).append(x)
+    novas = {int(p['partida']) for p in partidas if p.get('deb_atual')}
+    for p in partidas:
+        kp = int(p['partida'])
+        if kp not in novas:
+            continue
+        for x in ctx.get(kp, []):
+            est = x['estado']
+            base = dict(partida=kp, r=int(x['r']), t=float(x['t']), colega=x['colega'], assassino=x['assassino'], dist=x['d_plano'], dz=x['dz'],
+                        dist_ass=x.get('d_ass'), dz_ass=x.get('dz_ass'), viu=x.get('viu'), t_viu=x.get('t_viu'), estado=est, trocou=_b(x.get('trocou')),
+                        andar_incerto=False, condicao=est == 'condicao')
+            if est == 'condicao':
+                tt = x.get('t_troca')
+                out.append(dict(base, status='ok' if base['trocou'] else 'erro',
+                                motivo=f"trocou em {float(tt):.1f} s".replace('.', ',') if base['trocou'] else f'não matou o assassino em {TC.JANELA_S:.0f} s'))
+            elif est == 'sem_posicao':
+                out.append(dict(base, status='inconc', motivo=x['motivo']))
+            else:
+                out.append(dict(base, status='fora', motivo=x['motivo']))
+    # partidas ainda sem a regra nova: só proximidade no plano (radar, 1 vez por segundo)
+    for o in _oportunidades_plano(D, [p for p in partidas if int(p['partida']) not in novas], pasta):
+        if o['status'] in ('ok', 'erro'):
+            o.update(status='pendente', estado='so_plano', condicao=None,
+                     motivo=f"colega a {o['dist']:.0f} m no plano; falta a altura (andar) e a visão do assassino: aguardando a reanálise desta partida")
+        out.append(o)
+    return out
+
+
+def _oportunidades_plano(D, partidas, pasta):
+    """Regra antiga, só com o radar: usada enquanto a partida não é reanalisada."""
     from .motor.mapdata import MD
     eu = {int(x['partida']): x.get('nome') for x in D('placar') if _b(x.get('eu'))}
     ks = [k for k in D('kills_all') if _b(k.get('valida')) and not _b(k.get('pos_round'))]
@@ -451,27 +487,23 @@ def oportunidades(D, partidas, pasta):
         if not rp or kp not in eu:
             continue
         md = MD.get(rp['radar'], {})
-        esc = float(md.get('scale', 5)) * 0.0254  # metros por pixel do radar
-        andar = rp['radar'] in ('de_nuke', 'de_vertigo')  # mapas de vários andares: a distância no radar pode enganar
+        esc = float(md.get('scale', 5)) * 0.0254
+        andar = rp['radar'] in ('de_nuke', 'de_vertigo')
         for r, (pts, _m) in rp['trilha'].items():
             col = {n_: p_.split(';') for n_, p_ in rp['colegas'].get(r, [])}
-            adv = {n_: p_.split(';') for n_, p_ in rp['advs'].get(r, [])}
             meus = pts.split(';')
             for k in por_round.get((kp, r), []):
                 if k['v'] not in col:
                     continue
                 t = float(k['t'])
                 i = int(t)
-                base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar)
+                base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar, estado='so_plano')
                 vp = [q for q in col[k['v']][:i + 1] if q]
                 if i >= len(meus):
                     out.append(dict(base, status='fora', motivo='você já tinha morrido'))
                     continue
-                if not vp:
-                    out.append(dict(base, status='inconc', motivo='sem a posição do colega'))
-                    continue
-                if not meus[i]:
-                    out.append(dict(base, status='inconc', motivo='sem a sua posição'))
+                if not vp or not meus[i]:
+                    out.append(dict(base, status='inconc', motivo='sem a posição do colega' if not vp else 'sem a sua posição'))
                     continue
                 ex, ey = map(float, meus[i].split(','))
                 vx, vy = map(float, vp[-1].split(','))
@@ -479,15 +511,8 @@ def oportunidades(D, partidas, pasta):
                 if d > 15:
                     out.append(dict(base, dist=round(d, 1), status='fora', motivo='colega a mais de 15 m de você'))
                     continue
-                ap = [q for q in adv.get(k['a'], [])[:i + 1] if q]
-                da = None
-                if ap:
-                    ax, ay = map(float, ap[-1].split(','))
-                    da = round(((ex - ax) ** 2 + (ey - ay) ** 2) ** 0.5 * esc, 1)
                 troca = next((x for x in por_round.get((kp, r), []) if x['a'] == eu[kp] and x['v'] == k['a'] and t <= float(x['t']) <= t + 5), None)
-                out.append(dict(base, dist=round(d, 1), dist_ass=da, condicao=None if da is None else da <= 25,
-                                status='ok' if troca else 'erro',
-                                motivo=f"trocou em {float(troca['t']) - t:.1f} s" if troca else 'não matou o assassino em 5 s'))
+                out.append(dict(base, dist=round(d, 1), status='ok' if troca else 'erro', trocou=bool(troca)))
     return out
 
 

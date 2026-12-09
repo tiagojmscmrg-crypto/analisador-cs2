@@ -196,7 +196,7 @@ function rpIndex(frames, eventos) {
     const o = R.get(r);
     const p = +f.p;
     if (!o.players.has(p)) o.players.set(p, []);
-    o.players.get(p).push([+f.t, +f.x, +f.y, +f.yaw, +f.hp, +f.tm]);
+    o.players.get(p).push([+f.t, f.x == null || f.x === "" ? null : +f.x, f.y == null || f.y === "" ? null : +f.y, +f.yaw, +f.hp, +f.tm]); // sem posição continua null (não vira 0,0)
     if (+f.t > o.dur) o.dur = +f.t;
   }
   for (const o of R.values()) for (const a of o.players.values()) a.sort((x, y) => x[0] - y[0]);
@@ -213,6 +213,12 @@ function rpAt(arr, t) {
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (arr[m][0] <= t) lo = m; else hi = m; }
   const a = arr[lo], b = arr[hi];
   if (a[4] <= 0) return a;
+  // lacuna de posição: não interpola nem inventa (0,0); devolve a última posição conhecida separada
+  if (a[1] == null || b[1] == null) {
+    let j = lo; while (j >= 0 && arr[j][1] == null) j--;
+    const u = j >= 0 ? arr[j] : null;
+    return [t, null, null, a[3], a[4], a[5], u ? { t: u[0], x: u[1], y: u[2] } : null];
+  }
   const k = (t - a[0]) / (b[0] - a[0] || 1);
   let dy = b[3] - a[3]; if (dy > 180) dy -= 360; if (dy < -180) dy += 360;
   return [t, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + dy * k, a[4], a[5]];
@@ -513,7 +519,7 @@ function rpRender(st) {
   const pl = [];
   for (const [p, arr] of o.players) {
     const s = rpAt(arr, T); if (!s) continue;
-    pl.push({ p, x: s[1], y: s[2], yaw: s[3], hp: s[4], tm: s[5], ...(st.names.get(p) || { nome: '?', eu: false }) });
+    pl.push({ p, x: s[1], y: s[2], yaw: s[3], hp: s[4], tm: s[5], semPos: s[1] == null && s[4] > 0, ult: s[6] || null, ...(st.names.get(p) || { nome: '?', eu: false }) });
   }
   const estR = (st.est && st.est.get(st.r)) || new Map();
   const temC4 = new Set();
@@ -524,6 +530,8 @@ function rpRender(st) {
     const e = rpUlt(estR.get(d.p), T) || {};
     const vivo = d.hp > 0;
     card.c.classList.toggle('morto', !vivo);
+    card.c.classList.toggle('sem-pos', !!d.semPos);
+    if (d.semPos) card.c.title = `Posição desconhecida neste instante${d.ult ? ` (última conhecida há ${(T - d.ult.t).toFixed(1).replace('.', ',')} s)` : ''}`; else card.c.removeAttribute('title');
     card.kad.textContent = `${e.k || 0} / ${e.a || 0} / ${e.d || 0}`;
     card.hp.style.width = d.hp + '%';
     card.hp.classList.toggle('baixo', d.hp > 0 && d.hp <= 30);
@@ -600,7 +608,7 @@ function rpRender(st) {
     .attr('x2', (e) => +e.x + 120 * Math.cos(-e.yaw * Math.PI / 180)).attr('y2', (e) => +e.y + 120 * Math.sin(-e.yaw * Math.PI / 180))
     .style('stroke', '#ffe9a8').style('stroke-width', 1.6).style('opacity', 0.85);
   const ac = TIr.filter((e) => e.tipo === 'acerto' && +e.t <= T && T - +e.t < 0.9);
-  const posAgora = (p) => { const s = rpAt(o.players.get(+p) || [], T); return s ? [s[1], s[2]] : null; };
+  const posAgora = (p) => { const s = rpAt(o.players.get(+p) || [], T); return s && s[1] != null ? [s[1], s[2]] : null; };
   st.gShot.selectAll('line.hit').data(ac.filter((e) => T - +e.t < 0.25 && posAgora(e.p)), (e) => e.p + '_' + e.v + '_' + e.t).join('line').attr('class', 'hit')
     .attr('x1', (e) => posAgora(e.p)[0]).attr('y1', (e) => posAgora(e.p)[1]).attr('x2', (e) => +e.hx).attr('y2', (e) => +e.hy)
     .style('stroke', '#ff4b3e').style('stroke-width', 2);
@@ -632,7 +640,7 @@ function rpRender(st) {
   const CGr = (st.cg && st.cg.get(st.r)) || [];
   const cego = new Map();
   for (const e of CGr) if (+e.t <= T && T < +e.t + +e.dur) cego.set(+e.p, e);
-  const bl = pl.filter((d) => cego.has(d.p) && d.hp > 0).map((d) => {
+  const bl = pl.filter((d) => cego.has(d.p) && d.hp > 0 && !d.semPos).map((d) => {
     const e = cego.get(d.p);
     return { p: d.p, x: d.x, y: d.y, frac: 1 - (T - +e.t) / +e.dur, rest: +e.dur - (T - +e.t) };
   });
@@ -650,7 +658,23 @@ function rpRender(st) {
   bg.select('text').text('');
 
   // jogadores: bolinha na cor do time, cone de visão e nome em cima
-  const vivos = pl.filter((d) => d.hp > 0);
+  const vivos = pl.filter((d) => d.hp > 0 && !d.semPos);
+  // sem posição: fantasma tracejado na última posição conhecida, com "?" (não é a posição atual)
+  const fant = pl.filter((d) => d.semPos && d.ult);
+  if (!st.gFant) st.gFant = st.gPl.append('g').attr('class', 'fantasmas');
+  const gf = st.gFant.selectAll('g.fant').data(fant, (d) => d.p).join((en) => {
+    const g = en.append('g').attr('class', 'fant');
+    g.append('circle').attr('r', 15).style('fill', 'none').style('stroke-width', 2.5).style('stroke-dasharray', '4 4');
+    g.append('text').attr('class', 'q').attr('text-anchor', 'middle').attr('y', 6).text('?').style('font-size', '18px').style('font-weight', '800');
+    g.append('text').attr('class', 'nm').attr('text-anchor', 'middle').attr('y', -22).style('font-size', '14px').style('paint-order', 'stroke').style('stroke', '#0b0f14').style('stroke-width', 4);
+    g.append('title');
+    return g;
+  });
+  gf.attr('transform', (d) => `translate(${d.ult.x},${d.ult.y})`).style('opacity', 0.55);
+  gf.select('circle').style('stroke', (d) => RP_COR[d.tm]);
+  gf.select('text.q').style('fill', (d) => RP_COR[d.tm]);
+  gf.select('text.nm').text((d) => `${d.nome}: posição desconhecida`).style('fill', '#ddd');
+  gf.select('title').text((d) => `${d.nome}: sem posição na demo neste instante; o círculo é a última posição conhecida, de ${(T - d.ult.t).toFixed(1).replace('.', ',')} s atrás`);
   // distância para troca: linha de você até cada colega vivo (verde perto, vermelha longe)
   const eu = vivos.find((d) => d.eu);
   const elos = st.elo && eu ? vivos.filter((d) => !d.eu && d.tm === eu.tm).map((d) => {

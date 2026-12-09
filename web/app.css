@@ -377,3 +377,6 @@ body.cs-sem-partidas #ab-ctl{display:none!important}
 .abm-mais{margin:8px 0}
 .abm-ctl{flex-wrap:wrap}
 @media (max-width:700px){.abm-grade{grid-template-columns:1fr}.abm-vez{display:flex}.abm-grade>.abm-p:nth-child(2){display:none}.abm-grade.vez-b>.abm-p:nth-child(1){display:none}.abm-grade.vez-b>.abm-p:nth-child(2){display:block}.abm-dv{grid-template-columns:1fr}.ev-volta-w{left:8px;right:8px;bottom:8px}}
+/* replay: jogador sem posição na demo neste instante */
+.rp2-card.sem-pos{outline:2px dashed #f0b840;outline-offset:-2px;position:relative}
+.rp2-card.sem-pos::after{content:'posição desconhecida';position:absolute;right:6px;bottom:4px;font-size:11px;color:#f0c060;background:rgba(0,0,0,.6);padding:1px 5px;border-radius:4px}
