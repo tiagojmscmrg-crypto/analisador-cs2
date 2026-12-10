@@ -2,7 +2,7 @@
 import sys, json
 from .recursos import recurso
 import pandas as pd
-from demoparser2 import DemoParser
+from . import leitor
 from . import granadas
 
 from .mapdata import MD  # noqa: E402
@@ -15,7 +15,7 @@ def s(x):
 
 
 def main(path, pref):
-    p = DemoParser(path)
+    p = leitor.abrir(path)
     mp = p.parse_header()["map_name"]
     m = MD[mp]
     px = lambda x, y: (round((x - m["pos_x"]) / m["scale"], 1), round((m["pos_y"] - y) / m["scale"], 1))

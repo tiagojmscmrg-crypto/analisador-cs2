@@ -14,9 +14,9 @@ N = 1024
 
 
 def cria(dem, radar):
-    from demoparser2 import DemoParser
+    from . import leitor
     from PIL import Image, ImageFilter
-    p = DemoParser(dem)
+    p = leitor.abrir(dem)
     R = rounds_of(p)
     ticks = [t for x in R for t in range(x['t0'] - 64 * 10, x['t1'], 16)]
     df = p.parse_ticks(['X', 'Y', 'Z', 'last_place_name', 'is_alive'], ticks=ticks)

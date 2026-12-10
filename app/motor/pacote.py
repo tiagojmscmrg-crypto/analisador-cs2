@@ -8,7 +8,7 @@ import os
 import shutil
 
 import pandas as pd
-from demoparser2 import DemoParser
+from . import leitor
 
 from . import momentos, replay, replay_extra, replay_v2
 from .recursos import recurso
@@ -38,7 +38,7 @@ def tab_df(df):
 
 def info_demo(dem):
     """Mapa, os dois times (nome do clã e jogadores com Steam ID) e o vencedor de cada round."""
-    p = DemoParser(dem)
+    p = leitor.abrir(dem)
     radar = p.parse_header()['map_name']
     fe = p.parse_event('round_freeze_end')
     tk = int(fe.tick.iloc[min(2, len(fe) - 1)])
@@ -57,7 +57,7 @@ def info_demo(dem):
 
 def estatisticas(dem, sid):
     """Números básicos do jogador na partida (para a lista de partidas)."""
-    p = DemoParser(dem)
+    p = leitor.abrir(dem)
     d = p.parse_event('player_death', other=['is_warmup_period'])
     d = d[~d.is_warmup_period.astype(bool)]
     h = p.parse_event('player_hurt', other=['is_warmup_period'])

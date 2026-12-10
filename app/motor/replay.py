@@ -2,7 +2,7 @@
 import sys, json
 from .recursos import recurso
 import pandas as pd
-from demoparser2 import DemoParser
+from . import leitor
 
 from .mapdata import MD  # noqa: E402
 ME = "76561198041630713"
@@ -15,7 +15,7 @@ def s(x):
 
 
 def main(path, out_prefix):
-    p = DemoParser(path)
+    p = leitor.abrir(path)
     mapname = p.parse_header()["map_name"]
     m = MD[mapname]
     lower = float(m["verticalsections"]["lower"]["AltitudeMax"]) if "lower" in m.get("verticalsections", {}) else None

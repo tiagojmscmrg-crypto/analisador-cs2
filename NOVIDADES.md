@@ -1,4 +1,13 @@
-Replay ajustado para janelas menores, escala do Windows e tela cheia.
+Análise mais rápida e atualizações sem reanalisar tudo.
+
+- A demo passa a ser lida uma vez só: todos os eventos (mortes, tiros, danos, cegueiras, granadas, rounds) saem de uma única passada, e as posições, a visão e o dinheiro de todos os jogadores ficam numa tabela consultada por todas as partes. Antes, cada parte relia o arquivo inteiro, cerca de 60 vezes por demo.
+- Uma demo nova de ~200 MB leva cerca de 35 s em vez de cerca de 2 min. Os resultados são os mesmos, conferidos byte a byte nas demos de teste.
+- Cada parte das telas de partida (placar, economia, granadas, mira, duelos, spray, trocas, visão) tem a própria versão. Uma atualização que muda uma parte refaz só ela, mantém o resto como estava e leva cerca de 10–20 s por partida, em vez de mais de 1 min. Atualizações só de visual não reanalisam nada.
+- A fila analisa suas partidas mais recentes primeiro. As de profissionais ficam por último.
+- A memória da demo lida é liberada ao terminar cada uma. Durante a análise o uso de memória sobe um pouco (cerca de 0,4 GB a mais no pico).
+- Correção: no placar, quando o mesmo inimigo matava dois colegas seguidos e era abatido logo depois, quem recebia o "foi trocado" (e o KAST daquele round) dependia do acaso. Agora é sempre a morte mais recente. Por isso, esta atualização refaz só o placar das partidas já analisadas, uma passada rápida.
+
+Versão 0.1.33 — Replay ajustado para janelas menores, escala do Windows e tela cheia.
 
 - Com pouca largura (janela menor, escala de 125–150% ou barra lateral aberta), o painel de Lances, Coach e Estudo desce para baixo do replay e o mapa fica com a largura toda. Antes ele ficava espremido entre os cartões.
 - "O que você faria?", "Ver a dupla" e "Comparar lances" ficam numa barra acima do mapa, sem cobrir o radar. O aviso da neblina vai para essa mesma barra.

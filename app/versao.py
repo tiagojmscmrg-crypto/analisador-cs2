@@ -4,5 +4,8 @@ REPO = 'tiagojmscmrg-crypto/analisador-cs2'
 MOTOR = 1
 # muda quando um erro de análise é corrigido: demos que deram erro antes são tentadas de novo
 CORRECOES = 3
-# muda quando o Debrief e as telas de partida ganham dados novos: partidas com versão menor são completadas de novo
+# muda quando o núcleo do Debrief (lances, decisões, rounds) muda: partidas com versão menor são refeitas por inteiro
 DEB = 8
+# versão de cada parte lida da demo para as telas de partida. Quando só uma parte muda, aumente só ela:
+# a atualização relê a demo apenas para essa parte e mantém as outras como estavam (bem mais rápido)
+PARTES_V = dict(placar=2, economia=1, granadas=1, mira=1, duelos=1, spray=1, trocas=1, visao=1)

@@ -3,7 +3,7 @@ vitória do time, o texto do coach e "como corrigir"; resumo de cada round; curv
 import json, re
 import numpy as np
 import pandas as pd
-from demoparser2 import DemoParser
+from . import leitor
 from .winprob import rounds_of, estados, prob_T
 from .recursos import recurso
 
@@ -53,7 +53,7 @@ def pct(v):
 
 
 def run(path, pref):
-    p = DemoParser(path)
+    p = leitor.abrir(path)
     MAPA_ATUAL["mp"] = p.parse_header()["map_name"]
     m = MD[MAPA_ATUAL["mp"]]
     px = lambda x, y: (round((x - m["pos_x"]) / m["scale"], 1), round((m["pos_y"] - y) / m["scale"], 1))

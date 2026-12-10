@@ -33,8 +33,8 @@ def nowarm(df):
 
 class Ctx:
     def __init__(self, dem, k, sid, d):
-        from demoparser2 import DemoParser
-        self.p = DemoParser(dem)
+        from . import leitor
+        self.p = leitor.abrir(dem)
         self.k = k
         self.ME = str(sid)
         self.d = d  # pacote do replay (rp_<k>.json)
@@ -110,7 +110,7 @@ def placar(c):
                    molotovs=0, util_perdida=0, clutch_v=0, clutch_t=0, nota_soma=0.0) for sid in players}
     RR = []
     for r in rounds:
-        vivos = {sid for (rr, sid) in team if rr == r}
+        vivos = sorted({sid for (rr, sid) in team if rr == r})  # ordem fixa: o resultado não pode depender da ordem de um set
         for sid in vivos:
             A[sid]['rounds'] += 1
         rd = de[de['round'] == r].sort_values('tick')
@@ -145,7 +145,8 @@ def placar(c):
                     P[u]['ab'] -= 1
                     A[a]['abert_k'] += 1
                     A[u]['abert_d'] += 1
-                for sid, x in P.items():
+                # troca: credita a morte mais recente do colega por esse inimigo (antes dependia da ordem de um set)
+                for sid, x in sorted(P.items(), key=lambda kv: -(kv[1]['morto_tick'] or -1)):
                     if x['assassino'] == u and x['morto_tick'] is not None and tk - x['morto_tick'] <= TRADE \
                             and team.get((r, sid)) == team.get((r, a)) and not x['tr']:
                         x['tr'] = 1
@@ -169,8 +170,8 @@ def placar(c):
                 A[u]['util_perdida'] += inv.get((tk, u), 0)
             vivo.discard(u)
             for tn in (2, 3):
-                meus = [x for x in vivo if team.get((r, x)) == tn]
-                outros = [x for x in vivo if team.get((r, x)) != tn]
+                meus = [x for x in sorted(vivo) if team.get((r, x)) == tn]
+                outros = [x for x in sorted(vivo) if team.get((r, x)) != tn]
                 if len(meus) == 1 and outros and meus[0] not in clutch:
                     clutch[meus[0]] = len(outros)
         for sid, n in clutch.items():
@@ -1256,19 +1257,28 @@ def spray(c):
 PARTES = [('placar', placar), ('economia', economia), ('granadas', granadas), ('mira', mira), ('duelos', duelos), ('spray', spray), ('trocas', TC.contexto)]
 
 
-def gera(dem, k, sid, d, lances):
-    """Devolve {nome do conjunto: linhas} e a lista de partes que falharam."""
+def gera(dem, k, sid, d, lances, so=None, ant=None):
+    """Devolve ({nome do conjunto: linhas}, partes que falharam, {parte: versão}, {parte: conjuntos}).
+
+    so: partes a refazer (None = todas). As outras vêm de `ant` (o deb_<k>.json anterior), desde que ele diga
+    quais conjuntos cada parte gerou; senão a parte é refeita também."""
+    from ..versao import PARTES_V
     c = Ctx(dem, k, sid, d)
-    out, falhas = {}, []
-    for nome, fn in PARTES:
+    out, falhas, versoes, chaves = {}, [], {}, {}
+    ant_ch = (ant or {}).get('partes_chaves') or {}
+    ant_v = (ant or {}).get('partes_v') or {}
+    for nome, fn in PARTES + [('visao', lambda c_: visao(c_, lances))]:
+        if so is not None and nome not in so and nome in ant_ch and nome in ant_v and all(x in ant for x in ant_ch[nome]):
+            out.update({x: ant[x] for x in ant_ch[nome]})
+            versoes[nome], chaves[nome] = ant_v[nome], ant_ch[nome]
+            continue
         try:
-            out.update(fn(c))
+            r = fn(c)
+            out.update(r)
+            versoes[nome], chaves[nome] = PARTES_V[nome], sorted(r)
         except Exception as e:
             traceback.print_exc()
-            falhas.append(f'{nome}: {e}')
-    try:
-        out.update(visao(c, lances))
-    except Exception as e:
-        traceback.print_exc()
-        falhas.append(f'visão: {e}')
-    return out, falhas
+            falhas.append(f'{"visão" if nome == "visao" else nome}: {e}')
+            # como antes: a parte que falhou não é tentada de novo a cada abertura, só quando a versão dela mudar
+            versoes[nome], chaves[nome] = PARTES_V[nome], []
+    return out, falhas, versoes, chaves

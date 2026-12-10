@@ -16,7 +16,7 @@ import traceback
 import zipfile
 
 from . import config
-from .versao import CORRECOES, DEB, MOTOR
+from .versao import CORRECOES, DEB, MOTOR, PARTES_V
 
 ESTADO = {'rodando': False, 'atual': '', 'feitas': 0, 'total': 0, 'erros': [], 'msg': '', 'fim': None, 't0': None, 'tempos': [], 'fila': []}
 _trava = threading.Lock()
@@ -83,18 +83,31 @@ def _dems_do_zip(z, destino):
     return out
 
 
+def _partes_velhas(d):
+    """Partes da demo com versão antiga numa partida com o núcleo do Debrief em dia.
+    Partidas feitas antes das versões por parte (deb == 8, sem 'partes') contam como versão 1 em todas."""
+    base = 1 if int(d.get('deb') or 0) >= DEB else 0
+    pv = d.get('partes') or {}
+    return [n for n, v in PARTES_V.items() if int(pv.get(n, base)) < v]
+
+
 def _falta_deb(d):
-    return d.get('estado') == 'ok' and not d.get('pro') and not d.get('exemplo') and d.get('motor', 0) >= MOTOR and int(d.get('deb') or 0) < DEB and d.get('deb_tent', 0) < CORRECOES \
+    return d.get('estado') == 'ok' and not d.get('pro') and not d.get('exemplo') and d.get('motor', 0) >= MOTOR \
+        and (int(d.get('deb') or 0) < DEB or _partes_velhas(d)) and d.get('deb_tent', 0) < CORRECOES \
         and (d.get('linha') or {}).get('kills') is not None  # só partidas em que o jogador está
 
 
 def _faz_deb(ent, dem, sid):
-    """Debrief e Treino de decisões da partida; se falhar, a partida continua na lista sem eles."""
+    """Debrief e Treino de decisões da partida; se falhar, a partida continua na lista sem eles.
+    Com o núcleo em dia, relê da demo só as partes que mudaram de versão."""
     from .motor import debrief
+    so = _partes_velhas(ent) if int(ent.get('deb') or 0) >= DEB and dem else None
     try:
-        res = debrief.gera(ent['k'], dem, sid)
+        res = debrief.gera(ent['k'], dem, sid, so=so)
         ent['linha'].update(res['extra'])
         ent['deb'] = DEB
+        if res.get('partes'):
+            ent['partes'] = res['partes']
         ent['deb_tent'] = 0
         ent.pop('deb_erro', None)
         return None
@@ -147,6 +160,13 @@ def _trabalho():
         dados = config.pasta_dados()
         os.chdir(dados)
         fila = pendentes()
+
+        def _recente(x):
+            try:
+                return -os.path.getmtime(x[0])
+            except OSError:
+                return 0
+        fila.sort(key=lambda x: (x[2], _recente(x)))  # suas partidas mais recentes primeiro; profissionais depois
         ESTADO.update(rodando=True, feitas=0, total=len(fila), erros=[], msg='', fim=None, t0=time.time(), tempos=[],
                       fila=[{'arquivo': os.path.basename(a), 'estado': 'fila', 'pro': pro} for a, _, pro in fila])
         ix = ler_indice()
@@ -230,6 +250,8 @@ def _trabalho():
             finally:
                 if tmpdir:
                     shutil.rmtree(tmpdir, ignore_errors=True)
+                from .motor import leitor
+                leitor.fechar()  # libera a demo lida (eventos e tabela de ticks) antes da próxima
             ESTADO['feitas'] += 1
             ESTADO['tempos'].append(round(time.time() - t_ini, 1))
         if teve_pro or not os.path.exists('jogadas.json'):
@@ -273,7 +295,7 @@ def partidas():
     ok = [d for d in ix['demos'].values() if d.get('estado') == 'ok' and not d.get('pro')]
     if any(not d.get('exemplo') for d in ok):  # a partida de exemplo some quando chega a primeira partida de verdade
         ok = [d for d in ok if not d.get('exemplo')]
-    P = sorted([dict(d['linha'], deb_v=int(d.get('deb') or 0), deb_atual=int(d.get('deb') or 0) >= DEB) for d in ok], key=_ordem)
+    P = sorted([dict(d['linha'], deb_v=int(d.get('deb') or 0), deb_atual=int(d.get('deb') or 0) >= DEB and not _partes_velhas(d)) for d in ok], key=_ordem)
     menor = None
     for r in reversed(P):
         t = _ts(r)

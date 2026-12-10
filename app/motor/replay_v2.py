@@ -4,7 +4,7 @@ import sys, json
 from .recursos import recurso
 import numpy as np
 import pandas as pd
-from demoparser2 import DemoParser
+from . import leitor
 
 from .mapdata import MD  # noqa: E402
 TR = 64
@@ -13,7 +13,7 @@ PROJ = {"CSmokeGrenadeProjectile": "smoke", "CFlashbangProjectile": "flash", "CH
 
 
 def main(path, pref):
-    p = DemoParser(path)
+    p = leitor.abrir(path)
     m = MD[p.parse_header()["map_name"]]
     px = lambda x, y: ((x - m["pos_x"]) / m["scale"], (m["pos_y"] - y) / m["scale"])
     fe = p.parse_event("round_freeze_end", other=["total_rounds_played", "is_warmup_period"])

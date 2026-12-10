@@ -76,8 +76,10 @@ def _compra(r, eq_medio, pistolas):
     return 'full'
 
 
-def gera(k, dem=None, sid=None):
-    """Lê rp/rp_<k>.json e grava rp/deb_<k>.json. Devolve um resumo curto."""
+def gera(k, dem=None, sid=None, so=None):
+    """Lê rp/rp_<k>.json e grava rp/deb_<k>.json. Devolve um resumo curto.
+
+    so: partes da demo a refazer (None = todas); as demais são mantidas do deb_<k>.json anterior."""
     d = json.load(open(f'rp/rp_{k}.json', encoding='utf-8'))
     tab = {n: _df(t) for n, t in d['tabelas'].items()}
     radar = d['radar']
@@ -527,10 +529,16 @@ def gera(k, dem=None, sid=None):
             if valida:
                 prim = False
     # com a demo: placar completo, economia, granadas, mira, duelos e avistamento dos lances
-    ext, falhas = {}, []
+    ext, falhas, partes_v, partes_ch = {}, [], {}, {}
     if dem and sid:
         from . import extras
-        ext, falhas = extras.gera(dem, k, sid, d, lances)
+        ant = None
+        if so is not None:
+            try:
+                ant = json.load(open(f'rp/deb_{k}.json', encoding='utf-8'))
+            except (OSError, ValueError):
+                so = None  # sem o resultado anterior, refaz tudo
+        ext, falhas, partes_v, partes_ch = extras.gera(dem, k, sid, d, lances, so=so, ant=ant)
         if ext.get('placar'):
             placar = ext.pop('placar')
         if ext.get('gran_efeito'):
@@ -555,9 +563,10 @@ def gera(k, dem=None, sid=None):
     for c in decisoes:
         c.pop('_tp', None)
     out = dict(lances=lances, rounds_deb=rounds_out, decisoes=decisoes, gran_efeito=gran, placar=placar, kills_all=kills_all, extra=extra,
-               falhas=falhas, **ext)
+               falhas=falhas, partes_v=partes_v, partes_chaves=partes_ch, **ext)
     json.dump(out, open(f'rp/deb_{k}.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'), default=_js)
-    return dict(lances=len(lances), rounds=len(rounds_out), decisoes=sum(1 for x in decisoes if x['sel']), extra=extra, falhas=falhas)
+    return dict(lances=len(lances), rounds=len(rounds_out), decisoes=sum(1 for x in decisoes if x['sel']), extra=extra, falhas=falhas,
+                partes=partes_v)
 
 
 def _js(o):
@@ -766,8 +775,8 @@ def _avistamento(dem, sid, nome, decisoes, lances):
     """Para cada momento do treino: quando cada inimigo esteve no radar do seu time nos 15 s antes da pausa."""
     if not decisoes:
         return
-    from demoparser2 import DemoParser
-    p = DemoParser(dem)
+    from . import leitor
+    p = leitor.abrir(dem)
     fe = p.parse_event('round_freeze_end', other=['total_rounds_played', 'is_warmup_period'])
     fe = fe[~fe.is_warmup_period.astype(bool)].drop_duplicates('total_rounds_played', keep='last')
     t0_of = {int(r) + 1: int(t) for r, t in zip(fe.total_rounds_played, fe.tick)}
