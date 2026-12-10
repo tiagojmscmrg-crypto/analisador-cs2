@@ -1,4 +1,9 @@
-Animação de carregamento vetorial, feita a partir dos quadros-chave desenhados.
+Nova animação de carregamento: o neurônio pulsa girando.
+
+- Um braço de cada vez se estica enquanto os outros encolhem, girando entre cima, direita, baixo e esquerda, num ciclo de 2 s com transição suave. Foi feita a partir dos 4 quadros desenhados.
+- Aparece na abertura do programa e em todos os avisos de espera, inclusive "Analisando…" durante a leitura das demos. É vetorial (SVG animado) e fica nítida em qualquer tamanho.
+
+Versão 0.1.39 — Animação de carregamento vetorial, feita a partir dos quadros-chave desenhados.
 
 - Cada braço do neurônio recolhe e volta, um de cada vez (cima, direita, baixo, esquerda), com transição suave entre os 13 quadros-chave. O núcleo e o ponto vermelho ficam parados.
 - Agora é vetorial (SVG animado): fica nítida em qualquer tamanho, da tela de abertura ao ícone pequeno ao lado de "Carregando…", e o arquivo é menor que o GIF anterior.
