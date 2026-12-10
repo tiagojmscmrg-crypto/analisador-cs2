@@ -1,4 +1,11 @@
-Ícone novo "Sinapse": a mira é o neurônio.
+Ícone novo: um neurônio com o núcleo em mira e o centro vermelho.
+
+- Quatro dendritos ramificados, como um neurônio de verdade, saem de um núcleo em anel com o ponto vermelho no centro, como a mira.
+- O ícone aparece no programa, no instalador, no atalho, na barra de tarefas e no topo da barra lateral.
+- Em 16–32 px entra uma versão simplificada (cruz com o núcleo e o ponto vermelho), para continuar legível na barra de tarefas.
+- Alguns atalhos do Windows guardam o ícone antigo em cache. Se ele continuar aparecendo, recrie o atalho ou reinicie o Windows Explorer.
+
+Versão 0.1.36 — Ícone novo "Sinapse": a mira é o neurônio.
 
 - Os quatro traços da mira são axônios que terminam em sinapses, em volta de um núcleo em anel. De longe lê como mira; de perto, como neurônio.
 - O ícone aparece no programa, no instalador, na barra de tarefas e no atalho, e também como marca no topo da barra lateral.
