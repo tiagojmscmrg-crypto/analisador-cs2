@@ -1,4 +1,9 @@
-Animação de carregamento com o neurônio do ícone.
+Animação de carregamento vetorial, feita a partir dos quadros-chave desenhados.
+
+- Cada braço do neurônio recolhe e volta, um de cada vez (cima, direita, baixo, esquerda), com transição suave entre os 13 quadros-chave. O núcleo e o ponto vermelho ficam parados.
+- Agora é vetorial (SVG animado): fica nítida em qualquer tamanho, da tela de abertura ao ícone pequeno ao lado de "Carregando…", e o arquivo é menor que o GIF anterior.
+
+Versão 0.1.38 — Animação de carregamento com o neurônio do ícone.
 
 - Ao abrir o programa aparece uma tela com o neurônio animado e "Carregando suas partidas…" até os dados chegarem. A janela também abre escura, sem o clarão branco.
 - Todo aviso de espera ("Carregando…", "Carregando a partida…", "Analisando 2 de 5", "Procurando demos…", "Aguardando demo") ganha o neurônio animado ao lado. Em painéis vazios ele aparece maior e centralizado. Some sozinho quando o conteúdo chega.

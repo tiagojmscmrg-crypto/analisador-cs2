@@ -233,7 +233,7 @@ body{font-family:var(--sans)!important;padding:0 0 24px calc(var(--lateral) + 24
 #cs-boot b{font:600 1.125rem 'Space Grotesk',system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
 #cs-boot span{font:400 .8125rem 'JetBrains Mono',ui-monospace,monospace;color:#8C949E}
 #cs-boot.sai{opacity:0;pointer-events:none}
-.cs-carr::before{content:'';display:inline-block;width:1.6em;height:1.6em;margin-right:.5em;vertical-align:middle;background:url(/web/carregando.webp) center/contain no-repeat;flex:none}
+.cs-carr::before{content:'';display:inline-block;width:1.6em;height:1.6em;margin-right:.5em;vertical-align:middle;background:url(/web/carregando_neuronio.svg) center/contain no-repeat;flex:none}
 .cs-carr-g{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:140px;text-align:center}
 .cs-carr-g::before{width:72px;height:72px;margin:0}
 button.cs-carr,.ai-selo.cs-carr{display:inline-flex;align-items:center}

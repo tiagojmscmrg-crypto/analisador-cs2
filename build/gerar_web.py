@@ -139,7 +139,7 @@ SECOES = '''
 <section class="card" id="evolucao-rel" data-aba="evolucao"><h2>Recentes contra anteriores</h2><p class="note">As suas partidas mais recentes comparadas com as anteriores, nas métricas que mais pesam. Verde = melhorou, vermelho = piorou.</p><div data-draw="ev-rel"></div></section>
 '''
 
-corpo = '''</head><body><div id="cs-boot" role="status" aria-live="polite"><img src="/web/carregando.gif" alt="" width="132" height="132"><b>Analisador CS2</b><span>Carregando suas partidas…</span></div><div class="cs" data-read lang="pt-BR">
+corpo = '''</head><body><div id="cs-boot" role="status" aria-live="polite"><img src="/web/carregando.svg" alt="" width="132" height="132"><b>Analisador CS2</b><span>Carregando suas partidas…</span></div><div class="cs" data-read lang="pt-BR">
 <header class="app-topo"><h1>CS2 · Análise</h1><div data-draw="app-status"></div></header>
 <nav class="abas" data-x8="1" aria-label="Abas do programa">''' + ''.join(f'<button data-para="{a}">{t}</button>' for a, t in ABAS) + '''</nav>
 <div class="ctl" id="ab-ctl" hidden><div class="fld"><span class="fld-l">Partida</span><select class="dash-select" data-draw="ab-sel" aria-label="Partida"></select></div></div>
