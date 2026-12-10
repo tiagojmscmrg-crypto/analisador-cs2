@@ -723,6 +723,29 @@ def granadas(c):
         o['mortes_5s'] = int(sum(1 for v in d5.user_name if tmv(v) == meu_tm))
         o['status'] = 'estourou'
         gran.append(o)
+    # granadas suas que saíram da mão e não estouraram (o lançamento está na demo, o estouro não)
+    sem = []
+    if eu and len(wf):
+        tfim = max(fimr.values()) if fimr else None
+        for i_, th in wf[(wf.user_name == eu) & ~wf.index.isin(usados)].iterrows():
+            tt = int(th.tick)
+            r = next((rr for rr in rounds if fe[rr] <= tt <= (fimr.get(rr) or tt) + 64 * 6), None)
+            if r is None:
+                continue
+            fim_r = fimr.get(r)
+            if fim_r and tt > fim_r - 3 * 64:
+                motivo = 'o round acabou antes do estouro'
+            elif tfim and tt > tfim - 3 * 64:
+                motivo = 'a demo terminou antes do estouro'
+            elif th.g == 'molotov':
+                # alguma smoke ativa nos ~3 s depois do lançamento? então é provável que a molotov tenha caído nela
+                ativa = any(ts_ <= tt + 3 * 64 and (fim_de(fs, e_, ts_, 30 * 64) or ts_ + 18 * 64) >= tt
+                            and math.hypot(_x - th.user_X, _y - th.user_Y) < 1300 for (ts_, _x, _y, e_) in smk)  # ao alcance do arremesso
+                motivo = 'apagou: havia smoke ativa e ela provavelmente caiu nela' if ativa else 'não pegou fogo: estourou no ar (jogada alta ou longa demais)'
+            else:
+                motivo = 'a demo não registrou o estouro'
+            lx, ly = c.px(th.user_X, th.user_Y)
+            sem.append(dict(partida=k, r=r, t=round((tt - fe[r]) / 64, 3), tipo=th.g, origem=c.lugar(lx, ly), motivo=motivo))
     # lineups: cada granada sua com setpos/setang
     lin = []
     for o in gran:
@@ -738,7 +761,7 @@ def granadas(c):
         lin.append(dict(partida=k, mapa=c.mapa, radar=mp, round=o['r'], tipo=g, lado=o['lado'], tx=o['lx'], ty=o['ly'], lx=o['x'], ly=o['y'],
                         de=o.get('origem', ''), para=o.get('destino', ''), movimento=o.get('movimento', ''), setpos=o['setpos'], setang=o['setang'],
                         wx=o['lwx'], wy=o['lwy'], lwx=o['wx'], lwy=o['wy'], eficacia=ef))
-    return dict(gran_efeito=gran, lineups=lin)
+    return dict(gran_efeito=gran, lineups=lin, gran_sem_estouro=sem)
 
 
 # ---------------------------------------------------------------- mira e causa das mortes

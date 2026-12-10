@@ -1,4 +1,11 @@
-Nova animação de carregamento: o neurônio pulsa girando.
+Contagem de granadas mais direta.
+
+- A tabela "Suas granadas nesta partida" passa a ter só "Lançadas" e o efeito. As colunas "Estouraram" e "Sem estouro" repetiam o mesmo número quase sempre, porque flash, HE, smoke e decoy estouram sempre que saem da mão.
+- "Lançadas" agora conta de verdade o que saiu da sua mão, inclusive a granada que não estourou. Antes só entravam as que estouravam.
+- Quando alguma não estoura, a própria linha diz o motivo: o round acabou antes, a molotov apagou numa smoke ativa por perto, a molotov estourou no ar (jogada alta ou longa demais) ou a demo terminou antes.
+- Esta atualização refaz só a parte de granadas das partidas já analisadas, numa passada rápida.
+
+Versão 0.1.40 — Nova animação de carregamento: o neurônio pulsa girando.
 
 - Um braço de cada vez se estica enquanto os outros encolhem, girando entre cima, direita, baixo e esquerda, num ciclo de 2 s com transição suave. Foi feita a partir dos 4 quadros desenhados.
 - Aparece na abertura do programa e em todos os avisos de espera, inclusive "Analisando…" durante a leitura das demos. É vetorial (SVG animado) e fica nítida em qualquer tamanho.

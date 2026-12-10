@@ -895,17 +895,20 @@
     const k = partida(); const P = (tabela('partidas') || []).find((x) => String(x.partida) === k);
     const meus = G.filter((g) => String(g.partida) === k && bool(g.eu));
     if (!meus.length) { box.append(el('p', 'note', 'Dados de granada indisponíveis para esta partida.')); return; }
-    box.append(el('p', 'note', `Partida #${k}${P ? ` · ${P.mapa} ${P.placar}` : ''}. Cada número abre a lista exata do que foi contado, com o trecho no replay. Lançamento = você soltou a granada; estouro = a demo registrou a detonação (para molotov, o fogo criado).`));
+    box.append(el('p', 'note', `Partida #${k}${P ? ` · ${P.mapa} ${P.placar}` : ''}. Cada número abre a lista exata do que foi contado, com o trecho no replay. Lançadas = granadas que saíram da sua mão. Quando alguma não estoura (o round acabou antes, a molotov apagou numa smoke ou estourou no ar), o motivo aparece na própria linha.`));
     const tb = el('table', 'ab-tab'); const hd = el('tr');
-    ['Granada', 'Lançadas', 'Estouraram', 'Sem estouro', 'Efeito registrado'].forEach((x, i) => hd.append(el('th', i === 0 || i === 4 ? 'l' : null, x)));
+    ['Granada', 'Lançadas', 'Efeito registrado'].forEach((x, i) => hd.append(el('th', i === 0 || i === 2 ? 'l' : null, x)));
+    // granadas que saíram da mão e não estouraram (raras): entram na contagem de lançadas, com o motivo
+    const SE = (tabela('gran_sem_estouro') || []).filter((g) => String(g.partida) === k).map((g) => ({ ...g, t_lanc: g.t, destino: '—', status: g.motivo }));
     const th = el('thead'); th.append(hd); tb.append(th); const bd = el('tbody');
     const abre = (chave, lst, titulo) => { GC.aberto = GC.aberto && GC.aberto.chave === chave ? null : { chave, lst, titulo }; dash.draw('gr-contagem'); };
     const cel = (tr, n, chave, lst, titulo) => { const td = el('td'); if (n) { const b = el('button', 'td13-n' + (GC.aberto && GC.aberto.chave === chave ? ' on' : ''), String(n)); b.onclick = () => abre(chave, lst, titulo); td.append(b); } else td.textContent = '0'; tr.append(td); };
     for (const tipo of ['flash', 'smoke', 'he', 'molotov', 'decoy']) {
-      const t = meus.filter((g) => g.tipo === tipo); if (!t.length) continue;
-      const est = t.filter((g) => !g.status || g.status === 'estourou'), sem = t.filter((g) => g.status && g.status !== 'estourou');
+      const est = meus.filter((g) => g.tipo === tipo && (!g.status || g.status === 'estourou'));
+      const sem = SE.filter((g) => g.tipo === tipo).concat(meus.filter((g) => g.tipo === tipo && g.status && g.status !== 'estourou'));
+      const t = est.concat(sem); if (!t.length) continue;
       const tr = el('tr'); tr.append(el('td', 'l', GN[tipo]));
-      cel(tr, t.length, tipo + 'L', t, `${GN[tipo]}: lançamentos`); cel(tr, est.length, tipo + 'E', est, `${GN[tipo]}: estouros`); cel(tr, sem.length, tipo + 'S', sem, `${GN[tipo]}: sem estouro`);
+      cel(tr, t.length, tipo + 'L', t, `${GN[tipo]}: lançamentos`);
       const ef = el('td', 'l wrap12');
       if (tipo === 'flash') {
         const oc = d3.sum(est, (g) => +g.ocorr || 0), oi = d3.sum(est, (g) => +g.ocorr_ini || 0), oa = d3.sum(est, (g) => +g.ocorr_ali || 0);
@@ -916,11 +919,13 @@
         ef.textContent = `${di} de dano em inimigos e ${da} em aliados; ${zero} sem dano em inimigo (0 é um fato, não falta de dado)${tipo === 'molotov' ? '; molotov também pode valer por bloquear ou atrasar, revise o trecho' : ''}.`;
       } else if (tipo === 'smoke') ef.textContent = `duração média ${n1(d3.mean(est, (g) => num(g.dur)))} s (cobertura não é medida).`;
       else ef.textContent = '—';
+      if (sem.length) { // só aparece quando alguma não estourou, com o motivo de cada uma
+        const ns = el('div', 'gr-sem'); ns.textContent = (sem.length === 1 ? '1 não estourou: ' : `${sem.length} não estouraram: `) + sem.map((g) => `R${g.r} ${g.status}`).join('; ') + '.';
+        ef.append(ns);
+      }
       tr.append(ef); bd.append(tr);
     }
     tb.append(bd); const tw = el('div', 'tw'); tw.append(tb); box.append(tw);
-    const mol = meus.filter((g) => g.tipo === 'molotov'); const molSem = mol.filter((g) => g.status && g.status !== 'estourou');
-    if (molSem.length) box.append(el('p', 'note', `Por que dois números de molotov: ${mol.length} lançadas e ${mol.length - molSem.length} fogos criados. ${molSem.map((g) => `Round ${g.r} (${window.csRelogio(g.partida, g.r, +g.t).txt}), de ${g.origem || '?'} para ${g.destino || '?'}: ${g.status === 'apagou numa smoke' ? 'caiu dentro de uma smoke e não acendeu' : g.status}`).join('; ')}. Tabelas que contam lançamentos mostram ${mol.length}; as que contam fogo mostram ${mol.length - molSem.length}.`));
     if (GC.aberto) {
       const w = el('div', 'lc11-ocs'); w.append(el('div', 'mt-h', `${GC.aberto.titulo} (${GC.aberto.lst.length})`));
       const L = el('div', 'so-lista');
