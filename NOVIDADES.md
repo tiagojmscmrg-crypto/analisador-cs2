@@ -1,4 +1,10 @@
-Análise mais rápida e atualizações sem reanalisar tudo.
+Ícone novo: um neurônio com a mira no centro do corpo.
+
+- O ícone aparece no programa, no instalador, na barra de tarefas e no atalho, e também como marca no topo da barra lateral.
+- Segue o visual do painel: amarelo de ação sobre fundo escuro. Em 16–32 px (barra de tarefas, lista de arquivos) entra uma versão simplificada, sem as ramificações finas, para continuar legível.
+- Alguns atalhos do Windows guardam o ícone antigo em cache. Se ele continuar aparecendo, recrie o atalho ou reinicie o Windows Explorer.
+
+Versão 0.1.34 — Análise mais rápida e atualizações sem reanalisar tudo.
 
 - A demo passa a ser lida uma vez só: todos os eventos (mortes, tiros, danos, cegueiras, granadas, rounds) saem de uma única passada, e as posições, a visão e o dinheiro de todos os jogadores ficam numa tabela consultada por todas as partes. Antes, cada parte relia o arquivo inteiro, cerca de 60 vezes por demo.
 - Uma demo nova de ~200 MB leva cerca de 35 s em vez de cerca de 2 min. Os resultados são os mesmos, conferidos byte a byte nas demos de teste.

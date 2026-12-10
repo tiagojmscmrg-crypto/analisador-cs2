@@ -91,7 +91,7 @@ CSS = ['/home/claude/teste/rp2all.css', f'{CS}/coach.css', '/home/claude/teste/o
       ['/home/claude/offline/servidor_extra.css']
 open(os.path.join(WEB, 'painel.css'), 'w', encoding='utf-8').write('\n'.join(open(c, encoding='utf-8').read() for c in CSS if os.path.exists(c)))
 head = open('/home/claude/prev/deb3.html', encoding='utf-8').read().split('</style>')[0] + '</style>'
-head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2</title><meta name="viewport" content="width=device-width,initial-scale=1">', 1)
+head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2</title><link rel="icon" type="image/png" href="/web/icone.png"><meta name="viewport" content="width=device-width,initial-scale=1">', 1)
 
 ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('placar', 'Estatísticas'), ('economia', 'Economia'), ('util', 'Utilitárias'),
         ('nota', 'Nota por round'), ('replay', 'Replay 2D'), ('comparar', 'Comparar rounds'), ('treino', 'Treinar decisões'), ('mira', 'Mira'), ('duelos', 'Duelos e mapa'),

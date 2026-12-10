@@ -41,7 +41,7 @@ body{font-family:var(--sans)!important;padding:0 0 24px calc(var(--lateral) + 24
 /* ---------- barra lateral ---------- */
 .hud-lat{position:fixed;left:0;top:0;bottom:0;width:var(--lateral);background:#0E1114;border-right:1px solid var(--borda);display:flex;flex-direction:column;z-index:60;overflow-y:auto}
 .hud-marca{height:var(--topo);display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:1px solid var(--borda);font:700 .875rem var(--sans);letter-spacing:.16em;flex:none}
-.hud-marca::before{content:'';width:12px;height:12px;border:2px solid var(--acao);transform:rotate(45deg)}
+.hud-marca::before{content:'';width:24px;height:24px;background:url(/web/marca.svg) center/contain no-repeat;flex:none}
 .hud-grupo{font:500 .6875rem var(--mono);letter-spacing:.2em;color:var(--apoio);text-transform:uppercase;padding:18px 20px 8px;display:flex;justify-content:space-between}
 .hud-it{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;padding:9px 18px 9px 20px;cursor:pointer;color:#C9CED4;font:500 .9375rem var(--sans);border-left:2px solid transparent}
 .hud-it:hover{background:#151A1F;color:var(--texto)}
