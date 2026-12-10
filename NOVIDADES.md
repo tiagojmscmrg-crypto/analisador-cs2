@@ -1,7 +1,8 @@
-Ícone novo: um neurônio com a mira no centro do corpo.
+Ícone novo "Sinapse": a mira é o neurônio.
 
+- Os quatro traços da mira são axônios que terminam em sinapses, em volta de um núcleo em anel. De longe lê como mira; de perto, como neurônio.
 - O ícone aparece no programa, no instalador, na barra de tarefas e no atalho, e também como marca no topo da barra lateral.
-- Segue o visual do painel: amarelo de ação sobre fundo escuro. Em 16–32 px (barra de tarefas, lista de arquivos) entra uma versão simplificada, sem as ramificações finas, para continuar legível.
+- Em 16–32 px entra a versão simplificada (a cruz com o núcleo, sem as sinapses), para continuar legível na barra de tarefas.
 - Alguns atalhos do Windows guardam o ícone antigo em cache. Se ele continuar aparecendo, recrie o atalho ou reinicie o Windows Explorer.
 
 Versão 0.1.34 — Análise mais rápida e atualizações sem reanalisar tudo.
