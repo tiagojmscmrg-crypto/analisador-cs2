@@ -16,6 +16,8 @@ mimetypes.add_type('text/css', '.css')
 mimetypes.add_type('image/png', '.png')
 mimetypes.add_type('font/woff2', '.woff2')
 mimetypes.add_type('image/svg+xml', '.svg')
+mimetypes.add_type('image/webp', '.webp')
+mimetypes.add_type('image/gif', '.gif')
 JANELA = {'w': None}  # janela do pywebview (para o seletor de pasta)
 
 

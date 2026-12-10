@@ -54,7 +54,7 @@ def main():
     threading.Thread(target=vigia, daemon=True).start()
     try:
         import webview
-        w = webview.create_window(f'Analisador CS2 {VERSAO}', url, width=1440, height=920, min_size=(900, 600))
+        w = webview.create_window(f'Analisador CS2 {VERSAO}', url, width=1440, height=920, min_size=(900, 600), background_color='#0B0D10')
         servidor.JANELA['w'] = w
         try:  # guarda o que o jogador marca na tela (metas, plano em 3 passos) entre uma abertura e outra
             webview.start(private_mode=False, storage_path=os.path.join(config.pasta_dados(), 'janela'))

@@ -1,4 +1,10 @@
-Ícone novo: um neurônio com o núcleo em mira e o centro vermelho.
+Animação de carregamento com o neurônio do ícone.
+
+- Ao abrir o programa aparece uma tela com o neurônio animado e "Carregando suas partidas…" até os dados chegarem. A janela também abre escura, sem o clarão branco.
+- Todo aviso de espera ("Carregando…", "Carregando a partida…", "Analisando 2 de 5", "Procurando demos…", "Aguardando demo") ganha o neurônio animado ao lado. Em painéis vazios ele aparece maior e centralizado. Some sozinho quando o conteúdo chega.
+- Com a opção do Windows de reduzir animações ligada, aparece o ícone parado.
+
+Versão 0.1.37 — Ícone novo: um neurônio com o núcleo em mira e o centro vermelho.
 
 - Quatro dendritos ramificados, como um neurônio de verdade, saem de um núcleo em anel com o ponto vermelho no centro, como a mira.
 - O ícone aparece no programa, no instalador, no atalho, na barra de tarefas e no topo da barra lateral.

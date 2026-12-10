@@ -226,3 +226,15 @@ body{font-family:var(--sans)!important;padding:0 0 24px calc(var(--lateral) + 24
   .topo-faixa{margin-left:-12px}
   .hud-cab{grid-template-columns:1fr;text-align:center}.hud-time,.hud-time.dir{justify-content:center}
 }
+
+/* ---------- carregamento: o neurônio do ícone animado ---------- */
+#cs-boot{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#0B0D10;color:#E8EAED;transition:opacity .3s ease}
+#cs-boot img{width:132px;height:132px}
+#cs-boot b{font:600 1.125rem 'Space Grotesk',system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase}
+#cs-boot span{font:400 .8125rem 'JetBrains Mono',ui-monospace,monospace;color:#8C949E}
+#cs-boot.sai{opacity:0;pointer-events:none}
+.cs-carr::before{content:'';display:inline-block;width:1.6em;height:1.6em;margin-right:.5em;vertical-align:middle;background:url(/web/carregando.webp) center/contain no-repeat;flex:none}
+.cs-carr-g{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:140px;text-align:center}
+.cs-carr-g::before{width:72px;height:72px;margin:0}
+button.cs-carr,.ai-selo.cs-carr{display:inline-flex;align-items:center}
+@media (prefers-reduced-motion:reduce){.cs-carr::before{background-image:url(/web/marca.svg)}}
