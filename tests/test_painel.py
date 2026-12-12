@@ -79,6 +79,12 @@ def main():
             pg.wait_for_timeout(1500)
             if not pg.evaluate("()=>document.querySelectorAll('#igl-app button.igl-gc').length===25"):
                 falhas.append(f'[{larg}px] a grade 5x5 do IGL não tem 25 células')
+            for tela_, sel_ in (('Vantagens e desvantagens', '#igl-app .igl-m'), ('Trades e jogo coletivo', '#igl-app .igl-barras'), ('Economia', '#igl-app .igl-grade.eco'),
+                                ('Configurações do IGL', '#igl-app .igl-fs'), ('Biblioteca de estratégias', '#igl-app .pb-acoes'), ('Funções dos jogadores', '#igl-app .pb, #igl-app .igl-nota')):
+                pg.evaluate(f"()=>{{const b=[...document.querySelectorAll('#igl-app .igl-ni')].find(x=>x.textContent.includes('{tela_}')); b && b.click()}}")
+                pg.wait_for_timeout(1800)
+                if not pg.evaluate(f"()=>!!document.querySelector('{sel_}')"):
+                    falhas.append(f'[{larg}px] IGL: a tela "{tela_}" não montou')
             # Meus dados e "Como foi calculado?" na nota
             pg.evaluate("()=>abMostrar('config')")
             pg.wait_for_timeout(800)

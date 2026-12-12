@@ -1,0 +1,99 @@
+"""Leitura do replay já gravado (rp/rp_<k>.json) para o IGL, Playbook e snapshots. Sem reler a demo.
+
+- quadros: posição de cada jogador a cada 0,25 s (x, y em pixels do radar), time no round (2 = TR, 3 = CT) e vida;
+- tiros: disparos e acertos (quem acertou quem, dano);
+- eventos: kill, plant, defuse, explode e granadas, com posição.
+Não há altura (z) nos quadros: em mapas de vários andares (Nuke, Vertigo) distâncias no plano podem juntar pisos.
+"""
+import json
+import os
+
+_C = {}
+
+
+def _tab(t, nome):
+    x = (t or {}).get(nome) or {}
+    c = x.get('c') or []
+    ix = {n: i for i, n in enumerate(c)}
+    return ix, x.get('v') or []
+
+
+def _f(v):
+    try:
+        f = float(v)
+        return f if f == f else None
+    except (TypeError, ValueError):
+        return None
+
+
+def carrega(pasta, k):
+    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        return None
+    c = _C.get(int(k))
+    if c and c[0] == mt:
+        return c[1]
+    try:
+        d = json.load(open(f, encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    t = d.get('tabelas') or {}
+    ixj, vj = _tab(t, 'replay_jogadores')
+    nomes = {int(v[ixj['p']]): str(v[ixj['nome']]).strip() for v in vj} if ixj else {}
+    quadros = {}
+    for q in d.get('quadros') or []:
+        r, p, tm, t0, dt, xs, ys = q[0], q[1], q[2], q[3], q[4], q[5], q[6]
+        hs = q[8] if len(q) > 8 else None
+        quadros.setdefault((int(r), int(p)), []).append((int(tm), float(t0), float(dt), xs, ys, hs))
+    ixt, vt = _tab(t, 'replay_tiros')
+    acertos = []
+    if ixt:
+        for v in vt:
+            if v[ixt['tipo']] == 'acerto' and str(v[ixt['v']]) != '':
+                acertos.append((int(v[ixt['r']]), _f(v[ixt['t']]), int(v[ixt['p']]), int(_f(v[ixt['v']])), _f(v[ixt['dano']]) or 0))
+    ixe, ve = _tab(t, 'replay_eventos')
+    eventos = []
+    if ixe:
+        for v in ve:
+            eventos.append(dict(r=int(v[ixe['r']]), t=_f(v[ixe['t']]), tipo=v[ixe['tipo']], x=_f(v[ixe['x']]), y=_f(v[ixe['y']]),
+                                a=str(v[ixe['a']]).strip() if 'a' in ixe else '', v=str(v[ixe['v']]).strip() if 'v' in ixe else ''))
+    out = dict(partida=int(k), mapa=d.get('mapa'), radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
+               nomes=nomes, quadros=quadros, acertos=acertos, eventos=eventos)
+    _C[int(k)] = (mt, out)
+    return out
+
+
+def m_por_px(rp):
+    """Metros por pixel do radar (escala = unidades do jogo por pixel; 1 unidade = 2,54 cm)."""
+    return (rp.get('escala') or 5.0) * 0.0254
+
+
+def posicao(rp, r, p, t):
+    """(x, y, tm, hp) do jogador p no segundo t do round r, ou None se não houver quadro."""
+    for tm, t0, dt, xs, ys, hs in rp['quadros'].get((r, p), []):
+        i = int(round((t - t0) / dt)) if dt else 0
+        if 0 <= i < len(xs):
+            x, y = xs[i], ys[i]
+            if x is None or y is None:
+                return None
+            return float(x), float(y), tm, (hs[i] if hs and i < len(hs) else None)
+    return None
+
+
+def trilha(rp, r, p):
+    """Lista (t, x, y, hp) do jogador no round."""
+    out = []
+    for tm, t0, dt, xs, ys, hs in rp['quadros'].get((r, p), []):
+        for i, (x, y) in enumerate(zip(xs, ys)):
+            if x is None or y is None:
+                continue
+            out.append((round(t0 + i * dt, 2), float(x), float(y), hs[i] if hs and i < len(hs) else None))
+    return out
+
+
+def time_no_round(rp, r, p):
+    for tm, *_ in rp['quadros'].get((r, p), []):
+        return tm
+    return None

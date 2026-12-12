@@ -159,7 +159,8 @@ def _deb(nome):
     pd_ = config.pasta_dados()
     ks = sorted(r['partida'] for r in analisador.partidas())
     arqs = [(k, os.path.join(pd_, 'rp', f'deb_{k}.json')) for k in ks]
-    chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a))
+    fc = os.path.join(pd_, 'igl_config.json')
+    chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)) + ((os.path.getmtime(fc) if os.path.exists(fc) else 0),)
     if _CACHE_DEB.get('k') != chave:
         tudo = {n: [] for n in DEB}
         for k, a in arqs:
@@ -175,9 +176,20 @@ def _deb(nome):
             _agrupa_lineups(tudo['lineups'])
         except Exception:
             pass
-        try:  # regra de troca corrigida também nas partidas analisadas antes da 0.1.44
+        # motor estatístico único: troca e compra pela mesma regra (e parâmetros) do IGL, em todas as telas
+        try:
+            from .igl import config as igl_cfg
+            cfg = igl_cfg.carrega(pd_)
+        except Exception:
+            cfg = None
+        try:
             from .correcoes import corrige_troca
-            corrige_troca(tudo['kills_all'], tudo['placar'])
+            corrige_troca(tudo['kills_all'], tudo['placar'], cfg['janela_troca'] if cfg else 5.0)
+        except Exception:
+            pass
+        try:
+            from .correcoes import corrige_compras
+            corrige_compras(tudo['rounds_deb'], tudo['economia'], cfg['economia'] if cfg else None)
         except Exception:
             pass
         _CACHE_DEB.clear()
@@ -324,6 +336,14 @@ class H(BaseHTTPRequestHandler):
             if isinstance(d, str):
                 return self._arquivo(d)
             return self._env(200, d)
+        if p.startswith('/api/igl/'):  # IGL: configurações, playbook, snapshots
+            from . import igl
+            try:
+                return self._env(200, igl.api('GET', p[len('/api/igl/'):], urllib.parse.parse_qs(u.query), None, analisador.partidas(), config.pasta_dados()))
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                return self._env(200, dict(erro=f'Não foi possível: {e}'))
         if p == '/api/igl':  # IGL — Central Estratégica (cálculos determinísticos em app/igl)
             from . import igl
             try:
@@ -353,6 +373,15 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         p = u.path
         n = int(self.headers.get('Content-Length') or 0)
+        if p.startswith('/api/igl/'):
+            from . import igl
+            try:
+                corpo = json.loads(self.rfile.read(n) or b'{}')
+                return self._env(200, igl.api('POST', p[len('/api/igl/'):], urllib.parse.parse_qs(u.query), corpo, analisador.partidas(), config.pasta_dados()))
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                return self._env(200, dict(erro=f'Não foi possível: {e}'))
         if p == '/api/salvar_video':  # vídeo gravado no Replay 2D: vai para a pasta Vídeos do jogador
             dados = self.rfile.read(n)
             q = urllib.parse.parse_qs(u.query)

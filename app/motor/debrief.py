@@ -516,20 +516,25 @@ def gera(k, dem=None, sid=None, so=None):
                            dano=int(dano_tot.get(p, 0)), kast=kast,
                            abert_k=sum(1 for a, v in abert.values() if a == p), abert_d=sum(1 for a, v in abert.values() if v == p)))
     kills_all = []
+    from ..estat import trocas as _trocas  # regra única de troca (mesma da leitura e do IGL)
     for r in rounds_:
         kr = kills[kills.r == r].sort_values('t')
         fim = _n(RS.loc[r, 't_fim']) if r in RS.index else None
         prim = True
+        ms = []
         for q in kr.itertuples():
             valida = q.t >= 0
-            # troca: quem morreu agora (q.v) tinha matado um colega do matador (q.a) há até TROCA s
-            troca = any(1 for x in kr.itertuples() if x.ap == q.vp and x.vp != q.ap and 0 <= q.t - x.t <= TROCA
-                        and time_de(r, x.vp) is not None and time_de(r, x.vp) == time_de(r, q.ap)) if not pd.isna(q.vp) else False
-            trocado = any(1 for x in kr.itertuples() if x.vp == q.ap and 0 < x.t - q.t <= TROCA) if not pd.isna(q.ap) else False
-            kills_all.append(dict(partida=k, r=r, t=round(float(q.t), 2), a=q.a, v=q.v, arma=q.arma, hs=_bool(q.hs), valida=bool(valida),
-                                  abertura=bool(valida and prim), troca=bool(troca), pos_round=bool(fim is not None and q.t > fim), trocado=bool(trocado)))
+            pos = bool(fim is not None and q.t > fim)
+            row = dict(partida=k, r=r, t=round(float(q.t), 2), a=q.a, v=q.v, arma=q.arma, hs=_bool(q.hs), valida=bool(valida),
+                       abertura=bool(valida and prim), troca=False, pos_round=pos, trocado=False)
+            kills_all.append(row)
+            if valida and not pos:
+                ms.append(dict(t=float(q.t), a=str(q.a or '').strip(), v=str(q.v or '').strip(),
+                               ta=None if pd.isna(q.ap) else time_de(r, int(q.ap)), tv=None if pd.isna(q.vp) else time_de(r, int(q.vp)), _row=row))
             if valida:
                 prim = False
+        for m in _trocas.classifica(ms, TROCA):
+            m['_row']['troca'], m['_row']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
     # com a demo: placar completo, economia, granadas, mira, duelos e avistamento dos lances
     ext, falhas, partes_v, partes_ch = {}, [], {}, {}
     if dem and sid:

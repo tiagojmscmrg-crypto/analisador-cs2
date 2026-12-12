@@ -5,14 +5,26 @@ Nenhuma conclusão usa o resultado do round para julgar a decisão: aqui só se 
 """
 from collections import defaultdict
 
+from ..estat import trocas as trocas_e
+from ..estat.economia import ROTULO as ROT_COMPRA
+from . import config as cfg_m
 from .confiab import CALCULADO, INFERIDO, OBSERVADO, evidencia, indisponivel, metrica, taxa
 from .rounds import TEMPO_ROUND, vivos_no_fim
 
-# fases do round TR (segundos desde o fim do freeze; 1:55 = 0 s). Referência de treino, não regra.
-FASES = [('Abertura', 0, 20), ('Desenvolvimento', 20, 45), ('Decisão', 45, 65), ('Preparação', 65, 85), ('Finalização', 85, TEMPO_ROUND + 1)]
+# fases do round TR (segundos desde o fim do freeze; 1:55 = 0 s) e objetivos experimentais (não são médias
+# profissionais). Os dois vêm das configurações do IGL; `configura` é chamado a cada consulta.
+FASES = [tuple(f) for f in cfg_m.PADRAO['fases']]
+METAS = dict(cfg_m.PADRAO['metas'])
+CFG = cfg_m.PADRAO
 
-# objetivos experimentais do projeto (editáveis na tela de metas, numa fase futura). Não são médias profissionais.
-METAS = {'c5x4': 70.0, 'c5x3': 85.0, 'posplant': 65.0, 'antieco': 85.0, 'por_tempo': 5.0}
+
+def configura(c):
+    global FASES, METAS, CFG
+    from . import confiab
+    CFG = c
+    FASES = [tuple(f) for f in c['fases']]
+    METAS = dict(c['metas'])
+    confiab.PARAM.update(minimo=c['amostra_minima'], multiplo=c['confianca_alta_multiplo'])
 
 FONTE_ESTADOS = ('Sequência de mortes válidas do round (kills_all), times pelo elenco do placar. '
                  'Cada estado numérico conta uma vez por round: a primeira vez em que aparece.')
@@ -91,44 +103,16 @@ def _conv(rounds, a, b, chave, nome, momento='todos', alvo=None):
 
 def indicadores_numericos(rounds, momento='todos'):
     out = [
-        _conv(rounds, 5, 4, 'c5x4', 'Conversão de 5x4', momento, METAS['c5x4']),
-        _conv(rounds, 5, 3, 'c5x3', 'Conversão de 5x3', momento, METAS['c5x3']),
+        _conv(rounds, 5, 4, 'c5x4', 'Conversão de 5x4', momento, METAS.get('c5x4')),
+        _conv(rounds, 5, 3, 'c5x3', 'Conversão de 5x3', momento, METAS.get('c5x3')),
         _conv(rounds, 4, 3, 'c4x3', 'Conversão de 4x3', momento),
         _conv(rounds, 3, 2, 'c3x2', 'Conversão de 3x2', momento),
         _conv(rounds, 4, 5, 'r4x5', 'Recuperação de 4x5', momento),
         _conv(rounds, 3, 5, 'r3x5', 'Recuperação de 3x5', momento),
         _conv(rounds, 2, 3, 'r2x3', 'Recuperação de 2x3', momento),
     ]
-    # vantagens devolvidas / desvantagens recuperadas
-    vant, vant_perd, desv, desv_rec, v2, v2p, d2, d2r = [], [], [], [], 0, [], 0, []
-    for rd in rounds:
-        es = [e for e in rd['estados'] if e['meu'] > 0 and e['adv'] > 0]
-        dif = [(e['meu'] - e['adv'], e['t']) for e in es]
-        mx = max(dif, default=(0, 0))
-        mn = min(dif, default=(0, 0))
-        if mx[0] >= 1:
-            vant.append(rd)
-            if not rd['ganhou']:
-                vant_perd.append(evidencia(rd['partida'], rd['r'], mx[1], f'teve +{mx[0]} aos {_mmss(mx[1])} e perdeu'))
-        if mx[0] >= 2:
-            v2 += 1
-            if not rd['ganhou']:
-                v2p.append(evidencia(rd['partida'], rd['r'], mx[1], f'teve +{mx[0]} e perdeu'))
-        if mn[0] <= -1:
-            desv.append(rd)
-            if rd['ganhou']:
-                desv_rec.append(evidencia(rd['partida'], rd['r'], mn[1], f'esteve {mn[0]} aos {_mmss(mn[1])} e venceu'))
-        if mn[0] <= -2:
-            d2 += 1
-            if rd['ganhou']:
-                d2r.append(evidencia(rd['partida'], rd['r'], mn[1], f'esteve {mn[0]} e venceu'))
-    met = 'diferença de vivos depois de cada morte válida; conta o round uma vez.'
-    out += [
-        taxa('conv_vant', 'Conversão de vantagens', len(vant) - len(vant_perd), len(vant), metodo='rounds com vantagem numérica em algum momento que terminaram em vitória ÷ rounds com vantagem; ' + met, evidencias=vant_perd),
-        taxa('rec_desv', 'Recuperação de desvantagens', len(desv_rec), len(desv), metodo='rounds com desvantagem numérica em algum momento que terminaram em vitória ÷ rounds com desvantagem; ' + met, evidencias=desv_rec),
-        taxa('devolvidas2', 'Rounds perdidos após vantagem de 2+', len(v2p), v2, metodo='rounds com vantagem de dois ou mais jogadores que terminaram em derrota ÷ rounds com essa vantagem; ' + met, evidencias=v2p),
-        taxa('recuperados2', 'Rounds recuperados após desvantagem de 2+', len(d2r), d2, metodo='rounds com desvantagem de dois ou mais que terminaram em vitória ÷ rounds com essa desvantagem; ' + met, evidencias=d2r),
-    ]
+    # vantagem final, desvantagem e 2+ vêm da mesma definição da tela de vantagens (uma fonte só)
+    out += [m for m in vantagens(rounds)['indicadores'] if m['chave'] in ('conv_vant', 'rec_desv', 'devolvidas2', 'recuperados2')]
     return out
 
 
@@ -163,7 +147,7 @@ def tempo(rounds):
         taxa('tr_sem_plant', 'Rounds TR sem plant', len(sem_plant), len(tr), metodo='rounds TR em que o seu time não plantou ÷ rounds TR.', origem=OBSERVADO),
         metrica('duracao', 'Duração média dos rounds', dur, unidade='s', n=n_dur, metodo='média do segundo em que o round terminou.', origem=OBSERVADO),
     ]
-    ms[1]['alvo'], ms[1]['menor_melhor'] = METAS['por_tempo'], True
+    ms[1]['alvo'], ms[1]['menor_melhor'] = METAS.get('por_tempo'), True
     ritmo = dict(plant_vencidos=pm_v, n_plant_vencidos=n_pv, plant_perdidos=pm_p, n_plant_perdidos=n_pp,
                  contato_vencidos=fk_v, n_contato_vencidos=n_fv, contato_perdidos=fk_p, n_contato_perdidos=n_fp)
     linha = [dict(partida=rd['partida'], r=rd['r'], ganhou=rd['ganhou'], plant_t=rd['plant_t'] if rd['plant_time'] == 'meu' else None,
@@ -171,7 +155,161 @@ def tempo(rounds):
     return dict(metricas=ms, fases=por_fase, ritmo=ritmo, linha=linha, fases_def=[dict(fase=n, de=a, ate=min(b, TEMPO_ROUND)) for n, a, b in FASES])
 
 
+# ---------------------------------------------------------------- vantagens numéricas (aprofundado)
+def _dif_series(rd):
+    """[(t_inicio, t_fim, diferença meu - adv)] dos estados com os dois times vivos."""
+    es = rd['estados']
+    fim = rd['t_fim'] if rd['t_fim'] is not None else (es[-1]['t'] if es else 0)
+    out = []
+    for i, e in enumerate(es):
+        if e['meu'] <= 0 or e['adv'] <= 0:
+            break
+        t1 = es[i + 1]['t'] if i + 1 < len(es) else fim
+        out.append((e['t'], max(t1, e['t']), e['meu'] - e['adv']))
+    return out
+
+
+def perfil_vantagem(rd):
+    """Fatos de vantagem/desvantagem de um round, sem olhar o resultado para classificar nada."""
+    s = _dif_series(rd)
+    p = dict(inicial=f"{rd['estados'][0]['meu']}x{rd['estados'][0]['adv']}", maior_vant=max([d for _, _, d in s] + [0]),
+             maior_desv=min([d for _, _, d in s] + [0]), t_primeira_vant=None, t_primeira_desv=None, t_vant=0.0,
+             devolveu=False, t_ate_perder=None, recuperou=False, t_ate_igualar=None, t_v2=None, t_v3=None, t_d2=None)
+    for t0, t1, d in s:
+        if d > 0:
+            p['t_vant'] += t1 - t0
+            if p['t_primeira_vant'] is None:
+                p['t_primeira_vant'] = t0
+        if d < 0 and p['t_primeira_desv'] is None:
+            p['t_primeira_desv'] = t0
+        if d >= 2 and p['t_v2'] is None:
+            p['t_v2'] = t0
+        if d >= 3 and p['t_v3'] is None:
+            p['t_v3'] = t0
+        if d <= -2 and p['t_d2'] is None:
+            p['t_d2'] = t0
+        if p['t_primeira_vant'] is not None and d <= 0 and not p['devolveu'] and t0 > p['t_primeira_vant']:
+            p['devolveu'], p['t_ate_perder'] = True, round(t0 - p['t_primeira_vant'], 2)
+        if p['t_primeira_desv'] is not None and d >= 0 and not p['recuperou'] and t0 > p['t_primeira_desv']:
+            p['recuperou'], p['t_ate_igualar'] = True, round(t0 - p['t_primeira_desv'], 2)
+    p['t_vant'] = round(p['t_vant'], 2)
+    return p
+
+
+# definição de cada indicador de vantagem: chave -> (nome, ocorrência(rd, perfil) -> t ou None, sucesso(rd, perfil) -> bool, método)
+VANT_DEF = [
+    ('prim_elim', 'Rounds em que o seu time fez a primeira eliminação', lambda rd, p: rd['primeira_t'] if rd['primeira'] else None,
+     lambda rd, p: rd['primeira'] == 'meu', 'rounds em que a primeira eliminação entre os times foi do seu time ÷ rounds com alguma eliminação entre os times.'),
+    ('conv_prim_elim', 'Conversão após a primeira eliminação', lambda rd, p: rd['primeira_t'] if rd['primeira'] == 'meu' else None,
+     lambda rd, p: rd['ganhou'], 'rounds vencidos ÷ rounds em que o seu time fez a primeira eliminação.'),
+    ('rec_prim_morte', 'Recuperação após a primeira morte', lambda rd, p: rd['primeira_t'] if rd['primeira'] == 'adv' else None,
+     lambda rd, p: rd['ganhou'], 'rounds vencidos ÷ rounds em que o seu time sofreu a primeira morte.'),
+    ('conv_v2', 'Conversão após vantagem de 2 jogadores', lambda rd, p: p['t_v2'], lambda rd, p: rd['ganhou'],
+     'rounds vencidos ÷ rounds em que o seu time chegou a ter 2 ou mais jogadores a mais.'),
+    ('conv_v3', 'Conversão após vantagem de 3 jogadores', lambda rd, p: p['t_v3'], lambda rd, p: rd['ganhou'],
+     'rounds vencidos ÷ rounds em que o seu time chegou a ter 3 ou mais jogadores a mais.'),
+    ('devolvidas2', 'Rounds perdidos após vantagem de 2+', lambda rd, p: p['t_v2'], lambda rd, p: not rd['ganhou'],
+     'rounds perdidos ÷ rounds com vantagem de 2 ou mais jogadores.'),
+    ('recuperados2', 'Rounds vencidos após desvantagem de 2+', lambda rd, p: p['t_d2'], lambda rd, p: rd['ganhou'],
+     'rounds vencidos ÷ rounds com desvantagem de 2 ou mais jogadores.'),
+    ('vant_devolvida', 'Vantagem devolvida (voltou à igualdade ou pior)', lambda rd, p: p['t_primeira_vant'], lambda rd, p: p['devolveu'],
+     'rounds em que a vantagem numérica voltou a igualdade ou desvantagem ÷ rounds com vantagem, independente do resultado.'),
+    ('igualdade_rec', 'Recuperação da igualdade numérica', lambda rd, p: p['t_primeira_desv'], lambda rd, p: p['recuperou'],
+     'rounds em que, depois de ficar em desvantagem, o seu time voltou à igualdade ou à frente ÷ rounds com desvantagem.'),
+    ('conv_vant', 'Conversão final de vantagens', lambda rd, p: p['t_primeira_vant'], lambda rd, p: rd['ganhou'],
+     'rounds vencidos ÷ rounds com vantagem numérica em algum momento.'),
+    ('rec_desv', 'Vitória após desvantagem', lambda rd, p: p['t_primeira_desv'], lambda rd, p: rd['ganhou'],
+     'rounds vencidos ÷ rounds com desvantagem numérica em algum momento.'),
+]
+
+QUEBRAS = {
+    'lado': ('Lado', lambda rd, t: rd['lado'] or '—'),
+    'momento': ('Antes/depois do plant', lambda rd, t: 'depois do plant' if rd['plant_t'] is not None and t is not None and t >= rd['plant_t'] else 'antes do plant ou sem plant'),
+    'compra': ('Compra do seu time', lambda rd, t: ROT_COMPRA.get(rd['compra_meu'], rd['compra_meu'] or 'sem dado')),
+    'mapa': ('Mapa', lambda rd, t: rd['mapa'] or '—'),
+    'site': ('Bombsite do plant', lambda rd, t: rd['site'] or ('sem plant' if rd['plant_t'] is None else 'região não identificada')),
+}
+
+
+def vantagens(rounds, quebra=None):
+    perfis = [(rd, perfil_vantagem(rd)) for rd in rounds]
+    ind = []
+    for chave, nome, occ, suc, met in VANT_DEF:
+        casos = [(rd, p, occ(rd, p)) for rd, p in perfis]
+        casos = [(rd, p, t) for rd, p, t in casos if t is not None]
+        ok = [(rd, p, t) for rd, p, t in casos if suc(rd, p)]
+        nok = [(rd, p, t) for rd, p, t in casos if not suc(rd, p)]
+        mostra = ok if chave in ('devolvidas2', 'vant_devolvida') else nok if chave.startswith('conv') or chave == 'prim_elim' else ok
+        m = taxa(chave, nome, len(ok), len(casos), metodo=met + ' ' + FONTE_ESTADOS,
+                 evidencias=[evidencia(rd['partida'], rd['r'], t, f"{_mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}") for rd, p, t in mostra])
+        if chave == 'conv_vant':
+            m['alvo'] = None
+        if quebra in QUEBRAS:
+            g = defaultdict(lambda: [0, 0])
+            for rd, p, t in casos:
+                x = g[QUEBRAS[quebra][1](rd, t)]
+                x[0] += 1
+                x[1] += 1 if suc(rd, p) else 0
+            m['quebra'] = [dict(grupo=k, den=n, num=v, taxa=round(100.0 * v / n, 1)) for k, (n, v) in sorted(g.items())]
+        ind.append(m)
+    # tempos (médias) e distribuições
+    def med(vals):
+        vals = [v for v in vals if v is not None]
+        return (round(sum(vals) / len(vals), 1), len(vals)) if vals else (None, 0)
+    tv, ntv = med([p['t_vant'] for rd, p in perfis if p['t_primeira_vant'] is not None])
+    tp, ntp = med([p['t_ate_perder'] for rd, p in perfis])
+    ti, nti = med([p['t_ate_igualar'] for rd, p in perfis])
+    tempos = [
+        metrica('t_mant_vant', 'Tempo de manutenção da vantagem', tv, unidade='s', n=ntv, metodo='média, nos rounds com vantagem, do tempo somado com mais jogadores vivos que o adversário.'),
+        metrica('t_perder_vant', 'Tempo até perder a vantagem', tp, unidade='s', n=ntp, metodo='média, nos rounds em que a vantagem foi devolvida, do tempo entre a primeira vantagem e a volta à igualdade ou desvantagem.'),
+        metrica('t_igualar', 'Tempo até recuperar a igualdade', ti, unidade='s', n=nti, metodo='média, nos rounds em que o seu time voltou à igualdade, do tempo entre a primeira desvantagem e a igualdade.'),
+    ]
+    dist_v = defaultdict(int)
+    dist_d = defaultdict(int)
+    for rd, p in perfis:
+        dist_v[p['maior_vant']] += 1
+        dist_d[p['maior_desv']] += 1
+    inicial = defaultdict(int)
+    for rd, p in perfis:
+        inicial[p['inicial']] += 1
+    return dict(indicadores=ind, tempos=tempos, quebra=quebra, quebras=[dict(chave=k, nome=v[0]) for k, v in QUEBRAS.items()],
+                maior_vantagem=[dict(d=k, n=v) for k, v in sorted(dist_v.items())],
+                maior_desvantagem=[dict(d=k, n=v) for k, v in sorted(dist_d.items())],
+                inicial=[dict(estado=k, n=v) for k, v in sorted(inicial.items(), reverse=True)])
+
+
 # ---------------------------------------------------------------- pós-plant e retake
+RETAKE_CLASSES = {
+    'concluido': 'Retake tentado e concluído',
+    'fracassado': 'Retake tentado sem sucesso',
+    'abandonado': 'Abandonado — save inferido',
+    'sem_defensores': 'Sem defensores vivos no plant',
+    'inconclusivo': 'Inconclusivo',
+}
+
+
+def classifica_retake(rd, crit=None):
+    """Classe do round CT com bomba plantada pelo adversário, pelos critérios configuráveis (ver IGL_DATA_DICTIONARY)."""
+    crit = crit or CFG['retake']
+    pp = rd.get('pp') or {}
+    if not pp.get('cobertura'):
+        return 'inconclusivo', 'sem posições do replay depois do plant'
+    if pp.get('ct_vivos_plant', 0) == 0:
+        return 'sem_defensores', 'nenhum CT vivo no momento do plant'
+    motivos = []
+    if rd.get('defuse_t') is not None:
+        motivos.append('desarmou')
+    if crit.get('usar_dano', True) and pp.get('ct_acertos', 0) > 0:
+        motivos.append(f"causou {pp['ct_dano']} de dano em TR depois do plant")
+    if crit.get('usar_aproximacao', True) and pp.get('ct_min_dist_m') is not None and pp['ct_min_dist_m'] <= crit['raio_tentativa_m']:
+        motivos.append(f"chegou a {pp['ct_min_dist_m']:.0f} m da bomba")
+    if motivos:
+        return ('concluido' if rd['ganhou'] else 'fracassado'), '; '.join(motivos)
+    if pp.get('ct_vivos_fim', 0) > 0 and pp.get('ct_longe_fim'):
+        return 'abandonado', f"{pp['ct_vivos_fim']} CT vivo(s) no fim, todos a mais de {crit['raio_save_m']:.0f} m da bomba, sem dano depois do plant"
+    return 'inconclusivo', 'sem dano, sem aproximação e sem sobrevivente longe: a intenção não aparece na demo'
+
+
 def posplant(rounds):
     nossos = [rd for rd in rounds if rd['lado'] == 'TR' and rd['plant_t'] is not None and rd['plant_time'] == 'meu']
     deles = [rd for rd in rounds if rd['lado'] == 'CT' and rd['plant_t'] is not None and rd['plant_time'] == 'adv']
@@ -180,73 +318,184 @@ def posplant(rounds):
         return evidencia(rd['partida'], rd['r'], rd['plant_t'], txt)
 
     v = [rd for rd in nossos if rd['ganhou']]
-    ms = [taxa('posplant', 'Conversão de pós-plant', len(v), len(nossos), metodo='rounds em que o seu time plantou e venceu ÷ rounds em que o seu time plantou.',
+    ms = [taxa('posplant', 'Vitória após plant próprio', len(v), len(nossos), metodo='rounds em que o seu time plantou e venceu ÷ rounds em que o seu time plantou.',
                evidencias=[ev(rd, 'plantou e perdeu') for rd in nossos if not rd['ganhou']], origem=CALCULADO)]
-    ms[0]['alvo'] = METAS['posplant']
+    ms[0]['alvo'] = METAS.get('posplant')
     rv = [rd for rd in deles if rd['ganhou']]
-    ms.append(taxa('retake', 'Eficiência de retake', len(rv), len(deles), metodo='rounds CT com C4 plantada pelo adversário que o seu time venceu (desarme ou eliminação) ÷ rounds CT com C4 plantada.',
-                   evidencias=[ev(rd, 'retomou o bomb') for rd in rv]))
-    salv = [rd for rd in deles if not rd['ganhou'] and vivos_no_fim(rd)[0] > 0 and rd['motivo'] == 'bomb_exploded']
-    ms.append(taxa('saves_ct', 'Rounds CT com C4 explodida e sobreviventes', len(salv), len(deles), origem=INFERIDO,
-                   metodo='rounds CT com C4 plantada que terminaram com a explosão e com jogador seu vivo ÷ rounds CT com C4 plantada.',
-                   limitacoes=['Não separa save combinado de retake que não chegou a tempo: as duas situações terminam iguais na demo.'],
-                   evidencias=[ev(rd, 'C4 explodiu com jogador vivo') for rd in salv]))
+    ms.append(taxa('retake', 'Taxa geral de recuperação (vitória após plant adversário)', len(rv), len(deles),
+                   metodo='rounds CT vencidos depois do plant adversário ÷ rounds com plant adversário. Inclui rounds sem tentativa de retake.',
+                   evidencias=[ev(rd, 'retomou') for rd in rv]))
+    ms[-1]['alvo'] = METAS.get('retake')
+    cls = [(rd,) + classifica_retake(rd) for rd in deles]
+    tent = [(rd, c, mt) for rd, c, mt in cls if c in ('concluido', 'fracassado')]
+    conc = [x for x in tent if x[1] == 'concluido']
+    crit = CFG['retake']
+    crit_txt = (f"Tentativa = desarme{', dano de CT em TR depois do plant' if crit['usar_dano'] else ''}"
+                f"{', ou CT vivo a até %.0f m da bomba' % crit['raio_tentativa_m'] if crit['usar_aproximacao'] else ''}. Critérios nas configurações do IGL.")
+    ms.append(taxa('retake_tentado', 'Sucesso em retakes tentados', len(conc), len(tent), origem=INFERIDO,
+                   metodo='retakes concluídos ÷ retakes classificados como tentados. ' + crit_txt,
+                   limitacoes=['Um CT que já estava perto do bomb no plant conta como aproximação.', 'Sem altura: em mapas de vários andares a distância é no plano.'],
+                   evidencias=[ev(rd, f'{RETAKE_CLASSES[c]} · {mt}') for rd, c, mt in tent]))
+    ms[-1]['alvo'] = METAS.get('retake_tentado')
+    for chave, nome in (('abandonado', 'Retakes abandonados (save inferido)'), ('inconclusivo', 'Retakes inconclusivos'), ('sem_defensores', 'Plant com todos os CT já mortos')):
+        xs = [(rd, c, mt) for rd, c, mt in cls if c == chave]
+        ms.append(taxa('rt_' + chave, nome, len(xs), len(deles), origem=INFERIDO if chave == 'abandonado' else CALCULADO,
+                       metodo=f'rounds classificados como "{RETAKE_CLASSES[chave]}" ÷ rounds com plant adversário. ' + crit_txt,
+                       evidencias=[ev(rd, mt) for rd, c, mt in xs]))
+    elim = [rd for rd in deles if not rd['ganhou'] and vivos_no_fim(rd)[0] == 0 and any(m['t'] >= rd['plant_t'] and m['time_vitima'] == 'meu' for m in rd['mortes'])]
+    ms.append(taxa('rt_eliminados', 'Plant seguido de eliminação de todos os defensores', len(elim), len(deles),
+                   metodo='rounds com plant adversário em que todos os CT do seu time morreram depois do plant ÷ rounds com plant adversário.',
+                   evidencias=[ev(rd, 'todos os CT eliminados depois do plant') for rd in elim]))
 
     def grupo(rs, chave):
         g = defaultdict(list)
         for rd in rs:
             g[chave(rd)].append(rd)
+        def ordem(kv):
+            k = kv[0]
+            return (0, -int(k[0]), -int(k[2])) if len(k) == 3 and k[1] == 'x' and k[0].isdigit() else (1, 0, str(k))
         return [dict(grupo=k, n=len(x), v=sum(1 for rd in x if rd['ganhou']), taxa=round(100.0 * sum(1 for rd in x if rd['ganhou']) / len(x), 1),
-                     evidencias=[ev(rd, ('venceu' if rd['ganhou'] else 'perdeu') + f" · {rd['vivos_plant'][0]}x{rd['vivos_plant'][1]} no plant" if rd['vivos_plant'] else '') for rd in x])
-                for k, x in sorted(g.items(), key=lambda kv: str(kv[0]))]
+                     evidencias=[ev(rd, ('venceu' if rd['ganhou'] else 'perdeu') + (f" · {rd['vivos_plant'][0]}x{rd['vivos_plant'][1]} no plant" if rd['vivos_plant'] else '')) for rd in x])
+                for k, x in sorted(g.items(), key=ordem)]
 
-    def num(rd, nosso=True):
+    def num(rd):
         if not rd['vivos_plant']:
             return 'sem dado'
         a, b = rd['vivos_plant']
         d = a - b
         return 'em vantagem' if d > 0 else 'em igualdade' if d == 0 else 'em desvantagem'
 
-    return dict(metricas=ms,
+    def estado(rd):
+        return f"{rd['vivos_plant'][0]}x{rd['vivos_plant'][1]}" if rd['vivos_plant'] else 'sem dado'
+
+    classes = []
+    for c, nome in RETAKE_CLASSES.items():
+        xs = [(rd, mt) for rd, cc, mt in cls if cc == c]
+        classes.append(dict(classe=c, nome=nome, n=len(xs), v=sum(1 for rd, _ in xs if rd['ganhou']),
+                            evidencias=[ev(rd, mt) for rd, mt in xs]))
+    return dict(metricas=ms, classes=classes, criterio=crit_txt,
                 por_site=grupo(nossos, lambda rd: rd['site'] or 'região não identificada'),
-                por_numero=grupo(nossos, num),
+                por_numero=grupo(nossos, num), por_estado=grupo(nossos, estado),
                 retake_por_site=grupo(deles, lambda rd: rd['site'] or 'região não identificada'),
-                retake_por_numero=grupo(deles, num))
+                retake_por_numero=grupo(deles, num), retake_por_estado=grupo(deles, estado))
 
 
 # ---------------------------------------------------------------- economia e trades
+ORDEM_COMPRA = ['pistol', 'eco', 'semi', 'force', 'full']
+
+
 def economia(rounds):
     def conv(chave, nome, filtro, metodo, alvo=None):
         rs = [rd for rd in rounds if filtro(rd)]
         v = [rd for rd in rs if rd['ganhou']]
         m = taxa(chave, nome, len(v), len(rs), metodo=metodo,
-                 limitacoes=['Tipo de compra classificado pelo analisador a partir do valor do equipamento no início do round.'],
-                 evidencias=[evidencia(rd['partida'], rd['r'], 0, f"{rd['compra_meu']} x {rd['compra_adv']} · {'venceu' if rd['ganhou'] else 'perdeu'}") for rd in (rs if alvo is None else [x for x in rs if not x['ganhou']])])
+                 limitacoes=['Compra pela classificação única do programa (valor de equipamento e caixa do jogo, média por jogador); limites nas configurações do IGL.'],
+                 evidencias=[evidencia(rd['partida'], rd['r'], 0, f"{ROT_COMPRA.get(rd['compra_meu'], rd['compra_meu'])} x {ROT_COMPRA.get(rd['compra_adv'], rd['compra_adv'])} · {'venceu' if rd['ganhou'] else 'perdeu'}") for rd in (rs if alvo is None else [x for x in rs if not x['ganhou']])])
         m['alvo'] = alvo
         return m
     return [
         conv('pistol', 'Eficiência em pistol rounds', lambda rd: rd['compra_meu'] == 'pistol', 'pistol rounds vencidos ÷ pistol rounds.'),
-        conv('antieco', 'Conversão de anti-eco', lambda rd: rd['compra_adv'] == 'eco' and rd['compra_meu'] in ('full', 'semi'),
-             'rounds com o adversário em eco e o seu time com compra cheia ou parcial, vencidos ÷ esses rounds.', METAS['antieco']),
+        conv('antieco', 'Conversão de anti-eco', lambda rd: rd['compra_adv'] == 'eco' and rd['compra_meu'] in ('full', 'semi', 'force'),
+             'rounds com o adversário em eco e o seu time com compra (full, half ou force), vencidos ÷ esses rounds.', METAS.get('antieco')),
         conv('force', 'Vitórias em force buy', lambda rd: rd['compra_meu'] == 'force', 'rounds em force buy vencidos ÷ rounds em force buy.'),
+        conv('semi', 'Vitórias em half buy', lambda rd: rd['compra_meu'] == 'semi', 'rounds em half buy vencidos ÷ rounds em half buy.'),
         conv('eco_v', 'Vitórias em eco', lambda rd: rd['compra_meu'] == 'eco', 'rounds em eco vencidos ÷ rounds em eco.'),
-        conv('full_vs_full', 'Vitórias em compra cheia x compra cheia', lambda rd: rd['compra_meu'] == 'full' and rd['compra_adv'] == 'full', 'rounds full x full vencidos ÷ esses rounds.'),
+        conv('full_vs_full', 'Vitórias em full buy x full buy', lambda rd: rd['compra_meu'] == 'full' and rd['compra_adv'] == 'full', 'rounds full x full vencidos ÷ esses rounds.'),
     ]
 
 
-def trades(rounds):
-    mortes = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'meu' and m['time_matador'] == 'adv']
+def matriz_economica(rounds):
+    """Compra do seu time x compra do adversário: rounds, vitórias, taxa e intervalo, só com as duas compras conhecidas."""
+    from ..estat.prop import wilson
+    g = defaultdict(list)
+    for rd in rounds:
+        if rd['compra_meu'] and rd['compra_adv']:
+            g[(rd['compra_meu'], rd['compra_adv'])].append(rd)
+    cel = []
+    for a in ORDEM_COMPRA:
+        for b in ORDEM_COMPRA:
+            xs = g.get((a, b), [])
+            v = sum(1 for rd in xs if rd['ganhou'])
+            cel.append(dict(meu=a, adv=b, n=len(xs), v=v, taxa=round(100.0 * v / len(xs), 1) if xs else None, ic=wilson(v, len(xs)) if xs else None,
+                            evidencias=[evidencia(rd['partida'], rd['r'], 0, f"{ROT_COMPRA[a]} x {ROT_COMPRA[b]} · {'venceu' if rd['ganhou'] else 'perdeu'}"
+                                                  + (f" · equipamento {rd['eq_meu']:.0f} x {rd['eq_adv']:.0f}" if rd.get('eq_meu') is not None and rd.get('eq_adv') is not None else '')) for rd in xs]))
+    sem = sum(1 for rd in rounds if not (rd['compra_meu'] and rd['compra_adv']))
+    obs = sum(1 for rd in rounds if rd.get('compra_origem') == 'OBSERVADO')
+    dif_v = [rd['eq_meu'] - rd['eq_adv'] for rd in rounds if rd.get('eq_meu') is not None and rd.get('eq_adv') is not None and rd['ganhou']]
+    dif_p = [rd['eq_meu'] - rd['eq_adv'] for rd in rounds if rd.get('eq_meu') is not None and rd.get('eq_adv') is not None and not rd['ganhou']]
+    return dict(ordem=ORDEM_COMPRA, rotulos=ROT_COMPRA, celulas=cel, sem_classificacao=sem, observados=obs, total=len(rounds),
+                limites=CFG['economia'],
+                dif_vencidos=round(sum(dif_v) / len(dif_v)) if dif_v else None, n_dif_vencidos=len(dif_v),
+                dif_perdidos=round(sum(dif_p) / len(dif_p)) if dif_p else None, n_dif_perdidos=len(dif_p))
+
+
+AUDITORIA_ECONOMICA = [
+    ('Dinheiro inicial', 'OBSERVADO', 'eco_jog.din_ini — caixa do jogador no começo do round, lido da demo.'),
+    ('Dinheiro após a compra', 'OBSERVADO', 'eco_jog.saldo e economia.dinheiro — caixa lido 0,5 s depois do fim do freeze (compras no início do round, após esse instante, não entram).'),
+    ('Equipamentos preservados', 'OBSERVADO', 'eco_jog.eq_ini — valor do que o jogador já tinha ao começar o round (sobreviveu com a arma).'),
+    ('Drops', 'INFERIDO', 'eco_jog.drop_de/para/item com grau de certeza em drop_conf: o jogo não grava "quem comprou para quem"; é deduzido de pegar a arma no freeze.'),
+    ('Investimento individual', 'CALCULADO', 'eco_jog.gasto — diferença de caixa no freeze.'),
+    ('Investimento coletivo', 'OBSERVADO', 'economia.eq — valor de equipamento do jogo (current_equip_value), média do time.'),
+    ('Loss bonus', 'INDISPONÍVEL', 'Não é gravado; a reconstrução pela sequência de derrotas ainda não foi implementada.'),
+    ('Projeção econômica', 'INDISPONÍVEL', 'Depende do loss bonus e do dinheiro de cada jogador no fim do round; ainda não implementada.'),
+    ('Classificação de compra', 'CALCULADO', 'Regra única (app/estat/economia.py) sobre equipamento e caixa observados: pistol, eco, half buy, force, full.'),
+    ('Diferença econômica entre equipes', 'OBSERVADO', 'Diferença do valor médio de equipamento dos dois times no início do round.'),
+]
+
+
+def _mortes_para(rd):
+    return [dict(t=m['t'], a=m['matador_sid'], v=m['vitima_sid'], ta=m['time_matador'], tv=m['time_vitima'], ambigua=m['tipo'] == 'desconhecido') for m in rd['mortes']]
+
+
+def trades(rounds, janela=None):
+    janela = float(janela or CFG['janela_troca'])
+    mortes = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'meu' and m['tipo'] == 'inimigo']
     troc = [(rd, m) for rd, m in mortes if m['trocado']]
     nao = [(rd, m) for rd, m in mortes if not m['trocado']]
-    kills = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_matador'] == 'meu' and m['time_vitima'] == 'adv']
+    kills = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_matador'] == 'meu' and m['tipo'] == 'inimigo']
     tk = [(rd, m) for rd, m in kills if m['troca']]
-    lim = ['Critério do analisador: um colega de quem morreu elimina o matador em até 5 s (janela ainda não configurável).',
+    lim = [f'Regra única do programa: o matador do colega é eliminado por alguém do time em até {janela:g} s, no mesmo round; '
+           'cada eliminação vinga só a morte mais recente que ela pode vingar.',
+           'Suicídios, team kills e mortes com jogador ambíguo ficam fora.',
            'Não diferencia tentativa de troca de ausência de possibilidade; para isso, use a condição estimada de troca em Debrief.']
-    return [
-        taxa('trocadas', 'Mortes do seu time trocadas', len(troc), len(mortes), metodo='mortes do seu time vingadas em até 5 s ÷ mortes do seu time pelo adversário.', limitacoes=lim,
+    par_ev = lambda rd, m, txt: evidencia(rd['partida'], rd['r'], m['t'], txt, t2=(m['t'] + m['dt_troca']) if m.get('dt_troca') is not None else None)  # noqa: E731
+    adv_m = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'adv' and m['tipo'] == 'inimigo']
+    out = [
+        taxa('trocadas', 'Trade deaths: mortes do seu time trocadas', len(troc), len(mortes),
+             metodo=f'mortes do seu time vingadas em até {janela:g} s ÷ mortes do seu time por adversário.', limitacoes=lim,
              evidencias=[evidencia(rd['partida'], rd['r'], m['t'], f"{m['vitima']} morreu para {m['matador']} sem troca") for rd, m in nao]),
-        taxa('kills_troca', 'Eliminações que foram trocas', len(tk), len(kills), metodo='eliminações do seu time que vingaram um colega em até 5 s ÷ eliminações do seu time.', limitacoes=lim),
+        taxa('kills_troca', 'Trade kills: eliminações que foram troca', len(tk), len(kills),
+             metodo=f'eliminações do seu time que vingaram um colega em até {janela:g} s ÷ eliminações do seu time.', limitacoes=lim,
+             evidencias=[par_ev(rd, m, f"{m['matador']} vingou um colega matando {m['vitima']} ({m['dt_troca']:.1f} s)") for rd, m in tk]),
+        taxa('adv_trocadas', 'Trade deaths do adversário', sum(1 for _, m in adv_m if m['trocado']), len(adv_m),
+             metodo=f'mortes do adversário vingadas por ele em até {janela:g} s ÷ mortes do adversário pelo seu time.', limitacoes=lim),
     ]
+    dts = [m['dt_troca'] for rd, m in tk if m.get('dt_troca') is not None]
+    excl = defaultdict(int)
+    for rd in rounds:
+        for m in rd['mortes']:
+            if m['tipo'] != 'inimigo':
+                excl[m['tipo']] += 1
+    sem_par = sum(1 for _, m in mortes if m.get('vingada_sem_par'))
+    # impacto da janela: reclassifica as mesmas mortes com cada janela
+    imp = []
+    for j in sorted(set(trocas_e.JANELAS) | {janela}):
+        tm = td = nm = nk = 0
+        for rd in rounds:
+            ms = trocas_e.classifica(_mortes_para(rd), j)
+            for m in ms:
+                if m['tipo'] != 'inimigo':
+                    continue
+                if m['tv'] == 'meu':
+                    nm += 1
+                    td += m['trade_death']
+                if m['ta'] == 'meu':
+                    nk += 1
+                    tm += m['trade_kill']
+        imp.append(dict(janela=j, trade_deaths=td, mortes=nm, pct_deaths=round(100.0 * td / nm, 1) if nm else None,
+                        trade_kills=tm, kills=nk, pct_kills=round(100.0 * tm / nk, 1) if nk else None, atual=j == janela))
+    return dict(metricas=out, distribuicao=trocas_e.distribuicao(dts, janela), janela=janela, impacto=imp,
+                excluidas=dict(excl), vingadas_sem_par=sem_par)
 
 
 # ---------------------------------------------------------------- visão geral
@@ -283,8 +532,9 @@ def visao_geral(modelos, rounds):
     tem = tempo(rounds)
     pp = posplant(rounds)
     eco = economia(rounds)
-    trd = trades(rounds)
-    todas = base + num + tem['metricas'] + pp['metricas'] + eco + trd
+    trd = trades(rounds)['metricas']
+    vt = vantagens(rounds)['indicadores']
+    todas = base + num + tem['metricas'] + pp['metricas'] + eco + trd + [m for m in vt if m['chave'] in ('prim_elim', 'conv_prim_elim', 'rec_prim_morte')]
     fortes, prioridades = _leitura(todas, modelos)
     avisos = sorted({a for m in modelos for a in m.get('avisos', [])})
     return dict(metricas=todas, fortes=fortes, prioridades=prioridades,
@@ -294,8 +544,10 @@ def visao_geral(modelos, rounds):
 FACIL = {'trocadas': 'alta', 'antieco': 'alta', 'por_tempo': 'média', 'posplant': 'média', 'c5x4': 'média', 'c5x3': 'média', 'conv_vant': 'média', 'retake': 'baixa'}
 
 
-def _leitura(metricas, modelos, minimo=5):
+def _leitura(metricas, modelos, minimo=None):
     """Pontos fortes e até 5 prioridades, só com objetivos explícitos (METAS) e amostra mínima."""
+    from .confiab import PARAM
+    minimo = minimo or PARAM['minimo']
     fortes, prio = [], []
     for m in metricas:
         alvo = m.get('alvo')
@@ -306,14 +558,17 @@ def _leitura(metricas, modelos, minimo=5):
         ev = m.get('evidencias') or []
         recorr = len({e['partida'] for e in ev})
         if bom:
-            fortes.append(dict(chave=m['chave'], texto=f"{m['nome']}: {m['valor']:.1f}% ({m['num']} de {m['den']}), dentro do objetivo de {'até ' if menor else ''}{alvo:.0f}%.",
+            ic = m.get('ic')
+            ind_ = ' Indicativo: o objetivo ainda cabe no intervalo de incerteza.' if ic and ic[0] <= alvo <= ic[1] else ''
+            fortes.append(dict(chave=m['chave'], texto=f"{m['nome']}: {m['valor']:.1f}% ({m['num']} de {m['den']}), dentro do objetivo de {'até ' if menor else ''}{alvo:.0f}%.{ind_}",
                                confianca=m['confianca'], metrica=m['chave']))
         else:
             falta = abs(m['valor'] - alvo) / 100.0
             casos = len(ev)
-            prio.append(dict(chave=m['chave'], titulo=m['nome'],
+            ic = m.get('ic')
+            prio.append(dict(chave=m['chave'], titulo=m['nome'], indicativa=bool(ic and ic[0] <= alvo <= ic[1]),
                              texto=f"{m['valor']:.1f}% ({m['num']} de {m['den']}); objetivo experimental {'até ' if menor else ''}{alvo:.0f}%.",
                              frequencia=casos, impacto=round(falta * (m['den'] or 0), 1), recorrencia=recorr, facilidade=FACIL.get(m['chave'], 'média'),
                              confianca=m['confianca'], evidencias=ev, metrica=m['chave']))
-    prio.sort(key=lambda p: (-p['impacto'], -p['recorrencia']))
+    prio.sort(key=lambda p: (p['indicativa'], -p['impacto'], -p['recorrencia']))
     return fortes, prio[:5]

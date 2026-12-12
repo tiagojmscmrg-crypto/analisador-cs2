@@ -33,6 +33,8 @@ jobs:
         run: python tests/test_leitor.py
       - name: Módulo IGL (partida sintética)
         run: python tests/test_igl.py
+      - name: Validação com partidas reais (só roda no PC com os dados)
+        run: python tests/test_igl_validacao.py
       - name: Regras do backup (dois PCs simulados e perfil da 0.1.27)
         run: node tests/test_backup.mjs
       - name: Painel com a partida de exemplo

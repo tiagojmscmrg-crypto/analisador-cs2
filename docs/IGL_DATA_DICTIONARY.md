@@ -1,53 +1,55 @@
 # IGL — dicionário de dados
 
-## Origem e confiança (`app/igl/confiab.py`)
-| Origem | Significado |
-|---|---|
-| OBSERVADO | lido direto da demo (ex.: tempo do plant, motivo do fim do round) |
-| CALCULADO | conta feita sobre dados observados (ex.: % de conversão) |
-| INFERIDO | interpretação com regra explícita (ex.: save CT = CT vivo no fim de round perdido com a bomba explodindo) |
-| MANUAL | informado pelo usuário (reservado para a fase 3) |
-| IA | gerado por modelo (não usado) |
-| INDISPONÍVEL | sem dado ou sem caso; valor `null`, nunca 0 |
-
-Confiança pela amostra `n` (mínimo padrão 5): 0 → nenhuma; < mínimo → baixa; < 3×mínimo → moderada; senão alta.
-
-## Modelo de round (`rounds.py`)
-| Campo | Tipo | Origem | Descrição |
-|---|---|---|---|
-| partida, r | int | OBSERVADO | partida e número do round |
-| mapa, lado | str | OBSERVADO | mapa; lado do seu time (CT/TR) |
-| ganhou, motivo, t_fim | bool/str/float | OBSERVADO | resultado, motivo, duração (s desde o fim do freeze) |
-| compra_meu, compra_adv | str | CALCULADO | tipo de compra (pistol, eco, force, full) da análise de economia |
-| plant, plant_time, site | float/str | OBSERVADO | instante do plant, time que plantou (meu/adv), bombsite pela posição no radar |
-| vivos_plant | (int,int) | CALCULADO | vivos (seu time, adversário) no plant |
-| estados | lista | CALCULADO | sequência de {meu, adv, t, pos_plant}; começa em (tamanho do elenco) e muda a cada morte válida |
-| mortes | lista | OBSERVADO + CALCULADO | matador/vítima (nome e SteamID), t, troca, trocado |
-| eventos_sem_time | int | — | mortes cuja vítima não está no elenco (não alteram a contagem) |
-
-Kills ignoradas: `valida = False` e marcadas como depois do fim do round.
-
-**Troca** (janela `TROCA_S = 5`): a morte de X por A é *trocada* se A for morto por alguém do time de X em até 5 s; essa segunda morte é uma *troca*.
-
-## Indicadores (`analise.py`)
-Estado conta **uma vez por round, na primeira vez que acontece**.
-| Chave | Definição | Objetivo experimental |
+## Confiança: quatro coisas separadas
+| Conceito | Campo | Significado |
 |---|---|---|
-| c5x4, c5x3, c4x3, c3x2 | rounds que chegaram ao estado e venceram ÷ rounds que chegaram | c5x4 70%, c5x3 85% |
-| r4x5, r3x5, r2x3 | recuperação: rounds vencidos após chegar ao estado de desvantagem | — |
-| conv_vant / rec_desv | qualquer vantagem / desvantagem numérica convertida | — |
-| devolvidas2 / recuperados2 | rounds perdidos após vantagem de 2+ / vencidos após desvantagem de 2+ | — |
-| t_plant | tempo médio até o plant do seu time (TR) | — |
-| por_tempo | rounds TR perdidos por tempo ÷ rounds TR (menor é melhor) | até 5% |
-| tr_sem_plant, duracao | rounds TR sem plant; duração média | — |
-| fases | plant por fase: Abertura 0–20 s, Desenvolvimento 20–45, Decisão 45–65, Preparação 65–85, Finalização 85–115 | — |
-| posplant | rounds com plant do seu time vencidos | 65% |
-| retake | rounds CT com plant adversário vencidos | — |
-| saves_ct | INFERIDO: rounds CT perdidos com bomba explodida e CT vivo | — |
-| pistol, antieco, force, eco_v, full_vs_full | vitória por tipo de compra | antieco 85% |
-| trocadas, kills_troca | mortes do seu time trocadas; kills suas que foram troca | — |
+| Qualidade do dado | `origem`, `cobertura` | OBSERVADO (direto da demo), CALCULADO (conta sobre dado observado), INFERIDO (regra sobre sinais indiretos), MANUAL (você), IA (não usado), INDISPONÍVEL (`valor = null`, nunca 0) |
+| Quantidade de observações | `n`, `num`, `den`, `confianca` | nenhuma (0), baixa (< mínimo), moderada (< mínimo × múltiplo), alta. Mínimo 5 e múltiplo 3 por padrão (configuráveis) |
+| Incerteza estatística | `ic` | intervalo de Wilson de 95%. Rounds da mesma partida não são independentes: a incerteza real é maior |
+| Interpretação tática | `interpretacao` | só em leituras INFERIDAS (retake tentado, save); "não se aplica" nas demais |
 
-Os objetivos são do projeto, não médias de profissionais.
+Uma prioridade ou ponto forte cujo objetivo ainda cabe no intervalo aparece como **indicativo** e vai para o fim da lista.
 
-## Prioridades (visão geral)
-Impacto estimado = |valor − objetivo| / 100 × rounds no denominador. Também mostra recorrência (partidas diferentes) e facilidade de correção (tabela `FACIL`). No máximo 5.
+## Identidade (`app/estat/ids.py`)
+- Chave permanente: SteamID64 (17 dígitos, começa com 7656). Nome = Unicode NFC sem espaços nas pontas, comparação exata.
+- Nome repetido no elenco com SteamIDs diferentes: **ambíguo**, não associado; as mortes dele não mudam a contagem e ficam fora das trocas.
+- Sem SteamID64 (bot, 0, temporário): identidade só dentro da partida.
+- Presença por round: jogadores com posição no replay naquele round. Saída, entrada e reconexão mudam os vivos iniciais.
+
+## Troca (`app/estat/trocas.py`)
+A eliminação Q (A mata V) é **trade kill** quando vinga uma morte anterior X, no mesmo round, tal que: X foi eliminação de um colega de A por adversário; o matador de X é V; 0 ≤ t(Q) − t(X) ≤ janela; X ainda não vingada. Mortes no mesmo instante valem se X veio antes na ordem dos eventos. **Várias candidatas:** vinga só a mais recente (mesma regra do placar). A morte X é a **trade death**; as outras do mesmo matador contam como "vingadas sem par". Fora: suicídio/mundo, team kill, ambíguo, duplicada (mesmo round, segundo, matador e vítima), morte inválida ou depois do fim do round.
+Janela padrão 5 s; opções 1–7 s ou personalizada (0,5–15 s). Distribuição: até 1 s, 1–2, 2–3, 3–4, 4–5, acima de 5 s.
+
+## Compra (`app/estat/economia.py`)
+Fonte: tabela `economia` (valor de equipamento do jogo e caixa, média por jogador, 0,5 s depois do freeze; OBSERVADO). Classe: pistol (1º round de cada metade); eco < 1500; full ≥ 3500; entre os dois, force se o caixa médio < 1000, senão half buy (`semi`). Limites configuráveis. O valor gravado antes da correção fica em `compra_meu_gravada`/`compra_adv_gravada`/`tipo_gravado`.
+
+## Modelo de round (`app/igl/rounds.py`)
+| Campo | Origem | Descrição |
+|---|---|---|
+| partida, r, mapa, lado, ganhou, motivo, t_fim | OBSERVADO | |
+| compra_meu/adv, compra_origem, eq_*, caixa_* | CALCULADO / OBSERVADO | classe única; valores do jogo |
+| plant_t, plant_time, plant_xy, site, defuse_t | OBSERVADO | site pela posição no radar |
+| vivos_plant | CALCULADO | (seu time, adversário) no plant |
+| estados | CALCULADO | {meu, adv, t, pos_plant}, começando pela presença observada |
+| mortes | OBSERVADO + CALCULADO | nomes, SteamIDs, times, tipo, troca, trocado, dt_troca, arma |
+| primeira, primeira_t | CALCULADO | quem fez a primeira eliminação entre os times |
+| pp | OBSERVADO (posições) | CT vivos no plant, dano e acertos de CT em TR depois do plant, menor distância de CT vivo à bomba, CT vivos no fim e se estavam longe |
+
+## Vantagens (`analise.vantagens`)
+Cada indicador conta o round uma vez, no instante em que a situação apareceu: primeira eliminação, conversão após ela, recuperação após primeira morte, conversão após +2 e +3, perdidos após +2, vencidos após −2, vantagem devolvida (voltou a igualdade ou pior, independente do resultado), recuperação da igualdade, conversão final, vitória após desvantagem; tempos de manutenção, até perder a vantagem e até igualar; distribuição de maior vantagem/desvantagem e situação inicial. Quebras: lado, antes/depois do plant (pelo instante da ocorrência), compra, mapa, bombsite.
+
+## Pós-plant e retake (`analise.posplant`)
+- Vitória após plant próprio; **taxa geral de recuperação** = rounds CT vencidos ÷ rounds com plant adversário.
+- **Tentativa de retake** (configurável): desarme, dano de CT em TR depois do plant, ou CT vivo a até 12 m da bomba.
+- Classes: concluído, tentado sem sucesso, abandonado — save inferido (CT vivo no fim, todos a mais de 20 m, sem dano), sem defensores vivos no plant, inconclusivo (sem posições ou intenção não visível). Round perdido sem tentativa **nunca** vira "retake fracassado".
+- **Sucesso em retakes tentados** = concluídos ÷ tentados (INFERIDO). Também: plant seguido de eliminação de todos os defensores.
+- Tudo separado por bombsite e pela situação no plant (5x5, 4x3…).
+
+## Funções dos jogadores (`app/igl/funcoes.py`)
+Por SteamID64, INFERIDO, confiança por rounds (< 20 baixa, < 60 moderada). Regras: AWPer 35%+ das eliminações de AWP (mín. 8); Entry 25%+ dos rounds TR na primeira eliminação/morte; Second Entry 20%+ na segunda; Trader 25%+ de trade kills; Lurker distância média ao colega vivo mais próximo nos primeiros 60 s ≥ 14 m; Support 0,15+ assistências de flash ou 1,2+ flashes por round; Anchor A/B 55%+ dos rounds CT a até 18 m do bombsite aos 20 s; Rotator troca de bombsite (20/45/70 s) em 30%+ dos rounds CT. IGL e caller secundário: só manual.
+
+## Playbook
+Estratégia: identificador, código, nome, descrição, mapa, versão do mapa, lado, categoria, objetivo, dificuldade, ritmo, compra, jogadores recomendados, tags, regiões, recursos, condições (início, cancelamento, adaptação), planos (principal, alternativo, emergência), responsável pela chamada, comunicação, erros comuns, pós-plant, recuperação, observações do treinador, referências, situação (oficial, modelo, observada, importada, em treino, aprovada), favorita, variação de, experimental + aviso, histórico (até 40 versões com resumo da mudança). Quadro: 5 jogadores (função, responsabilidade, região) e etapas (nome, segundo do round, descrição, posições por jogador com andar, desenhos: seta, trajetória, região, texto, marca, utilitária). Coordenadas = pixels do radar 1024. Estatísticas por estratégia vêm dos rounds ligados (usos, V/D, taxa, IC, última utilização).
+
+## Snapshot (Academy)
+`estado(k, r, t, perspectiva)` só com eventos até t; perspectiva `time` mostra adversário visto (neblina), última posição vista com idade ou desconhecido; `jogador` = aproximação pela do time (a demo não guarda visão individual); `espectador` mostra tudo e vem marcado como revisão.

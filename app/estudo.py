@@ -125,39 +125,49 @@ def situacoes(D, partidas):
     ganhou = {(int(r['partida']), int(r['r'])): _b(r.get('ganhou')) for r in D('rounds_deb')}
     estados = defaultdict(lambda: [0, 0])  # (mapa, estado) -> [rounds, vitórias]
     clutch = defaultdict(lambda: [0, 0])
+    # estados numéricos pela fonte única (app/estat/numerico.py): mesma contagem da Central Estratégica do IGL
+    from .estat import ids as _ids, numerico as _num
+    els = {k: _ids.elenco(D('placar'), k) for k in times}
+    from . import config as _cfg
+    from .igl import replaydata as _rpd
+    pres = {}
+    for k, el_ in els.items():
+        try:
+            pres[k] = _ids.presentes_por_round(_rpd.carrega(_cfg.pasta_dados(), k), el_)
+        except Exception:
+            pres[k] = {}
     for (k, r), ks in sorted(_por_round(D('kills_all')).items()):
-        tm = times.get(k)
-        if not tm or (k, r) not in ganhou:
+        el = els.get(k)
+        if not el or (k, r) not in ganhou:
             continue
-        meu, adv, eu_vivo = 5, 5, True
-        vistos = set()
         g = ganhou[(k, r)]
         mapa = pm.get(k, {}).get('mapa', '')
-        for x in sorted(ks, key=lambda x: _n(x.get('t')) or 0):
-            if not _b(x.get('valida')):
-                continue
-            if tm.get(x['v']) == 'meu':
-                meu -= 1
-                if x['v'] == eu_nome.get(k):
-                    eu_vivo = False
-            else:
-                adv -= 1
-            if meu <= 0 or adv <= 0:
+        eu = _ids.norm(eu_nome.get(k))
+        ms = [dict(t=_n(x.get('t')) or 0, tv=el['time'].get(_ids.norm(x.get('v'))), v=_ids.norm(x.get('v')))
+              for x in sorted(ks, key=lambda x: _n(x.get('t')) or 0) if _b(x.get('valida')) and not _b(x.get('pos_round'))]
+        n0 = pres.get(k, {}).get(r, (el['n_meu'], el['n_adv']))
+        es, _desc, usadas = _num.estados(ms, n0[0], n0[1])
+        vistos = set()
+        eu_vivo = True
+        for e, m in zip(es, [None] + usadas):
+            if m is not None and m['v'] == eu:
+                eu_vivo = False
+            if e['meu'] <= 0 or e['adv'] <= 0:
                 break
-            e = f'{meu}v{adv}'
-            if e in vistos:
+            st = f"{e['meu']}v{e['adv']}"
+            if st in vistos or st == '5v5':  # o 5v5 inicial não é mostrado; um round que já começa 4v5 conta
                 continue
-            vistos.add(e)
-            for m in (mapa, ''):
-                s = estados[(m, e)]
-                s[0] += 1
-                s[1] += g
-            if meu == 1 and eu_vivo and ('c', adv) not in vistos:
-                vistos.add(('c', adv))
-                for m in (mapa, ''):
-                    s = clutch[(m, adv)]
-                    s[0] += 1
-                    s[1] += g
+            vistos.add(st)
+            for mm in (mapa, ''):
+                x = estados[(mm, st)]
+                x[0] += 1
+                x[1] += g
+            if e['meu'] == 1 and eu_vivo and ('c', e['adv']) not in vistos:
+                vistos.add(('c', e['adv']))
+                for mm in (mapa, ''):
+                    x = clutch[(mm, e['adv'])]
+                    x[0] += 1
+                    x[1] += g
     tab = [dict(mapa=m, estado=e, rounds=n, vitorias=v, pct=round(100 * v / n)) for (m, e), (n, v) in estados.items()]
     cl = [dict(mapa=m, contra=a, rounds=n, vitorias=v, pct=round(100 * v / n)) for (m, a), (n, v) in clutch.items()]
     # duelos: quantos de cada lado estavam vivos e quantos inimigos estavam perto do adversário

@@ -1,4 +1,23 @@
-IGL — Central estratégica (fases 1 e 2) e correção das trocas.
+IGL: números mais confiáveis em todas as telas e o Playbook visual.
+
+- Uma regra só para trocas, compras e vivos de cada lado, usada pela Central Estratégica, Debrief, Estudar, Economia e listas de trocas. A mesma partida mostra o mesmo número em qualquer tela.
+- Jogador que sai, entra ou reconecta no meio da partida: cada round começa com quem estava de fato em jogo. Numa das partidas de teste um adversário saiu no round 8 e os rounds seguintes eram 5 contra 4 (antes contavam como 5 contra 5).
+- Jogadores identificados pelo SteamID64. Nome repetido com contas diferentes fica marcado como ambíguo e não é misturado. Nova tela "Qualidade dos dados" mostra isso por partida.
+- Trocas: janela configurável (1 a 7 s ou personalizada), trade kill e trade death separados, distribuição do tempo até a troca e uma tabela com o efeito de cada janela. Suicídio e team kill ficam fora. Quando o mesmo adversário mata dois colegas, a troca vinga a morte mais recente.
+- Compra: uma classificação só, pelo equipamento e pelo dinheiro lidos do jogo, com half buy separado de force buy. Nova matriz econômica (sua compra × a do adversário) e a origem de cada valor econômico.
+- Vantagens e desvantagens: primeira eliminação, conversão após +2 e +3, vantagem devolvida, recuperação da igualdade e tempos, com separação por lado, antes/depois do plant, compra, mapa e bombsite.
+- Retake: taxa geral e taxa de retakes tentados, com abandonados (save), inconclusivos e eliminação total. Round perdido sem tentativa não conta mais como retake fracassado.
+- Cada número traz o intervalo de confiança de 95%. Prioridades com amostra ainda não conclusiva aparecem como "indicativas".
+- Configurações do IGL: janela de troca, objetivos, amostra mínima, critérios de retake, limites de compra, fases do round, jogador e equipe principal, mapas favoritos e apelidos de posições.
+- Playbook (IGL › Biblioteca de estratégias):
+  - criar, editar, duplicar, variação, favoritos, tags, histórico de versões, exportar/importar e lixeira;
+  - modelos gerais (Default, Exec, Split, Fake, Retake…) e o primeiro playbook da Mirage (M01–M12 e MC01–MC08), só com a estrutura e a posição inicial vista nas suas demos.
+- Editor tático no radar do próprio programa: cinco jogadores, trajetórias, setas, regiões, textos, utilitárias, etapas com relógio e animação, andares em Nuke/Vertigo/Train e responsabilidades de cada jogador.
+- Ligue rounds às estratégias para ver usos, vitórias e taxa de cada uma, e compare o planejado com o que o time fez no round (trajetórias reais, distância por etapa, abrir no Replay).
+- Funções dos jogadores: função observada (entry, AWPer, lurker, trader, support, anchor, rotator), a sua definição, pontos fortes e de melhoria e montagem da equipe. IGL e caller nunca são deduzidos automaticamente.
+- Ainda pendente: integração com a aba Execs, Playbook no backup de "Meus dados" e testes no Windows instalado.
+
+Versão 0.1.44 — IGL — Central estratégica (fases 1 e 2) e correção das trocas.
 
 - Nova tela "IGL › Central estratégica" na barra lateral, para estudar o jogo do time e não só o seu. Filtros por mapa, lado (CT/TR), últimas 5/10/20 partidas e período.
 - Visão geral: resultado, vantagem numérica, tempo, pontos fortes e até cinco prioridades de melhoria, ordenadas pelo impacto estimado (distância do objetivo × rounds envolvidos), com frequência, recorrência e facilidade de correção.

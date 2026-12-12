@@ -1,4 +1,4 @@
-/* IGL — Central Estratégica (Fases 1 e 2).
+/* IGL — Central Estratégica (Fases 1, 2 e 2.5; Playbook em igl_playbook.js).
    Os números vêm prontos de /api/igl (cálculo determinístico em app/igl); esta tela só organiza, filtra e
    leva às evidências no Replay. Cada número mostra a origem (Observado, Calculado, Inferido, Indisponível),
    a amostra e a confiança; o método e as limitações ficam no "?" de cada linha. */
@@ -9,11 +9,13 @@
   const LS = 'igl.prefs';
   const pref = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } })();
   const salva = () => { try { localStorage.setItem(LS, JSON.stringify(pref)); } catch (e) { /* sem armazenamento */ } };
-  pref.f = Object.assign({ mapa: '', lado: '', ultimas: '', momento: 'todos', de: '', ate: '' }, pref.f || {});
+  pref.f = Object.assign({ mapa: '', lado: '', ultimas: '', momento: 'todos', de: '', ate: '', quebra: '' }, pref.f || {});
   pref.aba = pref.aba || 'visao';
 
   const GRUPOS = [
-    ['Análise', [['visao', 'Visão geral'], ['numeros', 'Situações numéricas'], ['tempo', 'Tempo dos rounds'], ['posplant', 'Pós-plant e retake'], ['economia', 'Economia'], ['trades', 'Trades e jogo coletivo']]],
+    ['Análise', [['visao', 'Visão geral'], ['numeros', 'Situações numéricas'], ['vantagens', 'Vantagens e desvantagens'], ['tempo', 'Tempo dos rounds'], ['posplant', 'Pós-plant e retake'], ['economia', 'Economia'], ['trades', 'Trades e jogo coletivo']]],
+    ['Playbook', [['playbook', 'Biblioteca de estratégias'], ['funcoes', 'Funções dos jogadores']]],
+    ['Dados', [['qualidade', 'Qualidade dos dados'], ['config', 'Configurações do IGL']]],
     ['Módulo', [['status', 'Status e próximas etapas']]],
   ];
   const ORIG = { 'OBSERVADO': 'obs', 'CALCULADO': 'calc', 'INFERIDO': 'inf', 'MANUAL': 'man', 'IA': 'ia', 'INDISPONÍVEL': 'ind' };
@@ -67,6 +69,7 @@
     const f = pref.f; const p = new URLSearchParams();
     if (f.mapa) p.set('mapa', f.mapa); if (f.lado) p.set('lado', f.lado); if (f.ultimas) p.set('ultimas', f.ultimas);
     if (f.momento && f.momento !== 'todos') p.set('momento', f.momento);
+    if (f.quebra) p.set('quebra', f.quebra);
     if (f.de) p.set('de', String(Date.parse(f.de + 'T00:00:00') / 1000)); if (f.ate) p.set('ate', String(Date.parse(f.ate + 'T23:59:59') / 1000));
     return p.toString();
   }
@@ -83,10 +86,19 @@
   // ---------- peças ----------
   const fmt = (m) => m.valor == null ? '—' : (m.unidade === '%' ? m.valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : m.unidade === 's' ? m.valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' s' : String(m.valor));
   function selo(origem) { const s = el('span', 'igl-or ' + (ORIG[origem] || 'ind'), origem === 'INDISPONÍVEL' ? 'INDISP.' : origem); s.title = ORIG_TX[origem] || ''; return s; }
+  const pc = (v) => v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+  function textoAjuda(m) {
+    return [m.metodo && ('Como é calculado: ' + m.metodo),
+      'Qualidade do dado: ' + (ORIG_TX[m.origem] || m.origem) + (m.cobertura != null ? ` · cobertura ${m.cobertura}%` : ''),
+      'Observações: ' + (m.den != null ? `${m.num} de ${m.den}` : (m.n != null ? `n = ${m.n}` : '—')) + ` (quantidade: ${m.confianca})`,
+      m.ic ? `Incerteza estatística: intervalo de 95% (Wilson) de ${pc(m.ic[0])} a ${pc(m.ic[1])}` : null,
+      m.interpretacao && m.interpretacao !== 'não se aplica' ? `Confiança na interpretação: ${m.interpretacao} (é uma leitura indireta, não um registro da demo)` : null,
+      m.alvo != null && `Objetivo experimental: ${m.menor_melhor ? 'até ' : ''}${m.alvo}% (editável em Configurações do IGL; não é média profissional)`,
+      m.limitacoes && m.limitacoes.length && ('Limitações: ' + m.limitacoes.join(' ')), `Versão do algoritmo: ${m.versao}`].filter(Boolean).join('\n\n');
+  }
   function ajuda(m) {
     const b = el('button', 'igl-q', '?'); b.type = 'button';
-    const tx = [m.metodo && ('Como é calculado: ' + m.metodo), m.n != null && `Amostra: ${m.n}`, m.alvo != null && `Objetivo experimental do projeto: ${m.menor_melhor ? 'até ' : ''}${m.alvo}% (não é média profissional)`,
-      m.limitacoes && m.limitacoes.length && ('Limitações: ' + m.limitacoes.join(' ')), `Versão do algoritmo: ${m.versao}`].filter(Boolean).join('\n\n');
+    const tx = textoAjuda(m);
     b.title = tx; b.onclick = (ev) => { ev.stopPropagation(); abreTexto(m.nome, tx); };
     return b;
   }
@@ -94,9 +106,15 @@
     const tr = el('div', 'igl-m' + (m.valor == null ? ' ind' : ''));
     const nm = el('span', 'igl-mn', m.nome);
     const v = el('b', 'igl-mv', fmt(m));
-    if (m.alvo != null && m.valor != null) { const ok = m.menor_melhor ? m.valor <= m.alvo : m.valor >= m.alvo; v.classList.add(ok ? 'ok' : 'baixo'); }
+    if (m.alvo != null && m.valor != null) {
+      const ok = m.menor_melhor ? m.valor <= m.alvo : m.valor >= m.alvo;
+      const dentro = m.ic && m.ic[0] <= m.alvo && m.alvo <= m.ic[1];
+      v.classList.add(dentro ? 'incerto' : ok ? 'ok' : 'baixo');
+      if (dentro) v.title = 'O objetivo está dentro do intervalo de incerteza: ainda não dá para dizer se está acima ou abaixo.';
+    }
     const am = el('span', 'igl-ma', m.den != null && m.num != null ? `${m.num} de ${m.den}` : (m.n != null ? `n = ${m.n}` : ''));
-    const cf = el('span', 'igl-cf ' + m.confianca, m.valor == null ? (m.limitacoes[0] || 'indisponível') : 'conf. ' + m.confianca); if (m.valor == null) cf.title = m.limitacoes.join(' ');
+    if (m.ic) { am.append(el('small', 'igl-ic', `IC ${Math.round(m.ic[0])}–${Math.round(m.ic[1])}%`)); am.title = 'Intervalo de 95% (Wilson): onde o valor real provavelmente está com esta amostra.'; }
+    const cf = el('span', 'igl-cf ' + m.confianca, m.valor == null ? (m.limitacoes[0] || 'indisponível') : 'amostra ' + m.confianca); if (m.valor == null) cf.title = m.limitacoes.join(' ');
     tr.append(nm, v, am, selo(m.origem), cf, ajuda(m));
     if (m.evidencias && m.evidencias.length) { const b = el('button', 'igl-ev', `Ver evidências (${m.evidencias.length})`); b.type = 'button'; b.onclick = () => abreEvid(m.nome, m.evidencias, m.metodo); tr.append(b); }
     else tr.append(el('span'));
@@ -127,7 +145,9 @@
       const p = D.partidas.find((x) => x.partida === e.partida);
       it.append(el('span', 'igl-gk', `${p ? p.mapa + ' ' + p.data : '#' + e.partida} · R${e.r}`), el('span', 'igl-gtx', e.texto || ''));
       const b = el('button', 'igl-ab', 'Abrir'); b.type = 'button';
-      b.onclick = () => { if (window.abMostrar) window.abMostrar('replay'); setTimeout(() => window.rpIrPara && window.rpIrPara(e.r, Math.max(0, (e.t || 0) - 5), e.partida, true), 60); };
+      const vai = (t) => { if (window.abMostrar) window.abMostrar('replay'); setTimeout(() => window.rpIrPara && window.rpIrPara(e.r, Math.max(0, t), e.partida, true), 60); };
+      b.onclick = () => vai((e.t || 0) - (e.t2 != null ? 2 : 5));
+      if (e.t2 != null) { b.textContent = 'Os dois'; b.title = 'Abre 2 s antes do 1º evento; o 2º acontece ' + (e.t2 - e.t).toFixed(1) + ' s depois'; }
       it.append(b); L.append(it);
     }
     if (!ev.length) L.append(el('p', 'igl-nota', 'Nenhum momento neste recorte.'));
@@ -148,11 +168,11 @@
     if (!V.fortes.length) pf.append(el('p', 'igl-nota', 'Nenhum indicador com objetivo definido ficou dentro do objetivo neste recorte (ou a amostra é pequena).'));
     V.fortes.forEach((f) => { const p = el('p', 'igl-forte'); p.append(el('span', 'igl-ok', '▲'), document.createTextNode(' ' + f.texto)); pf.append(p); });
     const pr = el('section', 'igl-bl'); pr.append(el('h3', null, 'Prioridades de melhoria'));
-    pr.append(el('p', 'igl-nota', 'Até cinco, ordenadas pelo impacto estimado (distância do objetivo × rounds envolvidos). Os objetivos são experimentais do projeto, não médias profissionais, e ainda não são editáveis.'));
+    pr.append(el('p', 'igl-nota', 'Até cinco, ordenadas pelo impacto estimado (distância do objetivo × rounds envolvidos). Os objetivos são experimentais (editáveis em Configurações do IGL), não médias profissionais. "Indicativa" = o objetivo ainda cabe no intervalo de incerteza: trate como hipótese, não como conclusão.'));
     if (!V.prioridades.length) pr.append(el('p', 'igl-nota', 'Nenhuma prioridade com amostra suficiente neste recorte.'));
     V.prioridades.forEach((p, i) => {
       const c = el('div', 'igl-prio');
-      const h = el('div', 'igl-ph'); h.append(el('b', null, `${i + 1}. ${p.titulo}`), el('span', 'igl-cf ' + p.confianca, 'confiança ' + p.confianca)); c.append(h);
+      const h = el('div', 'igl-ph'); h.append(el('b', null, `${i + 1}. ${p.titulo}`), el('span', 'igl-cf ' + (p.indicativa ? 'baixa' : p.confianca), p.indicativa ? 'indicativa (amostra não conclusiva)' : 'amostra ' + p.confianca)); c.append(h);
       c.append(el('p', null, p.texto));
       const d = el('div', 'igl-pd');
       [['Frequência', `${p.frequencia} round(s)`], ['Impacto estimado', String(p.impacto).replace('.', ',')], ['Recorrência', `${p.recorrencia} partida(s)`], ['Facilidade de correção', p.facilidade]]
@@ -246,7 +266,8 @@
     const t = el('div', 'igl-tab');
     if (!G.length) t.append(el('p', 'igl-nota', 'Sem casos neste recorte.'));
     G.forEach((g) => {
-      const r = el('div', 'igl-m'); r.append(el('span', 'igl-mn', g.grupo), el('b', 'igl-mv', g.taxa.toLocaleString('pt-BR') + '%'), el('span', 'igl-ma', `${g.v} de ${g.n}`), selo('CALCULADO'), el('span', 'igl-cf ' + (g.n < 5 ? 'baixa' : g.n < 15 ? 'moderada' : 'alta'), g.n < 5 ? 'amostra pequena' : ''), el('span'));
+      const am = el('span', 'igl-ma' + (g.n < 5 ? ' pouco' : ''), `${g.v} de ${g.n}`); if (g.n < 5) am.title = 'Amostra pequena: não tire conclusão deste grupo sozinho.';
+      const r = el('div', 'igl-m'); r.append(el('span', 'igl-mn', g.grupo), el('b', 'igl-mv', g.taxa.toLocaleString('pt-BR') + '%'), am, selo('CALCULADO'), el('span', 'igl-cf ' + (g.n < 5 ? 'baixa' : g.n < 15 ? 'moderada' : 'alta'), g.n < 5 ? 'amostra pequena' : ''), el('span'));
       const b = el('button', 'igl-ev', 'Ver rounds'); b.type = 'button'; b.onclick = () => abreEvid(titulo + ' · ' + g.grupo, g.evidencias); r.replaceChild(b, r.lastChild);
       t.append(r);
     });
@@ -255,22 +276,180 @@
   function telaPosplant() {
     const P = D.posplant; const w = el('div', 'igl-pp');
     const a = el('div', 'igl-col'), b = el('div', 'igl-col');
-    a.append(bloco('Pós-plant e retake', P.metricas), tabelaGrupos('Pós-plant por bombsite', P.por_site, 'Bombsite pela posição do plant no radar.'), tabelaGrupos('Pós-plant pela situação no plant', P.por_numero, 'Vivos de cada lado no instante do plant.'));
-    b.append(tabelaGrupos('Retake por bombsite', P.retake_por_site), tabelaGrupos('Retake pela situação no plant', P.retake_por_numero));
+    a.append(bloco('Pós-plant e retake', P.metricas, P.criterio + ' Quando a intenção não aparece na demo, o round fica como inconclusivo — nunca como retake fracassado.'));
+    const cl = el('section', 'igl-bl'); cl.append(el('h3', null, 'Como terminaram os rounds com plant adversário'));
+    const t = el('div', 'igl-tab');
+    P.classes.forEach((c) => {
+      const r = el('div', 'igl-m'); r.append(el('span', 'igl-mn', c.nome), el('b', 'igl-mv', String(c.n)), el('span', 'igl-ma', c.n ? `${c.v} vencido(s)` : ''), selo(c.classe === 'abandonado' ? 'INFERIDO' : 'CALCULADO'), el('span', 'igl-cf'), el('span'));
+      if (c.n) { const bt = el('button', 'igl-ev', 'Ver rounds'); bt.type = 'button'; bt.onclick = () => abreEvid(c.nome, c.evidencias, P.criterio); r.append(bt); } else r.append(el('span'));
+      t.append(r);
+    });
+    cl.append(t); a.append(cl);
+    a.append(tabelaGrupos('Pós-plant por bombsite', P.por_site, 'Bombsite pela posição do plant no radar.'), tabelaGrupos('Pós-plant pela situação no plant', P.por_estado, 'Vivos (seu time x adversário) no instante do plant.'));
+    b.append(tabelaGrupos('Retake por bombsite', P.retake_por_site), tabelaGrupos('Retake pela situação no plant', P.retake_por_estado, 'Vivos (seu time CT x adversário TR) no instante do plant.'), tabelaGrupos('Retake em vantagem, igualdade ou desvantagem', P.retake_por_numero));
     w.append(a, b); return w;
   }
-  function telaEconomia() { const w = el('div'); w.append(bloco('Economia', D.economia, 'Usa o tipo de compra que o analisador já calcula na aba Economia (mesma fonte). Projeções, drops por round e simulador econômico ficam para a próxima fase.')); return w; }
-  function telaTrades() { const w = el('div'); w.append(bloco('Trades', D.trades, 'Mesma regra do Debrief: troca = um colega elimina o matador em até 5 s. A condição estimada de troca (distância, altura, visão) continua no Debrief, partida a partida.')); return w; }
+
+  function miniTabela(cab, linhas) {
+    const t = el('table', 'igl-tt'); const h = el('tr'); cab.forEach((c) => h.append(el('th', null, c))); t.append(h);
+    linhas.forEach((l) => { const r = el('tr'); l.forEach((c) => { const td = el('td'); if (c instanceof Node) td.append(c); else td.textContent = c == null ? '—' : String(c); r.append(td); }); t.append(r); });
+    return t;
+  }
+
+  function telaEconomia() {
+    const M = D.matriz_economica; const w = el('div', 'igl-pp');
+    const a = el('div', 'igl-col'), b = el('div', 'igl-col');
+    const s = el('section', 'igl-bl'); s.append(el('h3', null, 'Matriz econômica'));
+    s.append(el('p', 'igl-nota', `Linha = compra do seu time; coluna = do adversário. Classificação única do programa sobre o equipamento e o caixa lidos do jogo: eco abaixo de ${M.limites.eco}, full a partir de ${M.limites.full} (média por jogador); entre os dois, force quando sobrou menos de ${M.limites.caixa_force} em caixa, senão half buy. ${M.observados} de ${M.total} rounds com a compra observada dos dois lados.`));
+    const g = el('div', 'igl-grade eco'); g.style.gridTemplateColumns = `96px repeat(${M.ordem.length}, minmax(64px, 1fr))`;
+    g.append(el('span', 'igl-gc cab', 'seu × adv'));
+    M.ordem.forEach((o) => g.append(el('span', 'igl-gc cab', M.rotulos[o])));
+    M.ordem.forEach((a1) => {
+      g.append(el('span', 'igl-gc cab', M.rotulos[a1]));
+      M.ordem.forEach((b1) => {
+        const c = M.celulas.find((x) => x.meu === a1 && x.adv === b1); const bt = el('button', 'igl-gc'); bt.type = 'button';
+        if (!c || !c.n) { bt.classList.add('vazio'); bt.textContent = '—'; bt.disabled = true; }
+        else {
+          const h = c.taxa >= 50 ? 130 : 0; bt.style.background = `hsla(${h},55%,40%,${Math.min(0.85, 0.15 + Math.abs(c.taxa - 50) / 60)})`;
+          bt.append(el('b', null, Math.round(c.taxa) + '%'), el('small', null, `${c.v}/${c.n}`));
+          bt.title = `${M.rotulos[a1]} x ${M.rotulos[b1]}: ${c.n} round(s), ${c.v} vitória(s). IC 95% ${Math.round(c.ic[0])}–${Math.round(c.ic[1])}%.`;
+          bt.onclick = () => abreEvid(`${M.rotulos[a1]} x ${M.rotulos[b1]}`, c.evidencias);
+        }
+        g.append(bt);
+      });
+    });
+    s.append(g);
+    s.append(el('p', 'igl-nota', `Diferença média de equipamento (seu − adversário): ${M.dif_vencidos == null ? '—' : M.dif_vencidos} nos rounds vencidos (n=${M.n_dif_vencidos}) e ${M.dif_perdidos == null ? '—' : M.dif_perdidos} nos perdidos (n=${M.n_dif_perdidos}).`));
+    a.append(s, bloco('Conversões por compra', D.economia));
+    const au = el('section', 'igl-bl'); au.append(el('h3', null, 'De onde vem cada valor econômico'));
+    au.append(miniTabela(['Item', 'Origem', 'Fonte e limitação'], D.auditoria_economica.map((x) => [x.item, selo(x.origem), x.fonte])));
+    b.append(au); w.append(a, b); return w;
+  }
+
+  function telaTrades() {
+    const T = D.trades; const w = el('div', 'igl-pp');
+    const a = el('div', 'igl-col'), b = el('div', 'igl-col');
+    a.append(bloco('Trades', T.metricas, `Janela atual: ${String(T.janela).replace('.', ',')} s (muda em Configurações do IGL; vale para todas as telas). Trade kill e trade death são contados separadamente: cada troca liga exatamente uma eliminação a uma morte.`));
+    const d = el('section', 'igl-bl'); d.append(el('h3', null, 'Tempo entre a morte e a troca'));
+    const mx = Math.max(1, ...T.distribuicao.map((x) => x.n)); const L = el('div', 'igl-barras');
+    T.distribuicao.forEach((x) => { const r = el('div'); const bar = el('i'); bar.style.width = (100 * x.n / mx) + '%'; r.append(el('span', null, x.rotulo), el('span', 'igl-bar', null), el('b', null, String(x.n))); r.children[1].append(bar); L.append(r); });
+    d.append(L, el('p', 'igl-nota', 'Trade kills do seu time por faixa. Abra as evidências em "Trade kills" para ver as duas pontas de cada troca no Replay.'));
+    a.append(d);
+    const i = el('section', 'igl-bl'); i.append(el('h3', null, 'Impacto da janela de troca'));
+    i.append(el('p', 'igl-nota', 'As mesmas mortes reclassificadas com cada janela. Use para escolher uma janela coerente com o seu jogo; a linha marcada é a configurada.'));
+    const tb = miniTabela(['Janela', 'Trade deaths', '% das mortes', 'Trade kills', '% das eliminações'], T.impacto.map((x) => [`${String(x.janela).replace('.', ',')} s${x.atual ? ' ◀' : ''}`, `${x.trade_deaths} de ${x.mortes}`, pc(x.pct_deaths), `${x.trade_kills} de ${x.kills}`, pc(x.pct_kills)]));
+    i.append(tb); b.append(i);
+    const ex = el('section', 'igl-bl'); ex.append(el('h3', null, 'Fora da conta'));
+    const nomes = { suicidio: 'Suicídio ou morte pelo mundo', team_kill: 'Team kill', desconhecido: 'Jogador desconhecido ou ambíguo' };
+    const lin = Object.entries(T.excluidas).map(([k, n]) => [nomes[k] || k, n]);
+    lin.push(['Mortes vingadas sem par (o mesmo matador já tinha sido trocado por outra morte mais recente)', T.vingadas_sem_par]);
+    ex.append(miniTabela(['Caso', 'Mortes'], lin)); b.append(ex);
+    w.append(a, b); return w;
+  }
+
+  function telaVantagens() {
+    const V = D.vantagens; const w = el('div', 'igl-num');
+    const top = el('div', 'igl-sub');
+    top.append(sel('Separar por', 'quebra', [['', 'Sem separação']].concat(V.quebras.map((q) => [q.chave, q.nome])), 'Mostra numerador e denominador de cada indicador por grupo'));
+    top.append(el('p', 'igl-nota', 'Cada indicador conta o round uma vez, no instante em que a situação apareceu pela primeira vez. A situação é registrada quando acontece, sem olhar o resultado (sem viés de retrospecto).'));
+    w.append(top);
+    const s = bloco('Vantagens e desvantagens', V.indicadores);
+    if (V.quebra) {
+      const q = el('section', 'igl-bl'); q.append(el('h3', null, 'Por ' + (V.quebras.find((x) => x.chave === V.quebra) || {}).nome));
+      const grupos = [...new Set(V.indicadores.flatMap((m) => (m.quebra || []).map((g) => g.grupo)))];
+      q.append(miniTabela(['Indicador'].concat(grupos), V.indicadores.map((m) => [m.nome].concat(grupos.map((g) => { const x = (m.quebra || []).find((y) => y.grupo === g); return x ? `${pc(x.taxa)} (${x.num}/${x.den})` : '—'; })))));
+      w.append(s, q);
+    } else w.append(s);
+    w.append(bloco('Tempos', V.tempos));
+    const dd = el('section', 'igl-bl'); dd.append(el('h3', null, 'Maior vantagem e maior desvantagem por round'));
+    const tx = (xs) => xs.map((x) => `${x.d > 0 ? '+' : ''}${x.d}: ${x.n}`).join(' · ');
+    dd.append(el('p', 'igl-nota', 'Maior vantagem (rounds): ' + tx(V.maior_vantagem)), el('p', 'igl-nota', 'Maior desvantagem (rounds): ' + tx(V.maior_desvantagem)),
+      el('p', 'igl-nota', 'Situação inicial: ' + V.inicial.map((x) => `${x.estado} em ${x.n} round(s)`).join(' · ')));
+    w.append(dd); return w;
+  }
+
+  function telaQualidade() {
+    const w = el('div', 'igl-tempo');
+    const s = el('section', 'igl-bl'); s.append(el('h3', null, 'Qualidade dos dados por partida'));
+    s.append(el('p', 'igl-nota', 'Os eventos gravados trazem o nome do jogador; o elenco da partida (lido da demo por SteamID64) liga nome a jogador. Nome repetido com SteamIDs diferentes fica ambíguo e não é associado a ninguém. Entre partidas, o jogador é sempre o SteamID64.'));
+    s.append(miniTabela(['Partida', 'Rounds', 'Mortes identificadas', 'Compra observada', 'Pós-plant com posições', 'Ambíguos', 'Sem SteamID64', 'Avisos'],
+      D.qualidade.map((q) => [`${q.mapa} ${q.data} (#${q.partida})`, q.rounds, q.cobertura ? `${q.cobertura.vitima_identificada}/${q.cobertura.mortes} (${pc(q.cobertura.pct)})` : '—',
+        `${q.compra_observada}/${q.rounds}`, `${q.pp_cobertos}/${q.plants}`, q.ambiguos.join(', ') || '—', q.bots.join(', ') || '—', q.avisos.join(' · ') || '—'])));
+    w.append(s);
+    const n = el('section', 'igl-bl'); n.append(el('h3', null, 'Como ler a confiança'));
+    [['Qualidade do dado', 'a origem (observado, calculado, inferido) e a cobertura: o dado existe e veio de onde?'],
+      ['Quantidade de observações', 'numerador e denominador; "amostra baixa/moderada/alta" pelo limite configurado.'],
+      ['Incerteza estatística', 'intervalo de 95% (Wilson). Rounds da mesma partida não são independentes, então a incerteza real é maior.'],
+      ['Confiança na interpretação', 'só em leituras inferidas (save, retake tentado): mede quanto a regra pode errar a intenção.']]
+      .forEach(([a, b]) => { const p = el('p', 'igl-nota'); p.append(el('b', null, a + ': '), document.createTextNode(b)); n.append(p); });
+    w.append(n); return w;
+  }
+
+  function telaConfig() {
+    const w = el('div', 'igl-tempo');
+    const s = el('section', 'igl-bl'); s.append(el('h3', null, 'Configurações do IGL'));
+    s.append(el('p', 'igl-nota', 'Valem para a Central Estratégica e para as outras telas que usam os mesmos indicadores (trocas e compras). Mudar a janela de troca, os critérios de retake ou os limites de compra recalcula só o modelo das partidas; metas e fases mudam só a leitura.'));
+    const f = el('div', 'igl-form'); s.append(f); w.append(s);
+    const msg = el('p', 'igl-nota'); s.append(msg);
+    f.append(el('p', 'igl-nota', 'Carregando…'));
+    fetch('/api/igl/config').then((r) => r.json()).then((j) => {
+      const C = j.config; f.replaceChildren();
+      const campo = (rot, val, tipo, onv, dica) => { const l = el('label', 'igl-f'); l.append(el('span', null, rot)); const i = el('input'); i.type = tipo || 'number'; i.value = val == null ? '' : val; i.step = 'any'; if (dica) i.title = dica; i.onchange = () => onv(i.value); l.append(i); return l; };
+      const grupo = (t) => { const g = el('fieldset', 'igl-fs'); g.append(el('legend', null, t)); f.append(g); return g; };
+      const g1 = grupo('Trocas');
+      const js = el('label', 'igl-f'); js.append(el('span', null, 'Janela de troca')); const sj = el('select');
+      [1, 2, 3, 4, 5, 6, 7].forEach((n) => { const o = el('option', null, n + ' s'); o.value = n; sj.append(o); }); const op = el('option', null, 'Personalizada'); op.value = 'p'; sj.append(op);
+      const ij = el('input'); ij.type = 'number'; ij.step = '0.1'; ij.min = '0.5'; ij.max = '15'; ij.value = C.janela_troca;
+      sj.value = [1, 2, 3, 4, 5, 6, 7].includes(+C.janela_troca) ? String(+C.janela_troca) : 'p'; ij.hidden = sj.value !== 'p';
+      sj.onchange = () => { ij.hidden = sj.value !== 'p'; if (sj.value !== 'p') C.janela_troca = +sj.value; }; ij.onchange = () => { C.janela_troca = +ij.value; };
+      js.append(sj, ij); g1.append(js);
+      const g2 = grupo('Objetivos experimentais (%)');
+      [['c5x4', 'Conversão 5x4'], ['c5x3', 'Conversão 5x3'], ['posplant', 'Pós-plant'], ['retake', 'Recuperação após plant'], ['retake_tentado', 'Retakes tentados'], ['antieco', 'Anti-eco'], ['por_tempo', 'Perdidos por tempo (até)']]
+        .forEach(([k, t]) => g2.append(campo(t, C.metas[k], 'number', (v) => { C.metas[k] = v === '' ? null : +v; }, 'Vazio = sem objetivo')));
+      const g3 = grupo('Amostra e confiança');
+      g3.append(campo('Amostra mínima', C.amostra_minima, 'number', (v) => { C.amostra_minima = +v; }), campo('Amostra alta = mínimo ×', C.confianca_alta_multiplo, 'number', (v) => { C.confianca_alta_multiplo = +v; }));
+      const g4 = grupo('Retake (critérios de tentativa)');
+      g4.append(campo('Raio de tentativa (m)', C.retake.raio_tentativa_m, 'number', (v) => { C.retake.raio_tentativa_m = +v; }, 'CT vivo a até esta distância da bomba depois do plant = tentou'),
+        campo('Distância de save (m)', C.retake.raio_save_m, 'number', (v) => { C.retake.raio_save_m = +v; }, 'CT vivo no fim, mais longe que isso, sem dano = abandonou'));
+      const chk = (rot, k) => { const l = el('label', 'igl-chk'); const i = el('input'); i.type = 'checkbox'; i.checked = !!C.retake[k]; i.onchange = () => { C.retake[k] = i.checked; }; l.append(i, document.createTextNode(' ' + rot)); return l; };
+      g4.append(chk('Dano em TR depois do plant conta como tentativa', 'usar_dano'), chk('Aproximação da bomba conta como tentativa', 'usar_aproximacao'));
+      const g5 = grupo('Classificação de compra (média por jogador)');
+      g5.append(campo('Eco abaixo de', C.economia.eco, 'number', (v) => { C.economia.eco = +v; }), campo('Full a partir de', C.economia.full, 'number', (v) => { C.economia.full = +v; }),
+        campo('Force se caixa abaixo de', C.economia.caixa_force, 'number', (v) => { C.economia.caixa_force = +v; }));
+      const g6 = grupo('Fases do round (segundos desde o fim do freeze)');
+      C.fases.forEach((fz, i) => { const l = el('div', 'igl-fz'); l.append(campo('Nome', fz[0], 'text', (v) => { C.fases[i][0] = v; }), campo('De', fz[1], 'number', (v) => { C.fases[i][1] = +v; }), campo('Até', fz[2], 'number', (v) => { C.fases[i][2] = +v; })); g6.append(l); });
+      const g7 = grupo('Jogador, equipe e mapas');
+      g7.append(campo('Jogador principal (SteamID64)', C.jogador_principal, 'text', (v) => { C.jogador_principal = v.trim(); }),
+        campo('Equipe principal (SteamID64, separados por vírgula)', C.equipe_principal.join(', '), 'text', (v) => { C.equipe_principal = v.split(',').map((x) => x.trim()).filter(Boolean); }),
+        campo('Mapas favoritos (separados por vírgula)', C.mapas_favoritos.join(', '), 'text', (v) => { C.mapas_favoritos = v.split(',').map((x) => x.trim()).filter(Boolean); }));
+      const g8 = grupo('Nomenclatura de posições (apelidos)');
+      g8.append(el('p', 'igl-nota', 'Uma linha por região: nome que você usa = outros nomes da mesma região, separados por "/". Ex.: Janela = Window. Os nomes personalizados que você já definiu no programa não são alterados.'));
+      const ta = el('textarea', 'igl-ta'); ta.rows = 6; ta.value = Object.entries(C.aliases_posicoes || {}).map(([k, v]) => `${k} = ${[].concat(v).join(' / ')}`).join('\n');
+      ta.onchange = () => { const o = {}; ta.value.split('\n').forEach((l) => { const [k, v] = l.split('='); if (k && k.trim()) o[k.trim()] = (v || '').split('/').map((x) => x.trim()).filter(Boolean); }); C.aliases_posicoes = o; };
+      g8.append(ta);
+      const bs = el('div', 'igl-acoes');
+      const sv = el('button', 'igl-ev forte', 'Salvar'); sv.type = 'button';
+      sv.onclick = () => fetch('/api/igl/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(C) }).then((r) => r.json()).then((x) => {
+        msg.textContent = x.erro ? x.erro : (x.mudou.length ? `Salvo. Mudou: ${x.mudou.join(', ')}. ${x.recalcula_modelo ? 'O modelo das partidas será recalculado.' : 'Só a leitura muda.'}` : 'Nada mudou.');
+        D = null; carrega();
+      });
+      const rs = el('button', 'igl-ev', 'Restaurar padrão'); rs.type = 'button';
+      rs.onclick = () => { if (!confirm('Voltar todas as configurações do IGL ao padrão? A configuração atual fica guardada como igl_config.anterior.json.')) return; fetch('/api/igl/config/restaurar', { method: 'POST', body: '{}' }).then(() => { msg.textContent = 'Configurações restauradas.'; D = null; carrega(); }); };
+      bs.append(sv, rs); f.append(bs);
+    });
+    return w;
+  }
   function telaStatus() {
     const w = el('div', 'igl-st');
     const F = [
-      ['Fase 1 — Auditoria e infraestrutura', 'concluída', 'Navegação, modelo de round, confiabilidade (origem, método, versão, amostra, confiança), cache por partida, API /api/igl e documentação em docs/IGL_*.md.'],
-      ['Fase 2 — Análises fundamentais', 'parcial', 'Prontos: situações numéricas, conversão e recuperação, tempo dos rounds, pós-plant e retake, economia básica, trades e visão geral com prioridades. Faltam: simulador econômico, projeção do próximo round, janela de troca configurável.'],
-      ['Fase 3 — Playbook', 'pendente', 'Biblioteca de estratégias, presets, editor tático sobre o radar e o playbook inicial da Mirage.'],
-      ['Fase 4 — Inteligência tática', 'pendente', 'Controle de mapa, leitura adversária, previsibilidade e planejamento × execução.'],
-      ['Fase 5 — Desenvolvimento do IGL', 'pendente', 'IGL Score, simulador de IGL, comunicação, treinamentos e metas editáveis.'],
+      ['Fase 1 — Auditoria e infraestrutura', 'concluída', 'Navegação, modelo de round, confiabilidade, cache por partida, API /api/igl e documentação em docs/IGL_*.md.'],
+      ['Fase 2 — Análises fundamentais', 'concluída', 'Situações numéricas, conversão e recuperação, tempo dos rounds, pós-plant e retake, economia, trades e visão geral com prioridades.'],
+      ['Fase 2.5 — Confiabilidade e aprofundamento estatístico', 'concluída', 'Motor estatístico único (troca, compra, estados numéricos) usado por IGL, Debrief e Estudar; identidade por SteamID64 com nomes ambíguos isolados; presença por round (saídas e reconexões); janela de troca configurável com distribuição e impacto; vantagens aprofundadas com quebras; retake tentado, abandonado e inconclusivo; matriz econômica; intervalo de Wilson; configurações do IGL; validação independente com as partidas reais.'],
+      ['Fase 3 — Playbook e presets', 'concluída', 'Biblioteca (criar, editar, duplicar, variação, excluir/recuperar, favoritos, tags, versões, exportar/importar), modelos gerais e playbook inicial da Mirage, editor tático no radar (5 jogadores, trajetórias, setas, regiões, textos, utilitárias, etapas com relógio e animação, andares), responsabilidades, rounds × estratégias com estatísticas, planejamento × execução e funções dos jogadores. Integração com a aba Execs: pendente.'],
+      ['Fase 4 — Inteligência tática', 'pendente', 'Controle de mapa, leitura adversária, previsibilidade e mid-round calling.'],
+      ['Fase 5 — Desenvolvimento do IGL e IGL Academy', 'preparada', 'Snapshots sem informação futura (espectador, time, jogador), checkpoints de decisão, antes/depois de um evento e exercícios ligados a demos já existem na API (/api/igl/snapshot). Simulador, avaliação, rating, treino adaptativo e as demais 15 subseções da seção 34 continuam planejados no roadmap.'],
       ['Fase 6 — Assistente', 'pendente', 'IGL Coach sobre os dados calculados, com evidências clicáveis e relatórios.'],
-      ['Fase 7 — Refinamento', 'pendente', 'Regressões com demos reais, desempenho e documentação.'],
+      ['Fase 7 — Refinamento', 'pendente', 'Testes no Windows instalado, desempenho e documentação final.'],
     ];
     const t = el('div', 'igl-tab');
     F.forEach(([n, st, tx]) => { const r = el('div', 'igl-fase'); r.append(el('b', null, n), el('span', 'igl-stt ' + st, st), el('p', null, tx)); t.append(r); });
@@ -282,10 +461,16 @@
     if (carregando && !D) { area.append(el('p', 'igl-nota', 'Carregando…')); return; }
     if (erro) { area.append(el('p', 'igl-erro', erro)); return; }
     if (!D) return;
-    if (!D.partidas.length && pref.aba !== 'status') { area.append(el('p', 'igl-nota', 'Nenhuma partida neste recorte. Mude os filtros acima.')); return; }
-    const T = { visao: telaVisao, numeros: telaNumeros, tempo: telaTempo, posplant: telaPosplant, economia: telaEconomia, trades: telaTrades, status: telaStatus };
+    if (!D.partidas.length && !['status', 'config', 'playbook'].includes(pref.aba)) { area.append(el('p', 'igl-nota', 'Nenhuma partida neste recorte. Mude os filtros acima.')); return; }
+    const T = { visao: telaVisao, numeros: telaNumeros, vantagens: telaVantagens, tempo: telaTempo, posplant: telaPosplant, economia: telaEconomia, trades: telaTrades,
+      qualidade: telaQualidade, config: telaConfig, status: telaStatus };
+    if ((pref.aba === 'playbook' || pref.aba === 'funcoes') && window.IGLPlaybook) { area.append(window.IGLPlaybook.tela(pref.aba, api)); return; }
     area.append((T[pref.aba] || telaVisao)());
   }
+
+  // peças compartilhadas com o Playbook (web/igl_playbook.js)
+  const api = { el, sel, selo, bloco, miniTabela, abreEvid, abreGaveta, linhaMetrica, pc, dados: () => D, recarrega: () => carrega(), redesenha: () => desenha(), pref, salva };
+  window.IGLCentral = api;
 
   montaFiltros(); montaNav();
   let primeira = true;

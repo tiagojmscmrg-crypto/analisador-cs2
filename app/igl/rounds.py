@@ -1,21 +1,23 @@
-"""Modelo de round do módulo IGL, montado a partir do que o analisador já grava.
+"""Modelo de round do módulo IGL, montado a partir do que o analisador já grava (sem reler a demo).
 
-Fontes (sem reler a demo):
-- rp/deb_<k>.json: rounds_deb (lado, resultado, motivo, plant, compra), kills_all (sequência de mortes,
-  troca/trocado pelo critério do programa), placar (elenco com SteamID e time).
-- rp/rp_<k>.json: replay_eventos (posição do plant, para saber o bombsite).
+Fontes:
+- rp/deb_<k>.json: rounds_deb (lado, resultado, motivo, plant), kills_all (sequência de mortes), placar (elenco com
+  SteamID e time), economia (valor de equipamento e caixa observados no jogo).
+- rp/rp_<k>.json (replaydata): posição do plant, posições a cada 0,25 s e acertos, para o pós-plant e o retake.
 
-Identidade: os eventos gravados trazem o nome do jogador; o elenco do placar liga nome -> SteamID.
-Nomes repetidos na mesma partida são detectados e deixam a partida marcada (confiança menor).
+Identidade e trocas vêm do motor único (app/estat): o modelo não tem regra própria.
 """
 import json
 import os
 
+from ..estat import economia as eco_e
+from ..estat import ids, numerico, trocas
+from . import config as cfg_m
+from . import replaydata
 from .confiab import VERSAO
 
 TEMPO_ROUND = 115.0   # 1:55 de round regular no CS2 (MR12)
 TEMPO_C4 = 40.0       # C4 explode 40 s depois do plant
-TROCA_S = 5.0         # janela de troca do programa (mesma do Debrief)
 
 _CACHE = {}
 
@@ -32,27 +34,8 @@ def _n(v):
         return None
 
 
-def _rp_plants(pasta, k):
-    """(round -> (x, y)) do plant, lido do replay; vazio se o arquivo não existir."""
-    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
-    try:
-        d = json.load(open(f, encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}, None
-    t = (d.get('tabelas') or {}).get('replay_eventos') or {}
-    c = t.get('c') or []
-    if not c:
-        return {}, d.get('radar')
-    ix = {n: i for i, n in enumerate(c)}
-    out = {}
-    for v in t.get('v') or []:
-        if v[ix['tipo']] == 'plant':
-            out[int(v[ix['r']])] = (_n(v[ix['x']]), _n(v[ix['y']]))
-    return out, d.get('radar')
-
-
 def _site(radar, xy):
-    if not xy or not radar:
+    if not xy or not radar or xy[0] is None:
         return None
     try:
         from ..motor import lugares
@@ -67,89 +50,146 @@ def _site(radar, xy):
     return nm or None
 
 
-def partida(k, deb, pasta, p=None):
-    """Rounds da partida `k` no modelo do IGL. `deb` é o conteúdo de deb_<k>.json; `p` a linha da partida."""
+def _mt(f):
     try:
-        mt = os.path.getmtime(os.path.join(pasta, 'rp', f'deb_{k}.json'))
+        return os.path.getmtime(f)
     except OSError:
-        mt = None
-    chave = (VERSAO, int(k), mt)
-    if mt is not None and _CACHE.get(int(k), (None,))[0] == chave:
-        return _CACHE[int(k)][1]
-    out = _monta(int(k), deb, pasta, p or {})
-    if mt is not None:
-        _CACHE[int(k)] = (chave, out)
+        return None
+
+
+def partida(k, deb, pasta, p=None, cfg=None):
+    """Rounds da partida `k` no modelo do IGL. `deb` é o conteúdo de deb_<k>.json (ou None para ler); `p` a linha da partida."""
+    cfg = cfg or cfg_m.PADRAO
+    k = int(k)
+    chave = (VERSAO, k, _mt(os.path.join(pasta, 'rp', f'deb_{k}.json')), _mt(os.path.join(pasta, 'rp', f'rp_{k}.json')), cfg_m.chave_modelo(cfg))
+    c = _CACHE.get(k)
+    if c and c[0] == chave and chave[2] is not None:
+        return c[1]
+    if deb is None:
+        deb = json.load(open(os.path.join(pasta, 'rp', f'deb_{k}.json'), encoding='utf-8'))
+    out = _monta(k, deb, pasta, p or {}, cfg)
+    if chave[2] is not None:
+        _CACHE[k] = (chave, out)
     return out
 
 
-def _monta(k, deb, pasta, p):
-    placar = [x for x in deb.get('placar', []) if int(x.get('partida', k)) == k]
-    time, sid, avisos = {}, {}, []
-    for x in placar:
-        nm = x.get('nome')
-        if nm in time:
-            avisos.append(f'nome repetido no elenco: {nm}')
-        time[nm] = 'meu' if x.get('time') == 'meu' else 'adv'
-        sid[nm] = str(x.get('steamid') or '')
-    n_meu = sum(1 for v in time.values() if v == 'meu') or None
-    n_adv = sum(1 for v in time.values() if v == 'adv') or None
-    if n_meu != 5 or n_adv != 5:
-        avisos.append(f'elenco com {n_meu or "?"} x {n_adv or "?"} jogadores: entradas e saídas no meio da partida não são acompanhadas')
+def _economia(deb, k, n_rounds, lim):
+    """(r, 'meu'|'adv') -> (classe, eq, caixa, origem) pela tabela economia do jogo; senão pelo rounds_deb."""
+    pist = eco_e.pistolas(n_rounds)
+    out = {}
+    for e in deb.get('economia') or []:
+        if int(e.get('partida', k)) != k:
+            continue
+        r = int(e['r'])
+        eq, cx = _n(e.get('eq')), _n(e.get('dinheiro'))
+        out[(r, e.get('time'))] = (eco_e.classe(eq, cx, r in pist, lim), eq, cx, 'OBSERVADO')
+    return out
+
+
+def mortes_round(ks, el, janela):
+    """Mortes de um round já filtradas, com identidade e classificação de troca do motor único."""
+    ms = []
+    for x in ks:
+        a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
+        amb = a in el['ambiguos'] or v in el['ambiguos']
+        ms.append(dict(t=_n(x.get('t')) or 0.0, a=(el['sid'].get(a) or ('nome:' + a)) if a else '',
+                       v=el['sid'].get(v) or ('nome:' + v), ta=el['time'].get(a), tv=el['time'].get(v), ambigua=amb,
+                       matador=x.get('a'), vitima=x.get('v'), abertura_gravada=_b(x.get('abertura')), arma=x.get('arma') or ''))
+    return trocas.classifica(ms, janela)
+
+
+def _monta(k, deb, pasta, p, cfg):
+    el = ids.elenco(deb.get('placar', []), k)
+    avisos = list(el['avisos'])
     kills = {}
     for x in deb.get('kills_all', []):
         if int(x.get('partida', k)) != k or not _b(x.get('valida', True)) or _b(x.get('pos_round')):
             continue
         kills.setdefault(int(x['r']), []).append(x)
-    plants, radar = _rp_plants(pasta, k)
-    radar = radar or p.get('radar')
+    rp = replaydata.carrega(pasta, k)
+    radar = (rp or {}).get('radar') or p.get('radar')
+    plants = {e['r']: (e['x'], e['y']) for e in (rp or {}).get('eventos', []) if e['tipo'] == 'plant'}
+    rds = [rd for rd in deb.get('rounds_deb', []) if int(rd.get('partida', k)) == k]
+    ecom = _economia(deb, k, len(rds), cfg['economia'])
+    if not ecom:
+        avisos.append('sem a tabela de economia do jogo: compra pela estimativa do Debrief')
+    janela = float(cfg['janela_troca'])
+    pres = ids.presentes_por_round(rp, el)
+    fora = sorted({r for r, (a, b) in pres.items() if (a, b) != (el['n_meu'], el['n_adv'])})
+    if fora:
+        avisos.append(f'{len(fora)} round(s) com outro número de jogadores (saída, entrada ou reconexão): começam pela presença observada no replay')
     rounds = []
-    for rd in deb.get('rounds_deb', []):
-        if int(rd.get('partida', k)) != k:
-            continue
+    for rd in rds:
         r = int(rd['r'])
         ks = sorted(kills.get(r, []), key=lambda x: _n(x.get('t')) or 0)
         plant_t = _n(rd.get('plant'))
-        plant_time = time.get(rd.get('plant_quem')) if rd.get('plant_quem') else None
+        plant_time = el['time'].get(ids.norm(rd.get('plant_quem'))) if rd.get('plant_quem') else None
         if plant_t is not None and plant_time is None:
             plant_time = 'meu' if rd.get('lado') == 'TR' else 'adv'  # só o lado TR planta
-        meu, adv = n_meu or 5, n_adv or 5
-        estados = [dict(meu=meu, adv=adv, t=0.0, pos_plant=False)]
-        mortes = []
-        desconhecidos = 0
-        for x in ks:
-            t = _n(x.get('t')) or 0.0
-            tv = time.get(x.get('v'))
-            if tv is None:
-                desconhecidos += 1
-                continue
-            if tv == 'meu':
-                meu -= 1
-            else:
-                adv -= 1
-            mortes.append(dict(t=t, vitima=x.get('v'), vitima_sid=sid.get(x.get('v'), ''), time_vitima=tv,
-                               matador=x.get('a'), matador_sid=sid.get(x.get('a'), ''), time_matador=time.get(x.get('a')),
-                               abertura=_b(x.get('abertura')), troca=_b(x.get('troca')), trocado=_b(x.get('trocado'))))
-            estados.append(dict(meu=max(meu, 0), adv=max(adv, 0), t=t, pos_plant=plant_t is not None and t >= plant_t))
-            if meu <= 0 or adv <= 0:
-                break
-        # troca/trocado recalculados aqui pela mesma regra (5 s), para não depender de flags gravadas por versões antigas
-        for m in mortes:
-            m['troca'] = any(d['matador'] == m['vitima'] and d['vitima'] != m['matador'] and 0 <= m['t'] - d['t'] <= TROCA_S
-                             and d['time_vitima'] == m['time_matador'] for d in mortes)
-            m['trocado'] = any(d['vitima'] == m['matador'] and 0 < d['t'] - m['t'] <= TROCA_S for d in mortes)
+        ms = mortes_round(ks, el, janela)
+        n0 = pres.get(r, (el['n_meu'], el['n_adv']))
+        estados, desconhecidos, usadas = numerico.estados(ms, n0[0], n0[1], plant_t)
+        mortes = [dict(t=m['t'], vitima=m['vitima'], vitima_sid=m['v'], time_vitima=m['tv'], matador=m['matador'],
+                       matador_sid=m['a'], time_matador=m['ta'], tipo=m['tipo'], troca=m['trade_kill'], trocado=m['trade_death'],
+                       dt_troca=m['dt'], vingada_sem_par=m['vingada_sem_par'], arma=m.get('arma', '')) for m in usadas]
+        prim = next((m for m in mortes if m['tipo'] == 'inimigo'), None)
         vivos_plant = None
         if plant_t is not None:
             e = [s for s in estados if s['t'] <= plant_t][-1]
             vivos_plant = (e['meu'], e['adv'])
+        em, ea = ecom.get((r, 'meu')), ecom.get((r, 'adv'))
+        compra_meu = em[0] if em else (rd.get('compra_meu') or None)
+        compra_adv = ea[0] if ea else (rd.get('compra_adv') or None)
+        xy = plants.get(r)
         rounds.append(dict(
-            partida=k, r=r, mapa=p.get('mapa', ''), data=p.get('data', ''), ts=p.get('ts'), lado=rd.get('lado'),
+            partida=k, r=r, mapa=p.get('mapa', '') or (rp or {}).get('mapa', ''), data=p.get('data', ''), ts=p.get('ts'), lado=rd.get('lado'),
             ganhou=_b(rd.get('ganhou')), motivo=rd.get('motivo') or '', t_fim=_n(rd.get('t_fim')),
-            compra_meu=rd.get('compra_meu') or None, compra_adv=rd.get('compra_adv') or None,
-            plant_t=plant_t, plant_time=plant_time, site=_site(radar, plants.get(r)) if plant_t is not None else None,
+            compra_meu=compra_meu, compra_adv=compra_adv, compra_origem='OBSERVADO' if em and ea else 'CALCULADO',
+            eq_meu=em[1] if em else _n(rd.get('eq_meu')), eq_adv=ea[1] if ea else _n(rd.get('eq_adv')),
+            caixa_meu=em[2] if em else None, caixa_adv=ea[2] if ea else None,
+            plant_t=plant_t, plant_time=plant_time, plant_xy=xy, site=_site(radar, xy) if plant_t is not None else None,
             vivos_plant=vivos_plant, defuse_t=_n(rd.get('defuse')),
-            estados=estados, mortes=mortes, eventos_sem_time=desconhecidos))
-    return dict(partida=k, mapa=p.get('mapa', ''), data=p.get('data', ''), ts=p.get('ts'), placar=p.get('placar', ''),
-                rounds=rounds, avisos=avisos, elenco=[dict(nome=n, steamid=sid[n], time=time[n]) for n in time])
+            primeira=None if not prim else ('meu' if prim['time_matador'] == 'meu' else 'adv'), primeira_t=prim['t'] if prim else None,
+            estados=estados, mortes=mortes, eventos_sem_time=desconhecidos,
+            pp=_posplant_fatos(rp, r, plant_t, xy, _n(rd.get('t_fim')), cfg['retake']) if plant_t is not None else None))
+    cob = ids.cobertura([x for ks in kills.values() for x in ks], el)
+    return dict(partida=k, mapa=p.get('mapa', '') or (rp or {}).get('mapa', ''), data=p.get('data', ''), ts=p.get('ts'), placar=p.get('placar', ''),
+                rounds=rounds, avisos=avisos, cobertura=cob, replay=rp is not None,
+                elenco=[dict(nome=n, steamid=el['sid'].get(n, ''), time=el['time'][n]) for n in el['time']],
+                ambiguos=sorted(el['ambiguos']), bots=sorted(el['bots']))
+
+
+def _posplant_fatos(rp, r, plant_t, xy, t_fim, crit):
+    """Fatos observados depois do plant, do ponto de vista dos CT (quem defende a bomba)."""
+    if not rp or not xy or xy[0] is None:
+        return dict(cobertura=False)
+    mpp = replaydata.m_por_px(rp)
+    ps = [p for (rr, p) in rp['quadros'] if rr == r]
+    ct = [p for p in ps if replaydata.time_no_round(rp, r, p) == 3]
+    trs = [p for p in ps if replaydata.time_no_round(rp, r, p) == 2]
+    if not ct:
+        return dict(cobertura=False)
+    fim = t_fim if t_fim is not None else plant_t + TEMPO_C4
+    dano = [a for a in rp['acertos'] if a[0] == r and a[1] is not None and plant_t <= a[1] <= fim + 0.01 and a[2] in ct and a[3] in trs]
+    min_d, vivos_fim, longe_fim, vivos_plant = None, 0, True, 0
+    for p in ct:
+        tr = [x for x in replaydata.trilha(rp, r, p) if x[0] >= plant_t - 0.01 and x[0] <= fim + 0.01]
+        vivo = [x for x in tr if x[3] is None or x[3] > 0]
+        if vivo and vivo[0][0] <= plant_t + 0.3:
+            vivos_plant += 1
+        for t, x, y, hp in vivo:
+            d = ((x - xy[0]) ** 2 + (y - xy[1]) ** 2) ** 0.5 * mpp
+            min_d = d if min_d is None or d < min_d else min_d
+        ult = vivo[-1] if vivo else None
+        if ult and ult[0] >= fim - 0.6:
+            vivos_fim += 1
+            d = ((ult[1] - xy[0]) ** 2 + (ult[2] - xy[1]) ** 2) ** 0.5 * mpp
+            if d < crit['raio_save_m']:
+                longe_fim = False
+    kills_ct = [e for e in rp['eventos'] if e['r'] == r and e['tipo'] == 'kill' and e['t'] is not None and plant_t <= e['t'] <= fim + 0.01]
+    return dict(cobertura=True, ct_vivos_plant=vivos_plant, ct_dano=round(sum(a[4] for a in dano)), ct_acertos=len(dano),
+                ct_min_dist_m=None if min_d is None else round(min_d, 1), ct_vivos_fim=vivos_fim, ct_longe_fim=bool(vivos_fim and longe_fim),
+                mortes_pos=len(kills_ct))
 
 
 def vivos_no_fim(rd):

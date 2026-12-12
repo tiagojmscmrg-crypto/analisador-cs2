@@ -1,38 +1,45 @@
 # IGL — arquitetura
 
-## Auditoria do que já existia (base reaproveitada)
-- **Leitura da demo**: `app/motor/leitor.py` lê a demo uma vez; `app/motor/debrief.py` gera `rp/deb_<k>.json` (tabelas `rounds_deb`, `kills_all`, `placar`, `economia`, `eco_jog`…).
-- **Replay**: `rp/rp_<k>.json` → `tabelas.replay_eventos` (colunar `c`/`v`: `r, t, tipo, x, y, a, v`). Usado para a posição do plant.
-- **Lugares**: `app/lugares.py` (`nome(radar, x, y)`) dá o bombsite A/B pela posição no radar.
-- **Servidor**: `app/servidor.py` (HTTP local, offline). Rotas `/api/...`.
-- **Painel**: `build/gerar_web.py` monta `web/index.html` com as abas (`ABAS`, `data-aba`); `abMostrar(aba)` troca de tela; `rpIrPara(r, t, k, pausa)` abre o Replay num instante.
-- **Visual HUD**: tokens em `web/recon.css` (amarelo de ação, CT azul, TR laranja, cantos retos, JetBrains Mono / Space Grotesk).
-- **Sobreposição encontrada**: a tela Estudar já calcula `estudo.situacoes` (vantagem numérica simplificada). Não foi removida; está registrada como candidata à unificação.
+## Base existente reaproveitada (auditoria da 0.1.44, sem mudanças)
+- Leitura da demo: `app/motor/leitor.py`; Debrief: `app/motor/debrief.py` → `rp/deb_<k>.json` (`rounds_deb`, `kills_all`, `placar`, `economia`, `eco_jog`, `neblina`…).
+- Replay: `rp/rp_<k>.json` → `quadros` (posição de cada jogador a cada 0,25 s, time no round, vida) e tabelas colunares (`replay_eventos`, `replay_tiros`, `replay_estado`, `replay_jogadores`, `replay_rounds`).
+- Radar: `/radar/<radar>.png` (1024×1024; `_lower` para andares inferiores); callouts em `window.CS_CALLOUTS` com os apelidos do jogador (`csNomeVis`).
+- Painel: `build/gerar_web.py`; `abMostrar(aba)`; `rpIrPara(r, t, k, pausa)`.
 
-Nada foi reescrito: o IGL é um módulo novo que só lê os arquivos já produzidos pela análise. Nenhuma reanálise é necessária.
+## Motor estatístico único — `app/estat/` (Fase 2.5)
+Uma fonte de verdade por indicador compartilhado:
 
-## Módulo novo
+| Módulo | O que decide | Quem usa |
+|---|---|---|
+| `ids.py` | identidade (nome normalizado → SteamID64 e time pelo elenco; ambíguos isolados; bots), presença por round pelo replay | IGL, correções de leitura, Estudar |
+| `trocas.py` | trade kill / trade death, janela, distribuição | IGL, `correcoes.corrige_troca` (Debrief, listas de trocas, todas as telas que leem `kills_all`), `debrief.py` (análises novas) |
+| `numerico.py` | estados numéricos do round | IGL, Estudar (`estudo.situacoes`) |
+| `economia.py` | classe de compra (pistol, eco, half, force, full) | IGL, `correcoes.corrige_compras` (Debrief, Economia e demais telas que leem `rounds_deb`/`economia`) |
+| `prop.py` | intervalo de Wilson 95% | todas as taxas do IGL, Playbook |
+
+As correções são aplicadas **na leitura** (`servidor._deb`): nenhuma partida precisa ser reanalisada e os valores gravados ficam preservados em `*_gravada`. A chave do cache inclui `igl_config.json`, então mudar a janela de troca ou os limites de compra atualiza todas as telas.
+
+## Módulo IGL — `app/igl/`
 ```
-app/igl/
-  __init__.py   modelos(partidas, pasta) e consulta(partidas, pasta, q) → JSON da API
-  confiab.py    metrica/taxa/indisponivel/evidencia; origem e confiança
-  rounds.py     modelo de round por partida (estados numéricos, mortes, plant, troca)
-  analise.py    filtros e indicadores (situações, conversões, tempo, pós-plant, economia, trades, visão geral)
-app/correcoes.py  correção de leitura de kills_all.troca para partidas antigas
-web/igl.js, web/igl.css  tela "IGL — Central estratégica"
+__init__.py    modelos, consulta (/api/igl), qualidade, api (/api/igl/<rota>)
+config.py      configurações persistidas (igl_config.json), validação, o que cada parâmetro invalida
+confiab.py     métrica auditável: origem, cobertura, n/num/den, IC de Wilson, confiança na interpretação
+rounds.py      modelo de round (usa app/estat) + fatos de pós-plant pelas posições do replay
+replaydata.py  leitura do rp_<k>.json (quadros, acertos, eventos), posição/trilha por jogador
+analise.py     indicadores: situações, vantagens (com quebras), tempo, pós-plant/retake, economia, matriz, trades
+playbook.py    estratégias, versões, lixeira, presets, rounds × estratégia, plano × execução, exportar/importar
+funcoes.py     funções dos jogadores (regras explícitas) e montagem da equipe
+snapshot.py    estado do round no instante t por perspectiva, checkpoints, antes/depois, exercícios (Academy)
 ```
+Arquivos do usuário: `igl_config.json` (+ `.anterior`), `playbook/estrategias.json`, `excluidas.json`, `rounds.json`, `funcoes.json` (cada um com `.anterior.json` antes de gravar), `academy/exercicios.json`.
 
-## Fluxo
-1. O painel chama `GET /api/igl?mapa=&lado=&ultimas=&de=&ate=`.
-2. `igl.consulta` monta (ou pega do cache) o modelo de cada partida, aplica os filtros e calcula os blocos.
-3. Cada indicador é um objeto `metrica` (valor, origem, método, n, num/den, confiança, limitações, evidências).
-4. `web/igl.js` desenha; "Ver evidências" abre a gaveta; "Abrir" chama `abMostrar('replay')` + `rpIrPara(r, t-5, k, true)`.
+## Cache e recálculo seletivo
+- Modelo de round: chave `(versão do algoritmo, partida, mtime do deb, mtime do rp, parâmetros de modelo)`. Parâmetros de modelo = janela de troca, critérios de retake, limites de compra. Mudar metas, fases, amostra mínima ou critérios de confiança não refaz modelos (só a leitura, a cada consulta).
+- Leitura de Debrief (`_deb`): chave inclui o mtime de `igl_config.json`.
+- Consulta completa no perfil de teste (10 partidas): ~0,6 s fria, ~0,06 s com cache.
 
-## Cache
-Em memória, chave `(VERSAO, partida, mtime do deb)`. Mudou o arquivo da partida ou a versão do módulo (`igl-1`), recalcula. Com 10 partidas / 201 rounds a consulta completa leva ~0,4 s.
+## Interface
+`web/igl.js` (telas de análise, dados e configurações) e `web/igl_playbook.js` (Playbook e funções), com `window.IGLCentral` compartilhando as peças (métrica, gaveta de evidências, tabelas). Estilos em `web/igl.css` e `web/igl_playbook.css`, mesma linguagem HUD.
 
-## Regras de projeto seguidas
-- Offline, sem login, sem leitura de memória do jogo, sem automação.
-- Nenhum valor desconhecido vira zero: `valor = None` → INDISPONÍVEL.
-- Sem viés de retrospecto: cada estado numérico é registrado no instante em que acontece, sem olhar o resultado para classificá-lo.
-- Radares, ícones e estética do mapa intactos.
+## Regras de projeto
+Offline, sem login, sem leitura de memória do jogo, sem automação; valor desconhecido nunca vira zero; sem viés de retrospecto; radares, ícones e estética do mapa intactos; nenhum dado fictício na interface (modelos de estratégia vêm marcados como "Modelo · experimental" e sem posições inventadas).

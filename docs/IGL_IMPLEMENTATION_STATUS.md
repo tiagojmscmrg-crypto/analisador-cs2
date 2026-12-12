@@ -1,18 +1,27 @@
-# IGL — estado da implementação (0.1.44)
+# IGL — estado da implementação (0.1.45)
 
-## Feito
-- Aba "IGL — Central estratégica" (barra lateral, grupo IGL) com navegação Análise (Visão geral, Situações numéricas, Tempo dos rounds, Pós-plant e retake, Economia, Trades e jogo coletivo) e Módulo (Status e próximas etapas).
-- Filtros mapa / lado / últimas N / período, guardados no navegador (`igl.prefs`).
-- API `/api/igl` e cache por partida.
-- Sistema de confiabilidade em todos os números (origem, confiança, amostra, método, limitações, versão).
-- Evidências: gaveta com os rounds; "Abrir" leva ao Replay 5 s antes.
-- Correção de `kills_all.troca` na análise nova e na leitura das partidas antigas.
+## Completo
+- **Motor estatístico único** (`app/estat`): troca, compra, estados numéricos, identidade e Wilson usados por IGL, Debrief, Estudar e pelas telas que leem `kills_all`, `rounds_deb` e `economia`.
+- **Identidade**: SteamID64 pelo elenco; Unicode normalizado; ambíguos isolados; bots; presença por round (saídas, entradas, reconexões) pelo replay. Sem reanálise.
+- **Trocas**: regra documentada, trade kills e trade deaths separados, janela 1–7 s ou personalizada, distribuição temporal, impacto da janela, casos fora da conta, evidências com os dois eventos.
+- **Vantagens**: 11 indicadores com num/den e IC, 3 tempos, distribuições, quebras por lado, momento, compra, mapa e bombsite.
+- **Pós-plant/retake**: taxas geral e de tentados, 5 classes, eliminação total, por bombsite e por situação no plant.
+- **Economia**: matriz compra × compra (5×5) com IC, conversões, tabela de origem de cada valor, diferença de equipamento em vitórias e derrotas.
+- **Configurações do IGL**: janela, metas, amostra e confiança, retake, compra, fases, jogador e equipe principal, mapas favoritos, apelidos de posições; restaurar padrão; recálculo só do que muda.
+- **Confiabilidade**: qualidade, observações, incerteza e interpretação separadas; prioridades "indicativas".
+- **Qualidade dos dados**: por partida (mortes identificadas, compra observada, pós-plant com posições, ambíguos, sem SteamID, avisos).
+- **Playbook**: biblioteca com filtros (mapa, lado, categoria, dificuldade, compra, tag, origem, busca, favoritas), criar, editar, duplicar, variação, excluir/recuperar, favoritos, histórico de versões com restauração, exportar/importar; presets gerais (TR D1–EC4, CT1–CT12) e playbook da Mirage (M01–M12, MC01–MC08) com posição inicial observada; editor no radar com 5 jogadores arrastáveis, trajetórias, setas, regiões, textos, marcas, utilitárias, etapas com relógio, linha do tempo, animação, andares, filtros por jogador/função/etapa; responsabilidades; rounds × estratégias; estatísticas por estratégia; planejamento × execução (trajetórias reais, diferenças, distância por etapa, Replay).
+- **Funções dos jogadores**: indicadores, função observada principal/secundária (TR e CT), sua definição, recomendada, pontos fortes e de melhoria, evidências, montagem da equipe.
+- **Preparação Academy**: snapshots sem futuro por perspectiva, checkpoints, antes/depois, exercícios ligados a demos.
 
-## Listado como indisponível (com motivo, na tela)
-Controle de mapa, utilitárias do time, regularidade, previsibilidade, adaptação, mudanças de estratégia, desempenho da equipe completa.
+## Parcial
+- Identidade nos eventos gravados continua por nome (resolvida pelo elenco); migração do núcleo para SteamID pendente.
+- KAST do Debrief/placar fora do motor único.
+- Perspectiva "jogador" aproximada pela do time.
+- Funções: limiares fixos (documentados), não editáveis; rotação CT por 3 instantes.
 
-## Não iniciado
-Fases 3 a 7 (playbook, editor, presets da Mirage, controle de mapa, simulador, IGL Score, coach, relatórios).
-
-## Verificado
-Ver `IGL_TEST_RESULTS.md`. Não testado no Windows instalado.
+## Pendente
+- Integração do Playbook com a aba "Execs e táticas"; Playbook e configurações no backup de "Meus dados".
+- Loss bonus e projeção econômica.
+- Fases 4, 5 (exceto a base do Academy), 6 e 7.
+- Todos os testes no Windows instalado (ver IGL_TEST_RESULTS.md).
