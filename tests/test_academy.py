@@ -108,7 +108,8 @@ def test_mesmo_comeco_futuros_diferentes_mesmo_conteudo():
         # a revelação só vem depois da resposta, e cada perfil revela o seu próprio futuro
         ra = academy.api('POST', 'academy/responder', {}, {'id': ea['id'], 'opcao': 'exec_a', 'justificativa': 'x'}, PA, a)['revelacao']
         rb = academy.api('POST', 'academy/responder', {}, {'id': eb['id'], 'opcao': 'exec_a'}, PB, b)['revelacao']
-        assert ra['ganhou'] is True and rb['ganhou'] is False and ra['coincide'] is True and rb['coincide'] is False
+        assert ra['ganhou'] is True and rb['ganhou'] is False and rb['coincide'] is False
+        assert ra['coincide'] is None and ra['acao_t_depois'] == 30.0, 'plant 30 s depois do corte fica fora do horizonte de comparação (20 s)'
         assert ra['rotulos']['Aliado 1'] == 'm1'
 
 

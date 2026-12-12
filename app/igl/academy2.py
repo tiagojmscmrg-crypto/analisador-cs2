@@ -66,8 +66,10 @@ def contexto(rd, t):
     mortes = [x for x in rd['mortes'] if x['t'] < t]
     conquistada = a > b and any(x['time_vitima'] == 'adv' for x in mortes) and a == 5 - sum(1 for x in mortes if x['time_vitima'] == 'meu')
     compra = rd.get('compra_meu') if t >= ac.FIM_COMPRA and not rd.get('compra_incerta') else None
+    e0 = (rd.get('estados') or [{}])[0]
+    inicial = not mortes and (e0.get('meu'), e0.get('adv')) == (a, b)   # o round já começou assim (saída/ausência de jogador)
     return dict(vivos=(a, b), situacao=f'{a}x{b}', plantada=plant, relogio=relogio, lado=rd['lado'], compra=compra, conquistada=conquistada,
-                abates_antes=len(mortes))
+                inicial=inicial, abates_antes=len(mortes))
 
 
 def passa_modalidade(mod, cx, dificuldades=None):
@@ -137,7 +139,7 @@ def candidatos(pasta, partidas, mod, metodo, resultado='cego', situacao='', conq
     return rounds, dif
 
 
-def escolher(pasta, partidas, mod, metodo='misto', resultado='cego', situacao='', conquistada=False, mapa='', lado='', rng=None, excluir=None):
+def escolher(pasta, partidas, mod, metodo='misto', resultado='cego', situacao='', conquistada=False, mapa='', lado='', rng=None, excluir=None, origem=''):
     """Escolhe (k, r, t, metodo_usado). Primeiro sorteia o round entre os que têm ao menos um corte válido, depois o
     corte dentro do round: rounds longos não pesam mais."""
     rng = rng or random.Random()
@@ -154,7 +156,9 @@ def escolher(pasta, partidas, mod, metodo='misto', resultado='cego', situacao=''
                 continue
             if situacao and cx['situacao'] != situacao:
                 continue
-            if conquistada and not cx['conquistada']:
+            if (conquistada or origem == 'conquistada') and not cx['conquistada']:
+                continue
+            if origem == 'inicial' and not cx['inicial']:
                 continue
             ok.append(t)
         if ok:
@@ -188,15 +192,16 @@ def nova(pasta, partidas, corpo):
     recentes = {(x['partida'], x['r']) for x in ac._le(pasta)[-30:]}
     if corpo.get('semelhantes'):
         return _semelhante(pasta, partidas, mod, metodo, tl, corpo, recentes)
+    orig = corpo.get('origem_situacao') if corpo.get('origem_situacao') in ('conquistada', 'inicial') else ''
     esc = escolher(pasta, partidas, mod_ef, metodo, resultado, corpo.get('situacao') or '', bool(corpo.get('conquistada')), corpo.get('mapa') or '',
-                   corpo.get('lado') or '', excluir=recentes) or escolher(pasta, partidas, mod_ef, metodo, resultado, corpo.get('situacao') or '',
-                                                                             bool(corpo.get('conquistada')), corpo.get('mapa') or '', corpo.get('lado') or '')
+                   corpo.get('lado') or '', excluir=recentes, origem=orig) or escolher(pasta, partidas, mod_ef, metodo, resultado, corpo.get('situacao') or '',
+                                                                                        bool(corpo.get('conquistada')), corpo.get('mapa') or '', corpo.get('lado') or '', origem=orig)
     if not esc:
         return dict(erro='Nenhum momento das suas demos se encaixa nesta modalidade e nestes filtros. Tente outra modalidade, outro mapa ou "Todas as situações".')
     k, r, t, usado = esc
     extra = dict(modalidade=mod, tipo=_tipo(pasta, k, r), sessao=corpo.get('sessao'),
                  selecao=dict(metodo=usado, pedido=metodo, modalidade_efetiva=mod_ef, resultado=resultado, revela_resultado=resultado != 'cego',
-                              situacao=corpo.get('situacao') or '', conquistada=bool(corpo.get('conquistada'))))
+                              situacao=corpo.get('situacao') or '', conquistada=bool(corpo.get('conquistada')), origem_situacao=orig))
     out = ac.criar(pasta, partidas, k, r, t, 'automatico', tl, extra)
     if not out.get('erro') and corpo.get('sessao'):
         _sessao_add(pasta, corpo['sessao'], out['id'], mod)
@@ -697,7 +702,8 @@ def evolucao(pasta):
                 menos_treinadas=[MODALIDADES[k] for k in MODALIDADES if k not in cat and k != 'desafio_aleatorio'][:5],
                 por_tipo=dict(primeira=tipos.get('primeira', 0), inedita=tipos.get('inedita', 0), revisao=tipos.get('revisao', 0), semelhante=tipos.get('semelhante', 0)),
                 selecao_revela_resultado=sum(1 for x in resp if (x.get('selecao') or {}).get('revela_resultado')),
-                retencao_objetiva=retencao, memoria_evolucao=mem[-30:], revisoes_pendentes=rv['pendentes'],
+                retencao_objetiva=retencao, memoria_evolucao=mem[-30:], revisoes_pendentes=rv['pendentes'], por_modalidade=cat,
+                ultimo=max([x.get('respondida') or '' for x in resp] + [m.get('respondida') or '' for m in ms] or ['']),
                 rating='Em calibração', calibracao='Matriz de calibração (confiança × acerto) indisponível: as decisões ainda não têm avaliação validada. A confiança fica registrada para quando houver.',
                 aviso='Revisões ficam separadas e não contam como progresso estratégico. Nenhuma nota é atribuída às decisões.')
 

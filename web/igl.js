@@ -27,7 +27,15 @@
   // ---------- esqueleto ----------
   raiz.replaceChildren();
   const barra = el('div', 'igl-filtros'); const corpo = el('div', 'igl-corpo'); const nav = el('nav', 'igl-nav'); const area = el('div', 'igl-area');
-  corpo.append(nav, area); raiz.append(barra, corpo);
+  corpo.append(nav, area);
+  // telas estreitas: filtros e telas do IGL recolhidos atrás de dois botões
+  const mob = el('div', 'igl-mob');
+  const bFil = el('button', 'igl-mb', 'Filtros'); bFil.type = 'button'; bFil.setAttribute('aria-expanded', 'false');
+  const bNav = el('button', 'igl-mb', 'Telas do IGL'); bNav.type = 'button'; bNav.setAttribute('aria-expanded', 'false');
+  bFil.onclick = () => { const v = !barra.classList.contains('aberto'); barra.classList.toggle('aberto', v); bFil.setAttribute('aria-expanded', String(v)); };
+  bNav.onclick = () => { const v = !nav.classList.contains('aberto'); nav.classList.toggle('aberto', v); bNav.setAttribute('aria-expanded', String(v)); };
+  mob.append(bNav, bFil);
+  raiz.append(mob, barra, corpo);
   const gaveta = el('aside', 'igl-gaveta'); gaveta.hidden = true; document.body.append(gaveta);
 
   function sel(rot, chave, ops, dica) {
@@ -56,11 +64,12 @@
   }
   function montaNav() {
     nav.replaceChildren();
+    const at = GRUPOS.flatMap(([, its]) => its).find(([k]) => k === pref.aba); bNav.textContent = '☰ ' + (at ? at[1] : 'Telas do IGL');
     for (const [g, itens] of GRUPOS) {
       nav.append(el('div', 'igl-ng', g));
       for (const [k, t] of itens) {
         const b = el('button', 'igl-ni' + (pref.aba === k ? ' on' : ''), t); b.type = 'button';
-        b.onclick = () => { pref.aba = k; salva(); montaNav(); desenha(); };
+        b.onclick = () => { pref.aba = k; salva(); nav.classList.remove('aberto'); bNav.setAttribute('aria-expanded', 'false'); montaNav(); desenha(); };
         nav.append(b);
       }
     }
@@ -224,7 +233,8 @@
           bt.append(el('b', null, Math.round(tx) + '%'), el('small', null, `${c.v}/${c.n}`));
           bt.title = `${a}x${b}: ${c.n} round(s), ${c.v} vitória(s). Surgiu em média aos ${c.t_medio} s do round.` + (c.n_inicio ? ` Inclui ${c.n_inicio} round(s) que já começaram ${a}x${b} (saída ou ausência de jogador; ${c.v_inicio} vitória[s]).` : '');
           if (c.n_inicio) bt.append(el('i', 'igl-ini', `${c.n_inicio} desde o início`));
-          bt.onclick = () => abreEvid(`${a}x${b}`, c.evidencias, 'Rounds em que o estado apareceu (primeira vez no round).');
+          bt.onclick = (ev) => { ev.stopPropagation(); menuCelula(bt, a, b, c); };
+          bt.setAttribute('aria-haspopup', 'menu');
         }
         if (a === b) bt.classList.add('diag');
         grade.append(bt);
@@ -232,6 +242,62 @@
     }
     w.append(grade, bloco('Conversão e recuperação', D.indicadores));
     return w;
+  }
+
+  // ---------- matriz × Academy: cada célula vira estudo ou treino ----------
+  function menuCelula(bt, a, b, c) {
+    document.querySelectorAll('.igl-cm').forEach((x) => x.remove());
+    const m = el('div', 'igl-cm'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', `Situação ${a}x${b}`);
+    const ev = c.evidencias || [];
+    const conq = ev.filter((e) => !e.inicio), ini = ev.filter((e) => e.inicio);
+    m.append(el('b', 'igl-cmt', `${a}x${b} · ${c.n} round(s)`));
+    m.append(el('p', 'igl-cmn', `Conquistado durante o round: ${c.n - (c.n_inicio || 0)} · desde o início: ${c.n_inicio || 0}`));
+    const it = (t, fn, d) => { const x = el('button', 'igl-cmi', t); x.type = 'button'; x.setAttribute('role', 'menuitem'); if (d) x.title = d; x.onclick = (e2) => { e2.stopPropagation(); m.remove(); fn(); }; m.append(x); return x; };
+    const met = 'Rounds em que o estado apareceu (primeira vez no round).';
+    it('Ver rounds', () => abreEvid(`${a}x${b}`, ev, met));
+    it('Ver vitórias', () => abreEvid(`${a}x${b} · vitórias`, ev.filter((e) => e.ganhou), met));
+    it('Ver derrotas', () => abreEvid(`${a}x${b} · derrotas`, ev.filter((e) => e.ganhou === false), met));
+    it('Comparar rounds', () => comparaCelula(a, b, ev));
+    if (ini.length) it('Ver só os que começaram assim', () => abreEvid(`${a}x${b} · desde o início`, ini, 'Rounds que já começaram com esta situação (saída ou ausência de jogador).'));
+    m.append(el('span', 'igl-cms', 'Treino cego (o resultado só aparece depois da resposta)'));
+    const treina = (origem) => { if (window.IGLCentral) window.IGLCentral.irPara('academy'); setTimeout(() => window.IGLAcademy && window.IGLAcademy.iniciarSituacao(`${a}x${b}`, origem), 80); };
+    if (conq.length) it('Criar treinamento: conquistado no round', () => treina('conquistada'), 'Momentos depois que a situação surgiu por abates no round');
+    if (ini.length) it('Criar treinamento: desde o início', () => treina('inicial'), 'Rounds que começaram nesta situação');
+    if (conq.length && ini.length) it('Criar treinamento: os dois', () => treina(''));
+    it('Estudar situações semelhantes', () => { if (window.IGLCentral) window.IGLCentral.irPara('academy'); setTimeout(() => window.IGLAcademy && window.IGLAcademy.iniciarSituacao('', '', a > b ? 'vantagens' : a < b ? 'desvantagens' : 'decisao_rapida'), 80); },
+      a > b ? 'Treino com outras situações de vantagem numérica' : a < b ? 'Treino com outras situações de desvantagem numérica' : 'Treino com situações de igualdade e outras');
+    it('Adicionar aos favoritos', () => {
+      let L = []; try { L = JSON.parse(localStorage.getItem('igl.situacoes.fav') || '[]'); } catch (e) { L = []; }
+      if (!L.some((x) => x.situacao === `${a}x${b}`)) L.unshift({ situacao: `${a}x${b}`, origem: '' });
+      try { localStorage.setItem('igl.situacoes.fav', JSON.stringify(L.slice(0, 20))); } catch (e) { /* */ }
+    });
+    m.append(el('p', 'igl-cmn', 'Pista inevitável: a taxa de vitória da célula sugere o desfecho provável em situações extremas.'));
+    document.body.append(m);
+    const r = bt.getBoundingClientRect(); const W = Math.min(280, window.innerWidth - 16); m.style.width = W + 'px';
+    m.style.left = Math.max(8, Math.min(window.innerWidth - W - 8, r.left)) + 'px';
+    const h = Math.min(m.offsetHeight, window.innerHeight - 16);
+    let top = r.bottom + 6 + h > window.innerHeight ? r.top - h - 6 : r.bottom + 6; top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+    m.style.top = top + 'px';
+    m.querySelector('.igl-cmi').focus();
+    const fecha = (e) => { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('click', fecha, true); } };
+    setTimeout(() => document.addEventListener('click', fecha, true), 0);
+    m.addEventListener('keydown', (e) => { if (e.key === 'Escape') { m.remove(); bt.focus(); } });
+  }
+  function comparaCelula(a, b, ev) {
+    const g = abreGaveta(`${a}x${b} · vitórias × derrotas`);
+    const cols = el('div', 'igl-cmp');
+    [['Vitórias', ev.filter((e) => e.ganhou)], ['Derrotas', ev.filter((e) => e.ganhou === false)]].forEach(([t, xs]) => {
+      const c = el('div'); const ts = xs.map((e) => e.t || 0);
+      c.append(el('h3', null, `${t} (${xs.length})`), el('p', 'igl-nota', xs.length ? `Surgiu em média aos ${mm(ts.reduce((s1, x) => s1 + x, 0) / ts.length)} do relógio.` : 'Nenhum round.'));
+      xs.slice().reverse().forEach((e) => {
+        const p = D.partidas.find((x) => x.partida === e.partida);
+        const it = el('div', 'igl-gi'); it.append(el('span', 'igl-gk', `${p ? p.mapa + ' ' + p.data : '#' + e.partida} · R${e.r}`), el('span', 'igl-gtx', e.inicio ? 'desde o início' : `aos ${mm(e.t || 0)}`));
+        const bt = el('button', 'igl-ab', 'Abrir'); bt.type = 'button'; bt.onclick = () => { if (window.abMostrar) window.abMostrar('replay'); setTimeout(() => window.rpIrPara && window.rpIrPara(e.r, Math.max(0, (e.t || 0) - 5), e.partida, true), 60); };
+        it.append(bt); c.append(it);
+      });
+      cols.append(c);
+    });
+    g.append(cols);
   }
 
   function telaTempo() {
@@ -274,7 +340,7 @@
     return w;
   }
   const pct = (t) => Math.max(0, Math.min(100, 100 * t / 115));
-  const mm = (t) => { const s = Math.max(0, Math.round(115 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const mm = (t) => { const s = Math.max(0, Math.ceil(+(115 - t).toFixed(6))); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
   function tabelaGrupos(titulo, G, nota) {
     const s = el('section', 'igl-bl'); s.append(el('h3', null, titulo)); if (nota) s.append(el('p', 'igl-nota', nota));
@@ -461,7 +527,8 @@
       ['Fase 2 — Análises fundamentais', 'concluída', 'Situações numéricas, conversão e recuperação, tempo dos rounds, pós-plant e retake, economia, trades e visão geral com prioridades.'],
       ['Fase 2.5 — Confiabilidade e aprofundamento estatístico', 'concluída', 'Motor estatístico único (troca, compra, estados numéricos) usado por IGL, Debrief e Estudar; identidade por SteamID64 com nomes ambíguos isolados; presença por round (saídas e reconexões); janela de troca configurável com distribuição e impacto; vantagens aprofundadas com quebras; retake tentado, abandonado e inconclusivo; matriz econômica; intervalo de Wilson; configurações do IGL; validação independente com as partidas reais.'],
       ['Fase 3 — Playbook e presets', 'concluída', 'Biblioteca (criar, editar, duplicar, variação, excluir/recuperar, favoritos, tags, versões, exportar/importar), modelos gerais e playbook inicial da Mirage, editor tático no radar (5 jogadores, trajetórias, setas, regiões, textos, utilitárias, etapas com relógio e animação, andares), responsabilidades, rounds × estratégias com estatísticas, planejamento × execução e funções dos jogadores. Integração com a aba Execs: pendente.'],
-      ['Fase 4 — Inteligência tática', 'pendente', 'Controle de mapa, leitura adversária, previsibilidade e mid-round calling.'],
+      ['Fase 4 — Inteligência tática', 'em andamento', 'Feito: regiões táticas com editor, controle de mapa, mapas de calor, padrões do adversário, previsibilidade, ritmo. Pendente: altura (Z), tick e SteamID nas demos novas, linha de visão, regiões de Overpass e Train, mid-round calling.'],
+      ['IGL Academy (seção 34)', 'em andamento', 'Disponível: decisão rápida, análise profunda, round completo, revisão das suas partidas, memória tática e leitura de mapa, revisão espaçada, reflexão e evolução, modo imersivo, treino a partir da matriz. No roteiro: desafio profissional, simulação competitiva, treinamento econômico dedicado, avaliação validada (rubrica) e calibração da confiança.'],
       ['Fase 5 — Desenvolvimento do IGL e IGL Academy', 'preparada', 'Snapshots sem informação futura (espectador, time, jogador), checkpoints de decisão, antes/depois de um evento e exercícios ligados a demos já existem na API (/api/igl/snapshot). Simulador, avaliação, rating, treino adaptativo e as demais 15 subseções da seção 34 continuam planejados no roadmap.'],
       ['Fase 6 — Assistente', 'pendente', 'IGL Coach sobre os dados calculados, com evidências clicáveis e relatórios.'],
       ['Fase 7 — Refinamento', 'pendente', 'Testes no Windows instalado, desempenho e documentação final.'],

@@ -15,6 +15,7 @@ Sem pontuação: categoria "Estudo livre" (34.15), comparação só descritiva (
 Limite: o programa é local; o segredo de cada tentativa fica no arquivo do Academy, que o próprio usuário pode abrir.
 """
 import json
+import math
 import os
 import random
 import time
@@ -126,8 +127,19 @@ def momentos(rd):
 
 # ---------------------------------------------------------------- estado no corte (lista permitida)
 def _mm(s):
-    s = max(0, int(round(s)))
+    """Relógio m:ss com a mesma regra do Replay 2D (e do HUD do jogo): segundos restantes arredondados para CIMA.
+    Ex.: 87,6 s restantes = 1:28; 87,0 s = 1:27. Os cálculos usam o tempo exato (0,01 s nos eventos, 0,25 s nas posições)."""
+    s = max(0, int(math.ceil(round(s, 6))))
     return f'{s // 60}:{s % 60:02d}'
+
+
+def relogio_em(rd, tt):
+    """(segundos restantes, texto, tipo) no instante tt: relógio do round ou, depois do plant, tempo até a C4 explodir."""
+    if rd.get('plant_t') is not None and rd['plant_t'] < tt:
+        rest = TEMPO_C4 - (tt - rd['plant_t'])
+        return rest, _mm(rest), 'bomba'
+    rest = TEMPO_ROUND - tt
+    return rest, _mm(rest), 'round'
 
 
 def _neblina(pasta, k):
@@ -164,65 +176,60 @@ def estado_no_corte(pasta, partidas, k, r, t, rotulo_seed=None):
         else:
             ib += 1
             rot[nome] = f'Adversário {ib}'
-    mortos = {x['vitima']: x['t'] for x in rd['mortes'] if x['t'] < t}
-    aliados, advs = [], []
-    for p in ps:
-        nome = rp['nomes'].get(p, '')
-        meu = el.get(nome, {}).get('time') == 'meu'
-        vivo = nome not in mortos
-        pos = replaydata.posicao_antes(rp, int(r), p, t)
-        if meu:
-            st = replaydata.estado_antes(rp, int(r), p, t) if vivo else None
-            aliados.append(dict(rotulo=rot[nome], voce=nome == eu, vivo=vivo, x=pos[0] if pos and vivo else None, y=pos[1] if pos and vivo else None,
-                                vida=pos[3] if pos and vivo else 0, arma=(st or {}).get('arma') or None, inventario=(st or {}).get('inventario') or [],
-                                colete=bool((st or {}).get('colete')), capacete=bool((st or {}).get('capacete')), kit=bool((st or {}).get('kit')),
-                                c4=bool((st or {}).get('c4')), dinheiro=(st or {}).get('dinheiro')))
-        else:
-            item = dict(rotulo=rot[nome], vivo=vivo, conhecimento='desconhecido', x=None, y=None, visto_relogio=None, idade_s=None)
-            if vivo:
-                iv = [(a, min(b, t)) for a, b in neb.get((int(r), nome), []) if a < t]
-                agora = any(a < t <= b + 0.26 for a, b in neb.get((int(r), nome), []) if a < t and b >= t - 0.26)
-                if agora and pos:
-                    item.update(conhecimento='visto agora', x=pos[0], y=pos[1])
-                elif iv:
-                    tv = max(b for a, b in iv)
-                    pv = replaydata.posicao_antes(rp, int(r), p, tv + 1e-3)
-                    if pv:
-                        item.update(conhecimento='última posição vista', x=pv[0], y=pv[1], visto_relogio=_mm(TEMPO_ROUND - tv), idade_s=round(t - tv, 1))
-            advs.append(item)
-    feed = [dict(relogio=_mm(TEMPO_ROUND - x['t']), matador=rot.get(x['matador'], 'mundo') if x['matador'] else 'mundo', vitima=rot.get(x['vitima'], '?'),
-                 troca=bool(x['troca'])) for x in rd['mortes'] if x['t'] < t]
-    plantada = rd['plant_t'] is not None and rd['plant_t'] < t
-    relogio = (TEMPO_C4 - (t - rd['plant_t'])) if plantada else (TEMPO_ROUND - t)
+    def instante(tt):
+        """Estado visto pelo time em tt (tt <= t): só eventos e quadros ANTES de tt; a visibilidade é cortada em tt."""
+        mortos = {x['vitima']: x['t'] for x in rd['mortes'] if x['t'] < tt}
+        aliados, advs, pos_q = [], [], []
+        for p in ps:
+            nome = rp['nomes'].get(p, '')
+            meu = el.get(nome, {}).get('time') == 'meu'
+            vivo = nome not in mortos
+            pos = replaydata.posicao_antes(rp, int(r), p, tt)
+            if meu:
+                st = replaydata.estado_antes(rp, int(r), p, tt) if vivo else None
+                yaw = replaydata.yaw_antes(rp, int(r), p, tt) if vivo else None
+                aliados.append(dict(rotulo=rot[nome], voce=nome == eu, vivo=vivo, x=pos[0] if pos and vivo else None, y=pos[1] if pos and vivo else None,
+                                    vida=pos[3] if pos and vivo else 0, arma=(st or {}).get('arma') or None, inventario=(st or {}).get('inventario') or [],
+                                    colete=bool((st or {}).get('colete')), capacete=bool((st or {}).get('capacete')), kit=bool((st or {}).get('kit')),
+                                    c4=bool((st or {}).get('c4')), dinheiro=(st or {}).get('dinheiro'), yaw=yaw))
+                if vivo and pos:
+                    pos_q.append([rot[nome], round(pos[0], 1), round(pos[1], 1), 'a'])
+            else:
+                item = dict(rotulo=rot[nome], vivo=vivo, conhecimento='desconhecido', x=None, y=None, visto_relogio=None, idade_s=None)
+                if vivo:
+                    ivs = [(a_, min(b_, tt)) for a_, b_ in neb.get((int(r), nome), []) if a_ < tt]
+                    agora = any(a_ < tt <= b_ + 0.26 for a_, b_ in neb.get((int(r), nome), []) if a_ < tt and b_ >= tt - 0.26)
+                    if agora and pos:
+                        item.update(conhecimento='visto agora', x=pos[0], y=pos[1])
+                        pos_q.append([rot[nome], round(pos[0], 1), round(pos[1], 1), 'v'])
+                    elif ivs:
+                        tv = max(b_ for a_, b_ in ivs)
+                        pv = replaydata.posicao_antes(rp, int(r), p, tv + 1e-3)
+                        if pv:
+                            item.update(conhecimento='última posição vista', x=pv[0], y=pv[1], visto_relogio=relogio_em(rd, tv)[1], idade_s=round(tt - tv, 1))
+                advs.append(item)
+        feed = [dict(relogio=relogio_em(rd, x['t'])[1], matador=rot.get(x['matador'], 'mundo') if x['matador'] else 'mundo', vitima=rot.get(x['vitima'], '?'),
+                     troca=bool(x['troca'])) for x in rd['mortes'] if x['t'] < tt]
+        rest, txt, tipo = relogio_em(rd, tt)
+        plantada = tipo == 'bomba'
+        return dict(t_rel=round(tt - t, 2), relogio=round(rest, 2), relogio_txt=txt, relogio_tipo=tipo, vivos=list(_vivos_antes(rd, tt)), aliados=aliados,
+                    adversarios=advs, abates=feed, pos=pos_q,
+                    c4=dict(plantada=plantada, site=rd['site'] if plantada else None,
+                            com_aliado=any(a['c4'] for a in aliados) if rd['lado'] == 'TR' and not plantada else None))
+    agora = instante(t)
+    aliados, advs, feed = agora['aliados'], agora['adversarios'], agora['abates']
+    relogio = agora['relogio']
     if t >= FIM_COMPRA and not rd.get('compra_incerta'):
         compra = rd['compra_meu']
     else:
         compra = None
     vivos = _vivos_antes(rd, t)
-    # revisão dos 5 s anteriores ao corte: aliados sempre, adversários só enquanto vistos pelo time
-    rev = []
-    for i in range(10, 0, -1):
-        tt = t - i * 0.5
-        if tt < 0:
-            continue
-        q = []
-        for p in ps:
-            nome = rp['nomes'].get(p, '')
-            if nome in mortos and mortos[nome] < tt:
-                continue
-            pos = replaydata.posicao_antes(rp, int(r), p, tt)
-            if not pos:
-                continue
-            if el.get(nome, {}).get('time') == 'meu':
-                q.append([rot[nome], round(pos[0], 1), round(pos[1], 1), 'a'])
-            elif any(a < tt <= b + 0.26 for a, b in neb.get((int(r), nome), []) if a < t):
-                q.append([rot[nome], round(pos[0], 1), round(pos[1], 1), 'v'])
-        rev.append(dict(relogio=_mm((TEMPO_C4 - (tt - rd['plant_t'])) if (rd['plant_t'] is not None and rd['plant_t'] < tt) else TEMPO_ROUND - tt), pos=q))
+    # revisão dos 5 s anteriores: o estado COMPLETO de cada quadro (posições, vida, vivos, equipamento, abates, última
+    # informação e a idade dela), calculado no próprio quadro e nunca depois do corte
+    rev = [instante(t - i * 0.5) for i in range(10, 0, -1) if t - i * 0.5 >= 0]
     lado = rd['lado']
     return dict(mapa=m['mapa'], radar=rp.get('radar'), lado=lado, round=rd['r'], placar_corte=rd.get('placar_antes') or '',
-                relogio=round(relogio, 1), relogio_txt=_mm(relogio), relogio_tipo='bomba' if plantada else 'round',
-                c4=dict(plantada=plantada, site=rd['site'] if plantada else None,
-                        com_aliado=any(a['c4'] for a in aliados) if lado == 'TR' and not plantada else None),
+                relogio=round(relogio, 1), relogio_txt=agora['relogio_txt'], relogio_tipo=agora['relogio_tipo'], c4=agora['c4'], t_rel=0.0,
                 vivos=list(vivos), aliados=aliados, adversarios=advs, abates=feed, compra_time=compra,
                 compra_aviso=None if compra else ('tempo de compra ainda aberto no corte' if t < FIM_COMPRA else 'compra incerta: as leituras do jogo divergem'),
                 revisao=rev, perspectiva='time', _rotulos={v: k for k, v in rot.items()},
@@ -260,19 +267,100 @@ def revelacao(pasta, partidas, tent):
     seq.sort(key=lambda e: e['t'])
     if rd['t_fim'] is not None:
         seq.append(dict(t=rd['t_fim'], relogio='', tipo='fim', texto=f"Fim do round: {'seu time venceu' if rd['ganhou'] else 'seu time perdeu'} ({ROT_MOTIVO.get(rd['motivo'], rd['motivo'] or '—')})"))
-    # ação observada do time (descritiva) e comparação com a escolha
+    # ação observada do time (descritiva) e comparação com a escolha, só dentro do horizonte
     obs, coincide = _observado(rd, t), None
     op = tent['resposta'].get('opcao')
     mapa_obs = {'exec_a': 'plant_A', 'exec_b': 'plant_B', 'save': 'save'}
-    if op in mapa_obs and obs['codigo']:
+    longe = obs.get('t') is not None and obs['t'] - t > HORIZONTE
+    if op in mapa_obs and obs['codigo'] and not longe:
         coincide = obs['codigo'] == mapa_obs[op]
     p = next((x for x in partidas if int(x['partida']) == int(k)), {})
+    try:
+        det = _detalhe_pos_corte(pasta, k, m, rd, t, tent.get('rotulos') or {})
+    except Exception as e:  # o detalhe nunca derruba a revelação
+        det = dict(periodos=[], consequencias=None, novas_informacoes=[], erro_detalhe=str(e))
     return dict(disponivel=True, partida=k, r=r, t=t, mapa=m['mapa'], data=p.get('data', ''), placar_final=p.get('placar', ''),
                 ganhou=rd['ganhou'], motivo=ROT_MOTIVO.get(rd['motivo'], rd['motivo']), sequencia=seq, rotulos=tent.get('rotulos') or {}, observado=obs['texto'], coincide=coincide,
                 comparacao=('A sua escolha coincide com o que o time fez.' if coincide else
                             'A sua escolha é diferente do que o time fez. Uma decisão diferente da demo não é necessariamente um erro.' if coincide is False else
-                            'Não há como comparar esta escolha automaticamente com a demo: veja a sequência real.'),
+                            (f"Sem comparação automática: o evento registrado aconteceu {round(obs['t'] - t)} s depois do corte, tempo demais para ligá-lo a esta decisão. Veja o desenvolvimento por períodos." if longe else
+                             'Não há como comparar esta escolha automaticamente com a demo: veja a sequência real.')),
+                horizonte_s=HORIZONTE, acao_t_depois=round(obs['t'] - t, 1) if obs.get('t') is not None else None, **det,
                 aviso='Comparação descritiva: não há avaliação nem nota (sem rubrica validada). O resultado do round não diz se a decisão era boa.')
+
+
+HORIZONTE = 20.0   # s: uma ação do time mais de 20 s depois do corte não é atribuída à decisão do corte
+PERIODOS = [(0, 5, 'Primeiros 5 s'), (5, 10, 'De 5 a 10 s'), (10, 20, 'De 10 a 20 s'), (20, 40, 'De 20 a 40 s'), (40, 999, 'Depois de 40 s')]
+
+
+def _detalhe_pos_corte(pasta, k, m, rd, t, rotulos):
+    """Desenvolvimento do round depois do corte, em períodos, só com fatos da demo (abates, plant, desarme, adversários
+    vistos pela primeira vez depois do corte, deslocamento do time). Nada é avaliado."""
+    from . import regioes as reg
+    rp = replaydata.carrega(pasta, k)
+    rot = {v: kk for kk, v in rotulos.items()}   # nome -> rótulo
+    nm = lambda n: f"{rot[n]} ({n})" if n in rot else (n or 'mundo')  # noqa: E731
+    idx = reg.indice(pasta, rp.get('radar')) if rp else []
+    nome_reg = {z[1]: z[4]['nome'] for z in idx}
+    zonas = reg.zonas_macro(idx) if idx else {}
+    onde = lambda x, y: nome_reg.get(reg.localizar(idx, x, y)) if idx else None  # noqa: E731
+    pidx = {rp['nomes'].get(p, ''): p for (rr, p) in rp['quadros'] if rr == rd['r']} if rp else {}
+    el = {x['nome']: x['time'] for x in m['elenco']}
+    ev = []
+    for x in rd['mortes']:
+        if x['t'] >= t:
+            pos = replaydata.posicao_antes(rp, rd['r'], pidx[x['vitima']], x['t']) if rp and x['vitima'] in pidx else None
+            ev.append(dict(t=x['t'], tipo='abate', lado=x['time_vitima'], fato=True,
+                           texto=f"{nm(x['matador'])} eliminou {nm(x['vitima'])}" + (' (troca)' if x['troca'] else '') + (f" · {onde(pos[0], pos[1])}" if pos and onde(pos[0], pos[1]) else '')))
+    if rd['plant_t'] is not None and rd['plant_t'] >= t:
+        ev.append(dict(t=rd['plant_t'], tipo='plant', fato=True, texto=f"C4 plantada{' no ' + rd['site'] if rd['site'] else ''}"))
+    if rd.get('defuse_t') is not None and rd['defuse_t'] >= t:
+        ev.append(dict(t=rd['defuse_t'], tipo='defuse', fato=True, texto='C4 desarmada'))
+    novas = []
+    from .snapshot import _neblina
+    neb = _neblina(pasta, k)
+    mortes = {x['vitima']: x['t'] for x in rd['mortes']}
+    for n, p in pidx.items():
+        if el.get(n) == 'meu':
+            continue
+        ivs = sorted(a for a, b in neb.get((rd['r'], n), []) if a >= t and a < mortes.get(n, 1e9))
+        if ivs:
+            a = ivs[0]
+            pos = replaydata.posicao_antes(rp, rd['r'], p, a + 0.3)
+            novas.append(dict(t=a, tipo='info', fato=True, texto=f"{nm(n)} visto pelo seu time" + (f" em {onde(pos[0], pos[1])}" if pos and onde(pos[0], pos[1]) else '')))
+    ev += novas
+    ev.sort(key=lambda e: e['t'])
+    for e in ev:
+        e['depois_s'] = round(e['t'] - t, 1)
+        e['relogio'] = relogio_em(rd, e['t'])[1]
+    fim = rd['t_fim'] if rd['t_fim'] is not None else t
+    periodos = []
+    for a, b, nome in PERIODOS:
+        if t + a > fim:
+            break
+        es = [e for e in ev if a <= e['depois_s'] < b]
+        vv = _vivos_antes(rd, min(t + b, fim + 0.01))
+        periodos.append(dict(nome=nome, de=a, ate=b if b < 999 else round(fim - t, 1), eventos=es, vivos_ao_fim=list(vv),
+                             relogio_fim=relogio_em(rd, min(t + b, fim))[1]))
+    # consequências imediatas: o que mudou nos 10 s seguintes (fatos)
+    cons = None
+    if rp:
+        mpp = replaydata.m_por_px(rp)
+        movs = []
+        for n, p in pidx.items():
+            if el.get(n) != 'meu' or mortes.get(n, 1e9) < t:
+                continue
+            a0 = replaydata.posicao_antes(rp, rd['r'], p, t)
+            t1 = min(t + 10, mortes.get(n, 1e9) - 0.01, fim)
+            a1 = replaydata.posicao_antes(rp, rd['r'], p, t1)
+            if a0 and a1:
+                z0 = zonas.get(reg.localizar(idx, a0[0], a0[1])) if idx else None
+                z1 = zonas.get(reg.localizar(idx, a1[0], a1[1])) if idx else None
+                movs.append(dict(jogador=nm(n), metros=round(math.hypot(a1[0] - a0[0], a1[1] - a0[1]) * mpp, 1), de=onde(a0[0], a0[1]), para=onde(a1[0], a1[1]),
+                                 zona_de=z0, zona_para=z1, ate_s=round(t1 - t, 1)))
+        cons = dict(eventos=[e for e in ev if e['depois_s'] < 10], vivos_10s=list(_vivos_antes(rd, min(t + 10, fim + 0.01))), deslocamentos=movs,
+                    nota='Deslocamento em linha reta entre o corte e 10 s depois (ou a morte/fim do round). Zonas e regiões vêm do cadastro de regiões.')
+    return dict(periodos=periodos, consequencias=cons, novas_informacoes=novas, eventos_pos=ev)
 
 
 def _observado(rd, t):
@@ -282,12 +370,12 @@ def _observado(rd, t):
         if rd['plant_t'] is not None and rd['plant_t'] < t:
             return dict(codigo=None, texto=f'A C4 já estava plantada{onde}.')
         if rd['plant_t'] is not None:
-            return dict(codigo=f"plant_{rd['site']}" if rd['site'] in ('A', 'B') else None, texto=f"O time plantou{onde} aos {_mm(TEMPO_ROUND - rd['plant_t'])}.")
+            return dict(codigo=f"plant_{rd['site']}" if rd['site'] in ('A', 'B') else None, texto=f"O time plantou{onde} aos {_mm(TEMPO_ROUND - rd['plant_t'])}.", t=rd['plant_t'])
         if rd['motivo'] in ('time_ran_out', 'target_saved') and rd['estados'][-1]['meu'] > 0:
-            return dict(codigo='save', texto='O time não plantou e o tempo acabou com jogadores vivos (save ou falta de tempo: a demo não diz qual).')
+            return dict(codigo='save', texto='O time não plantou e o tempo acabou com jogadores vivos (save ou falta de tempo: a demo não diz qual).', t=rd['t_fim'])
         return dict(codigo='sem_plant', texto='O time não plantou depois do corte.')
     if rd['plant_t'] is not None and rd['plant_t'] >= t:
-        return dict(codigo=None, texto=f"O adversário plantou{onde} aos {_mm(TEMPO_ROUND - rd['plant_t'])}.")
+        return dict(codigo=None, texto=f"O adversário plantou{onde} aos {_mm(TEMPO_ROUND - rd['plant_t'])}.", t=rd['plant_t'])
     return dict(codigo=None, texto='Veja na sequência real e no Replay como o time se moveu (a demo não registra a intenção da chamada).')
 
 
@@ -395,7 +483,8 @@ def responder(pasta, partidas, corpo):
                          outra=str(corpo.get('outra') or '')[:1000], justificativa=str(corpo.get('justificativa') or '')[:2000],
                          pergunta_just=t['pergunta_just']['texto'], tempo_resposta_s=corpo.get('tempo_resposta_s'),
                          tempo_justificativa_s=corpo.get('tempo_justificativa_s'), expirou=bool(corpo.get('expirou')),
-                         confianca=corpo.get('confianca') if corpo.get('confianca') in (20, 40, 60, 80, 100) else None)
+                         confianca=corpo.get('confianca') if corpo.get('confianca') in (20, 40, 60, 80, 100) else None,
+                         tempo_ultima_escolha_s=corpo.get('tempo_ultima_escolha_s'), mudancas=int(corpo.get('mudancas') or 0))
     t['estado'] = 'respondida'
     t['respondida'] = time.strftime('%Y-%m-%dT%H:%M:%S')
     _grava(pasta, xs)  # a resposta original é gravada ANTES de montar a revelação

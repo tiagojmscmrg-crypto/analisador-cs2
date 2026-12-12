@@ -62,18 +62,18 @@ def abre_exercicio(pg, base_url):
     pg.wait_for_timeout(1500)
     pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.trim()==='Treinar'); b.click()}")
     pg.wait_for_timeout(1200)
-    pg.select_option('.ac-card:last-child select >> nth=0', '1')
+    pg.select_option('#ac-sel-k', '1')
     pg.wait_for_timeout(300)
-    pg.select_option('.ac-card:last-child select >> nth=1', '1')
+    pg.select_option('#ac-sel-r', '1')
     pg.wait_for_timeout(800)
-    pg.fill('.ac-card input[type=text]', '1:25')
+    pg.fill('#ac-sel-rel', '1:25')
     pg.click('.ac-b:has-text("Começar neste relógio")')
-    pg.wait_for_selector('.ac-ops', timeout=10000)
+    pg.wait_for_selector('#ac-im .ac-ops', timeout=10000)
     pg.wait_for_timeout(400)
 
 
 def captura(pg):
-    return pg.evaluate("""()=>{const r=document.querySelector('.ac');
+    return pg.evaluate("""()=>{const r=document.querySelector('#ac-im');
       const tit=[...r.querySelectorAll('[title],title,[aria-label]')].map(e=>(e.getAttribute('title')||'')+'|'+(e.getAttribute('aria-label')||'')+'|'+(e.tagName==='title'?e.textContent:''));
       return {texto:r.innerText, dicas:tit, radar:r.querySelector('.ac-svg').innerHTML, opcoes:[...r.querySelectorAll('.ac-op')].map(e=>e.innerText)};}""")
 
@@ -120,14 +120,14 @@ def main():
                 for rota in sorted(set(redes[0]) | set(redes[1])):
                     if json.dumps(redes[0].get(rota), sort_keys=True) != json.dumps(redes[1].get(rota), sort_keys=True):
                         falhas.append(f'antes da resposta, os dados de {rota} dependem do futuro')
-                if set(redes[0]) - {'academy/partidas', 'academy/iniciar', 'academy2/opcoes'}:
+                if set(redes[0]) - {'academy/partidas', 'academy/iniciar', 'academy2/opcoes', 'academy2/evolucao'}:
                     falhas.append(f'chamadas inesperadas antes da resposta: {sorted(redes[0])}')
                 for proibido in ('m1', 'a3', '13-9', 'Vitória'):
                     if proibido in caps[0]['texto']:
                         falhas.append(f'texto visível revela "{proibido}" antes da resposta')
                 # fluxo completo nas três larguras
-                for larg in (1920, 1400, 420):
-                    pg = nav.new_page(viewport={'width': larg, 'height': 1080 if larg > 500 else 900})
+                for larg, alt in ((1920, 1080), (1366, 768), (1400, 1050), (420, 900), (360, 740)):
+                    pg = nav.new_page(viewport={'width': larg, 'height': alt})
                     erros = []
                     pg.on('pageerror', lambda e: erros.append(str(e)))
                     abre_exercicio(pg, f'http://127.0.0.1:{pa}')
@@ -135,13 +135,34 @@ def main():
                     pg.keyboard.press('2')
                     if not pg.evaluate("()=>document.querySelectorAll('input[name=\"ac-op\"]')[1].checked"):
                         falhas.append(f'[{larg}] tecla 2 não escolheu a alternativa')
-                    pg.fill('.ac-just textarea', 'justificativa de teste')
+                    # modo imersivo: nada do programa por baixo fica acessível; no desktop o essencial cabe na janela
+                    if not pg.evaluate("()=>document.body.classList.contains('ac-imersivo') && [...document.querySelectorAll('body > *')].filter(n=>n.id!=='ac-im' && n.id!=='cs-balao' && !n.inert && n.offsetParent!==null).length===0"):
+                        falhas.append(f'[{larg}] modo imersivo não isolou o resto do programa')
+                    if larg >= 1000:
+                        fora = pg.evaluate("""()=>['.aci-radar','#ac-confirma','.aci-top','.aci-bot','.ac-op'].filter(q=>{const e=document.querySelector('#ac-im '+q); if(!e) return true; const r=e.getBoundingClientRect(); return r.top<0||r.left<0||r.bottom>innerHeight+1||r.right>innerWidth+1||r.width<2})""")
+                        if fora:
+                            falhas.append(f'[{larg}x{alt}] fora da área visível: {fora}')
+                        lado = pg.evaluate("()=>document.querySelector('#ac-im .aci-radar').getBoundingClientRect().width")
+                        if larg == 1920 and lado < 800:
+                            falhas.append(f'[1920] radar pequeno: {lado}')
+                    if pg.evaluate("()=>document.querySelector('#ac-im').scrollWidth > innerWidth + 1"):
+                        falhas.append(f'[{larg}] rolagem horizontal no exercício')
+                    # Esc sai e guarda a tentativa; "Voltar ao exercício" reabre
+                    pg.keyboard.press('Escape')
+                    pg.wait_for_timeout(400)
+                    if pg.evaluate("()=>!!document.querySelector('#ac-im') || !document.querySelector('.acx-andamento')"):
+                        falhas.append(f'[{larg}] Esc não saiu do exercício guardando a tentativa')
+                    pg.click('.acx-andamento .ac-b:has-text("Voltar ao exercício")')
+                    pg.wait_for_selector('#ac-im .ac-ops', timeout=5000)
+                    if not pg.evaluate("()=>document.querySelectorAll('#ac-im input[type=radio]')[1].checked"):
+                        falhas.append(f'[{larg}] a escolha em andamento se perdeu ao sair e voltar')
+                    pg.fill('#ac-im .ac-just textarea', 'justificativa de teste')
                     pg.keyboard.press('Control+Enter')
-                    pg.wait_for_selector('.ac-abas', timeout=8000)
-                    for aba in ('Sequência real', 'Alternativas', 'Evidências', 'Reflexão', 'Minha decisão'):
-                        pg.click(f'.ac-abas .ac-b:has-text("{aba}")')
+                    pg.wait_for_selector('#ac-im .ac-abas', timeout=8000)
+                    for aba in ('Sequência histórica', 'Consequências imediatas', 'Novas informações', 'O que eu sabia', 'Alternativas', 'Evidências', 'Aprendizado', 'Minha decisão'):
+                        pg.click(f'#ac-im .ac-abas .ac-b:has-text("{aba}")')
                         pg.wait_for_timeout(150)
-                    pg.click('.ac-abas .ac-b.fav')
+                    pg.click('#ac-im .ac-abas .ac-b.fav')
                     pg.wait_for_timeout(300)
                     pg.reload()
                     pg.wait_for_timeout(2500)
@@ -149,9 +170,9 @@ def main():
                     pg.wait_for_timeout(1500)
                     pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.trim()==='Treinar'); b.click()}")
                     pg.wait_for_timeout(1500)
-                    if not pg.evaluate("()=>!!document.querySelector('.ac-abas .fav.on')"):
+                    if not pg.evaluate("()=>!!document.querySelector('#ac-im .ac-abas .fav.on')"):
                         falhas.append(f'[{larg}] depois de recarregar, a tentativa favoritada não voltou')
-                    pg.click('.ac-b:has-text("Escolher outro momento")')
+                    pg.click('#ac-im .ac-b:has-text("Escolher outro momento")')
                     pg.wait_for_timeout(600)
                     if not pg.evaluate("()=>!!document.querySelector('.ac-cards')"):
                         falhas.append(f'[{larg}] voltar para a escolha não funcionou')
@@ -172,7 +193,7 @@ def main():
     for f in falhas:
         print('FALHA', f)
     assert not falhas
-    print('Academy na tela: conteúdo e rede iguais com futuros diferentes; teclado, recarregar, voltar e histórico em 1920/1400/420 OK')
+    print('Academy na tela: conteúdo e rede iguais com futuros diferentes; teclado, recarregar, voltar e histórico em 1920x1080/1366x768/1400/420/360 OK; modo imersivo isolado, Esc e retomada OK')
 
 
 if __name__ == '__main__':

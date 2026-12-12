@@ -1,5 +1,12 @@
 # IGL — estado da implementação (0.1.45 publicada + código não publicado)
 
+## Novo (não publicado) — refinamento do Academy (detalhes em IGL_ACADEMY_UI.md)
+- Modo imersivo, layout em grade que cabe na janela (radar de ~900 px em 1920×1080), cabeçalho em forma de placar,
+  cartões com os ícones do Replay (componente compartilhado `web/cs_jogador.js`), radar configurável, revisão anterior
+  ao corte com o estado completo de cada quadro, regra única de relógio (para cima, como o Replay), tempo de decisão até
+  a primeira escolha, revelação por períodos com horizonte de comparação, central de treino, matriz → Academy,
+  navegação para celular (hambúrguer, filtros e telas recolhidos).
+
 ## Novo (não publicado) — Fase 4 e Academy 2.0 (detalhes em IGL_FASE4.md)
 - **Regiões táticas** com editor (criar, vértices, renomear, aliases, zona, dividir, mesclar, importar/exportar, versões),
   proposta automática para os mapas com nomes de posição, sobreposições detectadas.

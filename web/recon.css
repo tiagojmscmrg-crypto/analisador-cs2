@@ -293,3 +293,15 @@ button.cs-carr,.ai-selo.cs-carr{display:inline-flex;align-items:center}
 .hud-volta[hidden]{display:none!important}
 .hud-tela{min-width:34px;font-size:1rem!important;padding:0 8px!important}
 .rx13 .hud-pausa{margin-left:auto}
+/* menu hambúrguer (telas estreitas) */
+.mn-bt,.mn-fundo{display:none}
+@media (max-width:900px){
+  .mn-bt{all:unset;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:20px;line-height:1;padding:8px 10px;border:1px solid #3A434D;color:#E8EAED;flex:none}
+  .topo-faixa{position:static!important}
+  .hud-lat{position:fixed!important;top:0;bottom:0;left:0;width:min(320px,86vw)!important;margin:0!important;transform:translateX(-105%);transition:transform .18s ease;z-index:8000;border-right:1px solid var(--borda)!important;overflow-y:auto!important}
+  .hud-lat .hud-marca{display:block!important}
+  .hud-lista{display:flex!important;flex-direction:column!important;flex-wrap:nowrap!important}.hud-it{width:auto;padding:8px 18px!important}
+  body.mn-aberto .hud-lat{transform:none}
+  body.mn-aberto .mn-fundo{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:7999}
+}
+@media (max-width:900px) and (prefers-reduced-motion:reduce){.hud-lat{transition:none}}

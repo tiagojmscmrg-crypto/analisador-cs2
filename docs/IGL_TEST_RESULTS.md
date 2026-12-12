@@ -1,5 +1,17 @@
 # IGL — resultados de testes
 
+## Rodada de 12/12/2026 — refinamento do Academy (modo imersivo; não publicado)
+- Verificação visual automática (viewport exato, capturas do que cabe na janela) em 1920×1080, 1366×768, 1440×900,
+  1600×900, 2560×1440, 3440×1440, 1920×1080 a 125% e 150%, 768, 390, 360 e 844×390 (paisagem): **nenhum problema**
+  (overflow, sobreposição, essenciais fora da janela, cortes, nomes reais/pistas de resultado antes da resposta,
+  demos recentes acessíveis, relógio/idade/killfeed acompanhando o quadro da revisão, atalhos, Esc, menu da matriz).
+  Radar de 906 px em 1920×1080.
+- `test_fase4.py`: 16 testes (novos: consistência temporal e revelação por períodos com horizonte de 20 s).
+- `test_academy_tela.py`: modo imersivo isolado, essenciais na janela em 1920×1080 e 1366×768, radar ≥ 800 px em 1920,
+  sem rolagem lateral, Esc guarda a tentativa e a escolha, "Voltar ao exercício", 8 abas da revelação, favorito após
+  recarregar, em 1920/1366/1400/420/360.
+- `test_painel.py`: telas novas do IGL montam a 1920 e 420.
+
 ## Rodada de 12/12/2026 — Fase 4 e Academy 2.0 (não publicado)
 - `tests/test_fase4.py` (14 testes, dados sintéticos): geometria e sobreposição; editor (ID permanente, aliases, versões,
   dividir, mesclar, exportar/importar, restaurar); mudança de região; estados de controle e perspectiva (adversário não

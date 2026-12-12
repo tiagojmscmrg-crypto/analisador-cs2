@@ -20,6 +20,13 @@
 - Academy: tentativa antiga apontava para outra partida depois de mudanças no histórico (agora pela assinatura da demo).
 - Exportar regiões falhava (campo `versao` duplicado).
 
+## Corrigidos no refinamento do Academy (não publicado)
+- Revisão anterior ao corte congelava cabeçalho, cartões, idade da informação e killfeed no instante da decisão.
+- Relógio arredondado de jeitos diferentes no Replay (para cima) e no Academy/IGL/Playbook (mais próximo): 1:27 × 1:28.
+- No modo cronometrado, o tempo continuava contando enquanto se digitava a justificativa.
+- Revelação comparava a decisão com um plant 85 s depois.
+- A 420 px a barra superior ficava por cima do conteúdo ao rolar; matriz numérica passava da largura a 360–390 px.
+
 ## Ainda abertos
 1. **Placar de análises antigas**: em partidas analisadas antes da 0.1.34, quando o mesmo inimigo matou dois colegas, o "foi trocado" do placar pode estar no colega errado (o total está certo; o IGL e as listas usam a regra correta). Reanalisar o placar dessas partidas corrige (precisa da demo).
 2. **Identidade por nome nos eventos** (ver roadmap). Nenhuma partida do perfil de teste tem nome ambíguo.
@@ -34,3 +41,4 @@
 10. Não testado no aplicativo instalado no Windows (kit pronto em build/windows_teste_isolado/).
 - Regiões propostas são geométricas e alguns nomes do radar se repetem (ex.: dois "Banco" na Mirage): valide no editor.
 - Modo EVENTO do Academy tem pista intrínseca (corte antes de um ponto de decisão); o padrão é o ALEATÓRIO.
+- O Replay 2D e o Playbook ainda usam os próprios cartões de jogador (mesmos ícones); a migração para `web/cs_jogador.js` fica para a próxima fase visual.

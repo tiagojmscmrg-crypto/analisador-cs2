@@ -3,6 +3,7 @@
 Entram rounds no modelo de `rounds.py`; saem métricas no formato de `confiab.metrica`.
 Nenhuma conclusão usa o resultado do round para julgar a decisão: aqui só se mede o que aconteceu.
 """
+import math
 from collections import defaultdict
 
 from ..estat import trocas as trocas_e
@@ -88,7 +89,9 @@ def situacoes(rounds, momento='todos'):
                 c['ni'] += 1
                 c['vi'] += 1 if rd['ganhou'] else 0
             c['ts'].append(t)
-            c['ev'].append(evidencia(rd['partida'], rd['r'], t, f"{a}x{b} aos {_mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}"))
+            ev = evidencia(rd['partida'], rd['r'], t, f"{a}x{b} aos {_mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}")
+            ev.update(ganhou=bool(rd['ganhou']), inicio=(t == 0 and (a, b) != (5, 5)))
+            c['ev'].append(ev)
     cel = []
     for a in range(5, 0, -1):
         for b in range(5, 0, -1):
@@ -534,7 +537,7 @@ INDISPONIVEIS = [
 def _mmss(t):
     if t is None:
         return '—'
-    s = max(0, int(round(TEMPO_ROUND - float(t))))
+    s = max(0, int(math.ceil(round(TEMPO_ROUND - float(t), 6))))  # mesma regra do Replay: arredonda para cima
     return f'{s // 60}:{s % 60:02d}'
 
 

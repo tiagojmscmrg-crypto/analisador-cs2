@@ -79,7 +79,7 @@ jobs:
             echo "montado em: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "publicado: $([[ -n '${{ github.event.inputs.versao }}' || $GITHUB_REF == refs/tags/v* ]] && echo sim || echo NAO - compilacao para teste)"
             echo "--- sha256 dos arquivos-chave (iguais aos do commit e aos de dentro do executável)"
-            sha256sum web/igl_academy.js web/igl_playbook.js web/igl.js web/meusdados.js app/igl/academy.py app/igl/backup.py app/igl/regioes.py app/igl/espacial.py app/igl/academy2.py app/igl/calor.py app/igl/padroes.py app/igl/ritmo.py web/igl_mapa.js web/igl_mapa2.js web/igl_academy2.js web/igl_integracao.js 2>/dev/null
+            sha256sum web/igl_academy.js web/igl_playbook.js web/igl.js web/meusdados.js app/igl/academy.py app/igl/backup.py app/igl/regioes.py app/igl/espacial.py app/igl/academy2.py app/igl/calor.py app/igl/padroes.py app/igl/ritmo.py web/igl_mapa.js web/igl_mapa2.js web/igl_academy2.js web/igl_integracao.js web/igl_academy_im.js web/cs_jogador.js web/mobile_nav.js 2>/dev/null
             echo "--- arquivos dentro do executável montado"
             for f in web/igl_academy.js app/igl/academy.py; do
               n=$(find dist/AnalisadorCS2 -path "*$(basename $f)" | head -1); [[ -n "$n" ]] && sha256sum "$n" || echo "ausente no pacote (compilado): $f"

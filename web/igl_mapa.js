@@ -180,7 +180,7 @@
     });
     corpo.append(box);
     const lado = el('section', 'igl-bl mp-pn');
-    const mm = (t) => { const s = Math.max(0, Math.round(115 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+    const mm = (t) => { const s = Math.max(0, Math.ceil(+(115 - t).toFixed(6))); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
     lado.append(el('h3', null, `R${T.r} · ${T.lado} · relógio ${mm(f.t)}`));
     const sl = el('input'); sl.type = 'range'; sl.min = 0; sl.max = T.frames.length - 1; sl.value = X.i; sl.className = 'mp-sl'; sl.setAttribute('aria-label', 'Instante do round');
     sl.oninput = () => { X.i = +sl.value; redesenha(); };

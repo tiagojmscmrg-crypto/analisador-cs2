@@ -346,6 +346,52 @@ def test_backup_compativel_para_tras_e_com_os_dados_novos():
             assert bk.restaura(f, velho)['ok'] and not os.path.exists(os.path.join(f, 'regioes', 'de_mirage.json'))
 
 
+# ---------------------------------------------------------------- consistência temporal
+def test_consistencia_temporal_relogio_e_revisao():
+    assert ac._mm(87.6) == '1:28' and ac._mm(87.0) == '1:27' and ac._mm(86.99) == '1:27' and ac._mm(0.2) == '0:01' and ac._mm(0) == '0:00', 'relógio arredonda para cima, como o Replay'
+    with tempfile.TemporaryDirectory() as d:
+        P = _perfil(d)
+        e = ac.api('POST', 'academy/iniciar', {}, {'partida': 1, 'r': 1, 'relogio': '1:25'}, P, d)   # t = 30 s
+        s = e['situacao']
+        assert s['relogio_txt'] == '1:25' and s['t_rel'] == 0.0
+        rev = s['revisao']
+        assert len(rev) == 10 and rev[-1]['t_rel'] == -0.5 and rev[0]['t_rel'] == -5.0
+        por = {f['t_rel']: f for f in rev}
+        for f in rev:
+            assert {'aliados', 'adversarios', 'abates', 'vivos', 'relogio_txt', 'pos', 'c4'} <= set(f), 'cada quadro traz o estado completo'
+            assert f['relogio_txt'] == ac._mm(115 - (30 + f['t_rel'])), 'o relógio do quadro é o do instante atual da reprodução'
+        # abates e vivos: só o que aconteceu antes de cada quadro (abates aos 12 s e 20,5 s; o corte é aos 30 s)
+        assert len(por[-5.0]['abates']) == 2 and por[-5.0]['vivos'] == [4, 4]
+        # idade da última informação calculada no próprio quadro (a2 visto até 21 s)
+        a2q = lambda f: next(x for x in f['adversarios'] if x['rotulo'] == 'Adversário 2')  # noqa: E731
+        assert a2q(por[-5.0])['idade_s'] == 4.0 and a2q(s)['idade_s'] == 9.0, (a2q(por[-5.0]), a2q(s))
+        # a3 visto entre 28 e 40 s: no quadro de 26,5 s ainda não foi visto; aos 29,5 s está "visto agora"
+        a3q = lambda f: next(x for x in f['adversarios'] if x['rotulo'] == 'Adversário 3')  # noqa: E731
+        assert a3q(por[-3.5])['conhecimento'] == 'desconhecido' and a3q(por[-0.5])['conhecimento'] == 'visto agora'
+        # nada depois do corte em nenhum quadro: o futuro diferente produz os mesmos quadros
+    with tempfile.TemporaryDirectory() as d2:
+        P2 = _perfil(d2, futuro=True)
+        e2 = ac.api('POST', 'academy/iniciar', {}, {'partida': 1, 'r': 1, 'relogio': '1:25'}, P2, d2)
+        assert json.dumps(e2['situacao']['revisao'], sort_keys=True) == json.dumps(rev, sort_keys=True)
+
+
+def test_revelacao_por_periodos_e_horizonte():
+    with tempfile.TemporaryDirectory() as d:
+        P = _perfil(d)
+        e = ac.api('POST', 'academy/iniciar', {}, {'partida': 1, 'r': 1, 'relogio': '1:40'}, P, d)   # t = 15 s; plant aos 60 s (45 s depois)
+        r = ac.api('POST', 'academy/responder', {}, {'id': e['id'], 'opcao': 'exec_a'}, P, d)['revelacao']
+        assert r['coincide'] is None and 'depois do corte' in r['comparacao'], 'ação 45 s depois não é atribuída à decisão'
+        nomes = [p['nome'] for p in r['periodos']]
+        assert nomes[:4] == ['Primeiros 5 s', 'De 5 a 10 s', 'De 10 a 20 s', 'De 20 a 40 s']
+        p1 = r['periodos'][0]
+        assert [x['t'] for x in p1['eventos'] if x['tipo'] == 'abate'] == [] and any(x['t'] == 20.5 for x in r['periodos'][1]['eventos'])
+        assert all(x['depois_s'] >= 0 for pz in r['periodos'] for x in pz['eventos'])
+        assert r['consequencias'] and r['consequencias']['vivos_10s'] == [4, 4]
+        e2 = ac.api('POST', 'academy/iniciar', {}, {'partida': 1, 'r': 1, 'relogio': '1:05'}, P, d)   # t = 50 s; plant 10 s depois
+        r2 = ac.api('POST', 'academy/responder', {}, {'id': e2['id'], 'opcao': 'exec_a'}, P, d)['revelacao']
+        assert r2['acao_t_depois'] == 10.0 and r2['coincide'] in (True, False)
+
+
 # ---------------------------------------------------------------- dados reais (opcional)
 def teste_estatistico_dados_reais():
     pasta = os.environ.get('CS2_DADOS_REAIS')

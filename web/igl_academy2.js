@@ -129,8 +129,7 @@
     return w;
   }
   function abrirTentativa(api, id) {
-    try { const s = JSON.parse(localStorage.getItem('igl.academy') || '{}'); s.atual = id; localStorage.setItem('igl.academy', JSON.stringify(s)); } catch (e) { /* */ }
-    if (window.IGLAcademy) { window.IGLAcademy.estado.ex = null; }
+    if (window.IGLAcademy && window.IGLAcademy.abrir) window.IGLAcademy.abrir(id);
     api.irPara('academy');
   }
 

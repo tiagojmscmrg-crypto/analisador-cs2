@@ -1,0 +1,104 @@
+# IGL Academy — refinamento visual e funcional (modo imersivo)
+
+Código posterior à 0.1.45, **não publicado**. Complementa `IGL_FASE4.md` e vale como base visual das próximas fases.
+
+## 1. Modo imersivo
+- Ao abrir um exercício (decisão, revisão, round completo, exercício salvo do Replay), a tela do exercício cobre o
+  programa inteiro (`web/igl_academy_im.js`, `#ac-im`). Menus, filtros do IGL, barra superior, demos recentes e placares
+  de partidas somem e ficam inertes (`inert`), sem pistas do resultado.
+- Sai pelo botão **← Voltar** ou pela tecla **Esc**. A tentativa fica guardada (inclusive a alternativa já escolhida);
+  a central de treino mostra "Exercício em andamento · Voltar ao exercício / Descartar".
+
+## 2. Layout
+CSS Grid com áreas: cabeçalho (72 px; 64 px abaixo de 1500 px de largura), painel esquerdo (`clamp(220px, 15vw, 300px)`),
+radar (área central, quadrado por *container query*: `min(100cqw, 100cqh)`), painel direito (`clamp(320px, 20vw, 420px)`;
+na revelação `clamp(360px, 25vw, 520px)`) e controles inferiores (60 px). O painel direito ocupa a altura toda, com a
+confirmação fixa no rodapé dele.
+Medido (viewport exato): radar de 906 px em 1920×1080; tudo o que é essencial dentro da janela em 1366×768, 1440×900,
+1600×900, 2560×1440, 3440×1440 e com escala do Windows de 125% (1536×864 CSS) e 150% (1280×720 CSS).
+
+## 3. Componentes compartilhados de jogador (`web/cs_jogador.js`)
+`CSJogador.aliado()` e `CSJogador.adversario()`: nome/rótulo, barra de vida, HP, armas (a que está em mãos acesa),
+proteção, utilitárias, C4, kit, eliminado e destaque de "você", com os **ícones vetoriais do Replay** (`rpIcone`,
+SVG oficiais; silhuetas enquanto carregam). Recebem só o que a tela pode mostrar: no Academy, rótulos anônimos e, do
+adversário, apenas o conhecimento do time (visto agora / última posição vista com a idade / sem informação / eliminado).
+Usados no Academy; o Replay continua com os próprios cartões (mesmos ícones e cores) — migrar o Replay e o Playbook
+para estes componentes fica para a próxima fase visual.
+
+## 4. Cabeçalho em forma de placar
+CT e TR com o lado de cada equipe, jogadores vivos (barras), placar, relógio do round grande ao centro (vermelho quando é
+o tempo da C4; azul claro quando se está revendo um quadro anterior), mapa e round, perspectiva, modalidade, progresso da
+sessão e o **temporizador do exercício** num bloco amarelo separado ("Tempo para decidir" → "Decidido em 3,2 s").
+Saiu do cabeçalho: "Dificuldade: Em calibração". Nunca mostra o resultado da partida.
+
+## 5. Radar configurável (⚙ no cabeçalho; guardado neste PC)
+Brilho, contraste, tamanho dos marcadores, tamanho dos textos, zoom (1–3×), centralização (mapa inteiro, em você, no
+time), nomes das posições, idioma (português com os seus apelidos ou inglês oficial), usar seus apelidos, aliados,
+adversários, direção dos aliados (mesma convenção do Replay), última posição vista e idade da informação. A arte do
+radar não é alterada (só filtro de brilho/contraste por cima). Nada fora da perspectiva do exercício é desenhado.
+
+## 6. Consistência temporal — investigação e regra
+**O que estava errado.** Na revisão dos 5 s anteriores ao corte, só o radar mudava; o cabeçalho, os cartões, a lista de
+adversários (última posição e idade) e o killfeed ficavam congelados no instante da decisão. Por isso a captura mostrava
+cabeçalho 1:28, radar em 1:32 e "visto às 1:36, há 8,6 s" (a idade correta para o corte, não para o quadro).
+**Duas regras de relógio diferentes.** O Replay 2D (e o HUD do jogo) arredonda os segundos restantes para **cima**;
+o Academy, o IGL e o Playbook arredondavam para o mais próximo. Um corte com 87,6 s restantes aparecia 1:28 no Replay e
+podia aparecer 1:28 ou 1:27 em outras telas. O relatório anterior citou 1:27 porque o controle de mapa usou t = 28,0 s
+(87,0 s restantes); as capturas usavam um corte com ~87,6 s restantes (1:28).
+**Regra única agora** (`academy._mm`, `analise._mmss`, `igl.js`, `igl_mapa.js`, `igl_playbook.js`): segundos restantes
+arredondados para cima, como o Replay. Ex.: 87,6 s → 1:28; 87,0 s → 1:27; 0,2 s → 0:01. Depois do plant, o relógio é o
+da C4 (40 s), também arredondado para cima. Os cálculos usam o tempo exato: eventos com 0,01 s, posições/mira/vida a
+cada 0,25 s, estado do jogador quando muda. Idades da informação: uma casa decimal.
+**Instante-alvo × instante atual.** O servidor manda o estado completo de cada quadro da revisão (posições, vida, vivos,
+equipamento, abates até ali, conhecimento de cada adversário com a idade calculada no próprio quadro, relógio, C4),
+sempre antes do corte. A tela usa o quadro atual em tudo; o cabeçalho diz "revendo · decisão em 1:28".
+Tentativas antigas (só posições na revisão) mostram um aviso e mantêm os cartões do instante da decisão.
+Testes: `test_consistencia_temporal_relogio_e_revisao` (regra do relógio, 10 quadros completos, abates/vivos/idade por
+quadro, quadros idênticos com futuros diferentes) e a verificação automática da tela (cabeçalho, idade e killfeed
+acompanham o quadro).
+
+## 7. Painel de decisão
+Pergunta (18 px), alternativas com atalho numérico, "Outra decisão", justificativa, confiança (20–100% ou pular),
+confirmar e pular. **Tempo de decisão = até a primeira escolha**: no modo cronometrado o limite vale só para escolher;
+a justificativa digitada depois não conta. Também ficam gravados o instante da última escolha e quantas vezes a escolha
+mudou. Explicações longas foram para os ⓘ.
+
+## 8. Revelação
+Abas: Minha decisão · O que eu sabia · Consequências imediatas (10 s: eventos, vivos e deslocamento de cada aliado com
+região/zona de origem e destino) · Novas informações (adversários vistos pela primeira vez depois do corte) · Sequência
+histórica (Primeiros 5 s · 5–10 s · 10–20 s · 20–40 s · depois de 40 s · resultado, com vivos ao fim de cada período) ·
+Alternativas · Evidências · Aprendizado (+ Linha do tempo no round completo). Fatos da demo marcados como **fato**.
+**Horizonte de comparação**: uma ação registrada mais de 20 s depois do corte não é usada para comparar a decisão
+(ex.: partida #10, Mirage, R9: corte em 1:28, plant em 0:03 → 85 s depois: "Sem comparação automática").
+
+## 9. Central de treino
+Indicadores reais (decisões, memória, revisões para hoje, confiança média, último treino); blocos compactos: Decisão
+rápida, Análise profunda, Round completo, Revisar minhas partidas (partida/round, momento sugerido ou relógio,
+revisões pendentes), Memória tática, Minha evolução, Favoritos (exercícios ★ e situações favoritas da matriz) e "Treino
+personalizado" recolhido. Desafio profissional aparece só como "ainda não disponível". Roteiro e seções do documento
+foram para a tela Status e próximas etapas.
+
+## 10. Matriz de situações numéricas → Academy
+Cada célula abre um menu: ver rounds, vitórias, derrotas, comparar (vitórias × derrotas lado a lado), ver só os que
+começaram assim, criar treinamento (conquistado no round / desde o início / os dois — sempre cego), estudar situações
+semelhantes (vantagem, desvantagem ou igualdade) e adicionar aos favoritos. Conquistado e desde o início continuam
+separados (filtro `origem_situacao` na seleção). Aviso: em situações extremas, a taxa de vitória da célula já sugere o
+desfecho provável.
+
+## 11. Telas estreitas
+Menu hambúrguer (a barra lateral vira gaveta, com as demos recentes dentro dela), telas do IGL e filtros recolhidos em
+dois botões, barra superior sem ficar por cima do conteúdo. No exercício: cabeçalho compacto, radar na largura toda,
+controles da revisão logo abaixo, alternativas em seguida, painel do time recolhível e barra de confirmação fixa no
+rodapé; paisagem com radar e respostas lado a lado. Validado em 360, 390, 768 e 844×390.
+
+## 12. Tipografia
+Título principal 24 px; títulos de seção 15–18 px; texto principal 14–16 px; secundário 13–14 px; mínimo 12 px (rótulos
+técnicos em 11 px só em maiúsculas monoespaçadas). Monoespaçada só em números, relógios e rótulos técnicos. Contraste
+dos textos secundários subiu (#AEB6BF / #9AA3AD sobre #101317). Fundo escuro, amarelo e cores das equipes mantidos.
+
+## 13. Testes visuais (executados)
+Script de capturas e verificações (viewport visível, não página inteira) em 12 tamanhos: overflow horizontal,
+sobreposição das áreas, essenciais dentro da janela, elementos cortados no cabeçalho e nos controles, nomes reais e
+palavras de resultado antes da resposta, demos recentes acessíveis durante o treino, relógio/idade/killfeed do quadro
+na revisão, atalho numérico, Ctrl+Enter, Esc, menu da matriz dentro da tela, rolagem horizontal da página. Resultado:
+nenhum problema nos 12 tamanhos (detalhes em IGL_TEST_RESULTS.md).

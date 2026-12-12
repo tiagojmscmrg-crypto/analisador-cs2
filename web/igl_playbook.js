@@ -14,7 +14,7 @@
   const RITMOS = [['', '—'], ['lento', 'Lento'], ['médio', 'Médio'], ['rápido', 'Rápido']];
   const FTR = ['IGL', 'Entry Fragger', 'Second Entry', 'Trader', 'Support', 'Lurker', 'AWPer', 'Rifler', 'Flex', 'Secondary Caller'];
   const FCT = ['Anchor A', 'Anchor B', 'Rotator', 'Support Rotator', 'AWPer', 'Flex', 'Secondary Caller'];
-  const mm = (t) => { const s = Math.max(0, Math.round(115 - t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  const mm = (t) => { const s = Math.max(0, Math.ceil(+(115 - t).toFixed(6))); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const post = (rota, corpo) => fetch('/api/igl/' + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}) }).then((r) => r.json());
   const get = (rota, q) => fetch('/api/igl/' + rota + (q ? '?' + new URLSearchParams(q).toString() : '')).then((r) => r.json());
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
