@@ -191,7 +191,7 @@
         const b = el('div', 'rp15-f2');
         f.append(a, b, bar); card.c.prepend(f);
         const info = st.names.get(+p) || { nome: '?', eu: false };
-        nm.textContent = info.nome; if (info.eu) { nm.append(el('span', 'rp15-voce', 'você')); }
+        nm.replaceChildren(el('span', 'rp15-nmt', info.nome)); if (info.eu) { nm.append(el('span', 'rp15-voce', 'você')); } // nome corta com reticências; a etiqueta "você" fica inteira
         nm.append(el('span', 'rp15-seg', 'seguindo'));
         card.f15 = { nm, hp, bi, b, key: '' };
       }
@@ -305,7 +305,10 @@
     // lance selecionado
     const s = S.sel && +S.sel.k === +st.k ? S.sel : null;
     if (s) {
-      X.det.append(el('div', 'rp15-lb', 'LANCE SELECIONADO'), el('div', 'rp15-dt', s.tx), el('div', 'rp15-ds', `Round ${s.r} · ${rel(st, s.r, s.t)}`));
+      // título do lance com um ✕ para limpar a seleção (antes era mais um botão na pilha)
+      const lb = el('div', 'rp15-lb rp15-lbx'); lb.append(el('span', null, 'LANCE SELECIONADO'));
+      const bx = el('button', 'rp15-limpa', '✕'); bx.title = 'Limpar seleção'; bx.setAttribute('aria-label', 'Limpar seleção'); bx.onclick = () => seleciona(st, null); lb.append(bx);
+      X.det.append(lb, el('div', 'rp15-dt', s.tx), el('div', 'rp15-ds', `Round ${s.r} · ${rel(st, s.r, s.t)}`));
       if (s.tipo === 'flash') {
         X.det.append(el('div', 'rp15-dh', 'Tempo de cegueira'));
         if (!s.hits || !s.hits.length) X.det.append(el('p', 'rp15-nota', 'Ninguém ficou cego por esta flash.'));
@@ -318,10 +321,9 @@
       if (s.tipo === 'kill') blocoDuelo(st, s, X.det);
       const bts = el('div', 'rp15-bts');
       const b1 = el('button', 'rp15-act', 'Rever desde −5 s'); b1.onclick = () => { st.t = Math.max(0, s.t - 5); st.render(); st.setPlay(true); };
-      const b2 = el('button', 'rp15-act2', 'Salvar lance'); b2.onclick = () => { if (window.csPlaylist) window.csPlaylist.adiciona({ k: +st.k, r: s.r, t: Math.max(0, s.t - 3), rot: `#${st.k} R${s.r} · ${s.tx}` }); };
-      bts.append(b1, b2);
-      if (s.tipo === 'flash') { const b3 = el('button', 'rp15-act2', 'Comparar tentativas'); b3.title = 'Abre esta flash como tentativa A e sugere uma tentativa B parecida'; b3.onclick = () => abreCmp(st, s); bts.append(b3); }
-      const b4 = el('button', 'rp15-act2', 'Limpar seleção'); b4.onclick = () => seleciona(st, null); bts.append(b4);
+      // "+ Playlist" já fica sob a linha do tempo e "Salvar lance" no menu Ferramentas: aqui só o que é deste lance
+      bts.append(b1);
+      if (s.tipo === 'flash') { const b3 = el('button', 'rp15-act2', 'Comparar lances'); b3.title = 'Abre esta flash como tentativa A e sugere uma tentativa B parecida'; b3.onclick = () => abreCmp(st, s); bts.append(b3); }
       X.det.append(bts);
       // ferramentas de estudo de outras ondas (dupla, lupa do duelo, o que aconteceu depois da granada)
       for (const f of window.rp15Extras || []) { try { f(st, s, X.det); } catch (e) { if (window.console) console.warn('extra', e); } }
@@ -438,8 +440,8 @@
     if (c && D.semPos.length) box.append(el('p', 'rp15-nota', `Mais perto entre os colegas localizados. Sem posição válida neste instante: ${D.semPos.join(', ')}.`));
     box.append(el('p', 'rp15-nota', D.troca ? `Troca confirmada: ${D.troca.quem} eliminou ${s.a} ${n1(D.troca.dt)} s depois (critério do programa: um colega de quem morreu elimina o matador em até 5 s).` : `Sem troca: nenhum colega de ${s.v} eliminou ${s.a} nos 5 s seguintes (critério do programa).`));
     const bts = el('div', 'rp15-bts');
-    for (const x of D.col.slice(0, 3)) { const b = el('button', 'rp15-act2', `👁 Ver pelo colega: ${x.n} (${n1(x.d)} m)`); b.title = 'Acompanha o colega no radar 2D no mesmo instante, sem tirar a pausa. Não há vídeo em primeira pessoa do colega nesta exportação.'; b.onclick = () => window.csSegue && window.csSegue(+x.p); bts.append(b); }
-    if (D.ap != null) { const b = el('button', 'rp15-act2', `Ver por ${s.a}`); b.onclick = () => window.csSegue && window.csSegue(+D.ap); bts.append(b); }
+    for (const x of D.col.slice(0, 3)) { const b = el('button', 'rp15-act2', `Ver pelo colega: ${x.n} (${n1(x.d)} m)`); b.title = 'Acompanha o colega no radar 2D no mesmo instante, sem tirar a pausa. Não há vídeo em primeira pessoa do colega nesta exportação.'; b.onclick = () => window.csSegue && window.csSegue(+x.p); bts.append(b); }
+    if (D.ap != null) { const b = el('button', 'rp15-act2', `Ver pelo adversário: ${s.a}`); b.onclick = () => window.csSegue && window.csSegue(+D.ap); bts.append(b); }
     box.append(bts);
   }
 

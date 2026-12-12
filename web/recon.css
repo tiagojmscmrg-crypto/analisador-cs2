@@ -265,3 +265,27 @@ button.cs-carr,.ai-selo.cs-carr{display:inline-flex;align-items:center}
 .cs #replay .ev-volta-faixa button{min-height:28px!important;padding:4px 12px!important;font:500 .75rem var(--mono)!important;background:transparent!important;color:var(--texto)!important;border:1px solid var(--borda-forte)!important}
 .cs #replay .ev-volta-faixa button:hover{border-color:var(--acao)!important;color:var(--acao)!important}
 .hud-ok{margin-left:auto}
+
+/* ---------- Replay: grupos de botões, Camadas só com camadas, painel de lances enxuto ---------- */
+.rp15-fer .hud-sep{width:1px;height:22px;background:var(--borda-forte,#3A434D);margin:0 4px}
+.rp2 .rp3-opts .rp2-full-bt,.rp2 .rp3-opts .ls-bt{display:none!important}
+.cs #replay .rp5-volta{display:none!important}
+.hud-volta{all:unset;box-sizing:border-box;cursor:pointer;margin-right:10px;padding:4px 10px;border:1px solid var(--borda-forte,#3A434D);font:500 .75rem var(--mono,monospace);color:#C9CED4;white-space:nowrap}
+.hud-volta:hover,.hud-volta:focus-visible{border-color:var(--acao,#E6DF45);color:var(--acao,#E6DF45)}
+.hud-pausa{display:inline-flex;align-items:center;gap:6px;font:400 .75rem var(--mono,monospace);color:#C9CED4;white-space:nowrap;cursor:pointer;margin:0 6px}
+.hud-pausa input{accent-color:var(--acao,#E6DF45)}
+/* você = amarelo; jogadores do lance selecionado = borda branca */
+.cs .rp2.rp15 .rp2-card.rp4-sel:not(.eu){outline:2px solid #E8EAED!important;outline-offset:-2px;background:#1B1F25!important;box-shadow:none!important}
+.cs .rp2.rp15 .rp2-card.eu.rp4-sel{box-shadow:inset 0 0 0 4px #F2C35B,inset 0 0 0 6px #E8EAED!important}
+.cs .rp2 .rp15-nm,.cs .rp2 [class*="rp15-nm"]{display:flex;align-items:center;gap:6px;min-width:0}
+.cs .rp2 .rp15-nmt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cs .rp2 .rp15-voce{flex:none}
+/* painel do lance */
+.rp15-lbx{display:flex;align-items:center;justify-content:space-between}
+.rp15-limpa{all:unset;cursor:pointer;width:24px;height:24px;display:grid;place-items:center;color:#8C949E;border:1px solid transparent;font-size:.8125rem}
+.rp15-limpa:hover,.rp15-limpa:focus-visible{color:#E8EAED;border-color:var(--borda-forte,#3A434D)}
+.cs .rp15-bts{display:flex!important;flex-wrap:wrap;gap:6px!important}
+.cs .rp15-bts .rp15-act2{font:500 .75rem var(--mono,monospace)!important;text-transform:none!important;letter-spacing:0!important;width:auto!important}
+.hud-volta[hidden]{display:none!important}
+.hud-tela{min-width:34px;font-size:1rem!important;padding:0 8px!important}
+.rx13 .hud-pausa{margin-left:auto}

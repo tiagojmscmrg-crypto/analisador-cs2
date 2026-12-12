@@ -139,8 +139,39 @@
           itemFer('Neblina de guerra', 'Mostra só os inimigos que o seu time via (tecla N)', () => window.csNeblina && window.csNeblina()),
           itemFer('Gravar vídeo deste trecho', 'Grava um vídeo curto do trecho atual do replay', () => window.csGravarLance && window.csGravarLance()),
           itemFer('Salvar acerto sem kill', 'Guarda este momento como uma boa jogada que não terminou em eliminação', () => window.csAcertoSemKill && window.csAcertoSemKill()),
+          itemFer('Salvar lance', 'Guarda este instante na lista de lances salvos', () => { const x = rp.querySelector('.rp3-opts .ls-bt'); if (x) x.click(); }),
           itemFer('Atalhos do teclado', 'Espaço toca/pausa · ← → 5 s · ↑ ↓ round · 1 a 6 velocidade · F tela cheia', () => window.csAjudaAtalhos && window.csAjudaAtalhos()));
       }
+      // ordem: ações (Estudar, Ferramentas) | visão (Camadas, Foco, Tela cheia)
+      const cam = [...fer.children].find((b) => b.matches('button.rp15-pill') && !b.classList.contains('rp15-focobt'));
+      const foco = fer.querySelector('.rp15-focobt');
+      let tc = fer.querySelector('.hud-tela');
+      if (!tc) { tc = el('button', 'rp15-pill hud-tela', '⛶'); tc.type = 'button'; tc.title = 'Tela cheia (F)'; tc.setAttribute('aria-label', 'Tela cheia'); tc.onclick = () => { const x = rp.querySelector('.rp2-full-bt'); if (x) x.click(); }; }
+      let sep = fer.querySelector('.hud-sep'); if (!sep) sep = el('span', 'hud-sep');
+      const ordem = [est, fe, sep, cam, foco, tc].filter(Boolean);
+      if (ordem.some((n, i) => fer.children[i] !== n)) fer.append(...ordem);
+      const cheia = rp.classList.contains('rp2-full'); tc.title = cheia ? 'Sair da tela cheia (F)' : 'Tela cheia (F)'; tc.setAttribute('aria-pressed', String(cheia));
+      // "pausar antes de morrer" muda a reprodução: vai para perto do play, como um interruptor
+      const orig = [...rp.querySelectorAll('.rp3-opts label')].find((l) => /pausar antes de morrer/i.test(l.textContent));
+      const bot = rp.querySelector('.rx13') || rp.querySelector('.rp2-bot');
+      if (orig && bot) {
+        const oi = orig.querySelector('input');
+        let pz = bot.querySelector('.hud-pausa');
+        if (!pz) {
+          pz = el('label', 'hud-pausa'); const ci = el('input'); ci.type = 'checkbox'; pz.append(ci, el('span', null, 'Pausar antes de morrer'));
+          pz.title = 'O replay para um pouco antes de você morrer, para você pensar no que faria';
+          ci.onchange = () => { const o2 = [...rp.querySelectorAll('.rp3-opts label')].find((l) => /pausar antes de morrer/i.test(l.textContent)); const i2 = o2 && o2.querySelector('input'); if (i2 && i2.checked !== ci.checked) i2.click(); };
+          bot.append(pz);
+        }
+        const ci = pz.querySelector('input'); if (oi && document.activeElement !== ci) ci.checked = oi.checked;
+        orig.style.display = 'none'; // fica só perto do play
+      }
+      // "Voltar para …" (replay aberto a partir de outra tela): botão pequeno no começo do cabeçalho
+      const head = rp.querySelector('.rp15-head');
+      const vb = document.querySelector('#replay .rp5-volta:not([hidden]) .rp5-btv');
+      let hv = head && head.querySelector('.hud-volta');
+      if (head && !hv) { hv = el('button', 'hud-volta'); hv.type = 'button'; hv.onclick = () => { const x = document.querySelector('#replay .rp5-volta .rp5-btv'); if (x) x.click(); }; head.prepend(hv); }
+      if (hv) { hv.hidden = !vb; if (vb) { hv.textContent = vb.textContent; hv.title = vb.title || ''; } }
       // neblina: marca no menu quando está ligada
       const nb = fe.querySelector('.hud-mi'); if (nb) nb.classList.toggle('on', !!rp.querySelector('.neb-av'));
       // botões do "Estudar este lance" vão para o menu (continuam os mesmos, com as mesmas ações)
@@ -148,6 +179,7 @@
       if (barra) {
         barra.querySelectorAll('button.rp16-ab').forEach((b) => {
           if (b.firstChild && b.firstChild.nodeType === 3) b.firstChild.remove(); // tira o emoji
+          const t = b.querySelector('.rp16-abt'); if (t && /O que você faria/.test(t.textContent)) { t.textContent = 'Treinar decisão (o que você faria?)'; }
           b.classList.add('hud-mi'); pe.append(b);
         });
         // o aviso da neblina, que morava nessa barra, fica no canto do mapa

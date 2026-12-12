@@ -1,4 +1,12 @@
-Replay mais limpo e janela sempre maximizada.
+Replay reorganizado: cada controle no seu grupo.
+
+- Topo do Replay em dois grupos: ações (Estudar ▾, Ferramentas ▾) e visão (Camadas ▾, Foco, ⛶ tela cheia).
+- Camadas ficou só com o que muda o desenho do mapa: seguir você, enquadrar, tiros, distância p/ troca e a legenda. "Salvar lance" foi para Ferramentas, "Tela cheia" virou o botão ⛶ ao lado de Foco e "Pausar antes de morrer" fica junto de Voltar ao evento / Repetir trecho / Playlist.
+- "← Voltar para…" (quando o replay foi aberto de outra tela) virou um botão pequeno no começo do cabeçalho, sem ocupar um painel inteiro.
+- Cores dos cartões: o seu continua amarelo e os jogadores do lance selecionado ganham borda branca. A etiqueta "VOCÊ" não corta mais.
+- Painel do lance mais enxuto: "Limpar seleção" virou um ✕ ao lado de "Lance selecionado". Saiu o "Salvar lance" repetido (o "+ Playlist" fica sob a linha do tempo). "Ver pelo colega" e "Ver pelo adversário" seguem o mesmo estilo, e os nomes ficaram iguais aos dos menus (Treinar decisão, Comparar lances).
+
+Versão 0.1.42 — Replay mais limpo e janela sempre maximizada.
 
 - O programa abre com a janela maximizada.
 - As ferramentas do Replay ficam em dois menus ao lado de Camadas e Foco. "Estudar" reúne O que você faria?, Ver a dupla e Comparar lances. "Ferramentas" reúne Neblina de guerra (mostra "ligada" quando ativa), Gravar vídeo deste trecho, Salvar acerto sem kill e Atalhos do teclado.
