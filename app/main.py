@@ -54,7 +54,15 @@ def main():
     threading.Thread(target=vigia, daemon=True).start()
     try:
         import webview
-        w = webview.create_window(f'Analisador CS2 {VERSAO}', url, width=1440, height=920, min_size=(900, 600), background_color='#0B0D10')
+        kw = dict(width=1440, height=920, min_size=(900, 600), background_color='#0B0D10')
+        try:  # abre sempre maximizada
+            w = webview.create_window(f'Analisador CS2 {VERSAO}', url, maximized=True, **kw)
+        except TypeError:  # pywebview antigo, sem o parâmetro: maximiza assim que a janela aparecer
+            w = webview.create_window(f'Analisador CS2 {VERSAO}', url, **kw)
+            try:
+                w.events.shown += lambda: w.maximize()
+            except Exception:
+                pass
         servidor.JANELA['w'] = w
         try:  # guarda o que o jogador marca na tela (metas, plano em 3 passos) entre uma abertura e outra
             webview.start(private_mode=False, storage_path=os.path.join(config.pasta_dados(), 'janela'))

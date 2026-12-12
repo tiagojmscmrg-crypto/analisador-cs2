@@ -1,4 +1,13 @@
-Contagem de granadas mais direta.
+Replay mais limpo e janela sempre maximizada.
+
+- O programa abre com a janela maximizada.
+- As ferramentas do Replay ficam em dois menus ao lado de Camadas e Foco. "Estudar" reúne O que você faria?, Ver a dupla e Comparar lances. "Ferramentas" reúne Neblina de guerra (mostra "ligada" quando ativa), Gravar vídeo deste trecho, Salvar acerto sem kill e Atalhos do teclado.
+- Saíram a barra de botões sobre o mapa e a linha de atalhos em cima do replay. O mapa ganhou essa altura.
+- O aviso da neblina fica no canto do mapa.
+- "Voltar para…" (quando o replay foi aberto de outra tela) virou um botão discreto, sem ocupar um painel inteiro.
+- A barra superior não mostra mais o nome do arquivo .dem. Mapa e placar já estão no cabeçalho.
+
+Versão 0.1.41 — Contagem de granadas mais direta.
 
 - A tabela "Suas granadas nesta partida" passa a ter só "Lançadas" e o efeito. As colunas "Estouraram" e "Sem estouro" repetiam o mesmo número quase sempre, porque flash, HE, smoke e decoy estouram sempre que saem da mão.
 - "Lançadas" agora conta de verdade o que saiu da sua mão, inclusive a granada que não estourou. Antes só entravam as que estouravam.

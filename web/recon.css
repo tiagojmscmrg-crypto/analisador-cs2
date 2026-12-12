@@ -194,9 +194,9 @@ body{font-family:var(--sans)!important;padding:0 0 24px calc(var(--lateral) + 24
 .cs .rp2.rp15 .rx13{flex-direction:row!important;flex-wrap:wrap;gap:6px}
 .cs .rp2.rp15 .rx13>button{width:auto!important;min-height:28px!important;padding:4px 10px!important;font:500 .75rem var(--mono)!important}
 /* o mapa desconta a barra de ações e a linha de atalhos: linha do tempo à vista sem rolar */
-@media (min-width:1001px){.cs #replay .rp2.rp3-lay .rp2-map svg{height:max(260px,calc(100vh - var(--topo) - 285px))!important}}
+@media (min-width:1001px){.cs #replay .rp2.rp3-lay .rp2-map svg{height:max(260px,calc(100vh - var(--topo) - 240px))!important}}
 /* tela cheia: mapa, linha do tempo, ações e rounds cabem na altura da janela */
-.rp2-portal .rp2.rp3-lay.rp2-full .rp2-map svg{height:calc(100vh - 315px)!important;min-height:280px!important;width:auto;max-width:100%}
+.rp2-portal .rp2.rp3-lay.rp2-full .rp2-map svg{height:calc(100vh - 255px)!important;min-height:280px!important;width:auto;max-width:100%}
 .rp2-portal{background:var(--fundo)!important}
 
 /* sticky e alturas com a barra superior menor */
@@ -241,3 +241,27 @@ button.cs-carr,.ai-selo.cs-carr{display:inline-flex;align-items:center}
 .cs .gr-sem{margin-top:4px;font:400 .75rem var(--mono);color:var(--tr)}
 .cs [data-draw="gr-contagem"] table th:first-child,.cs [data-draw="gr-contagem"] table td:first-child{width:190px}
 .cs [data-draw="gr-contagem"] table th:nth-child(2),.cs [data-draw="gr-contagem"] table td:nth-child(2){width:96px;text-align:right;padding-right:28px}
+
+/* ---------- Replay: menus Estudar / Ferramentas ---------- */
+.cs #replay>.ai-dica-at,.rp2 .rp16-acoes{display:none!important}
+.hud-arq{display:none!important}
+.rp15-fer{display:flex;align-items:center;gap:6px}
+.hud-menu{position:relative}
+.hud-menu>summary{list-style:none;cursor:pointer;user-select:none}
+.hud-menu>summary::-webkit-details-marker{display:none}
+.hud-menu>summary::after{content:' ▾';font-size:.75em;color:var(--apoio)}
+.hud-menu[open]>summary{border-color:var(--acao)!important;color:var(--acao)!important}
+.hud-menu-p{position:absolute;right:0;top:calc(100% + 6px);z-index:80;min-width:250px;display:flex;flex-direction:column;background:var(--elevado,#181C21);border:1px solid var(--borda-forte,#3A434D);box-shadow:0 10px 30px rgba(0,0,0,.5);padding:4px}
+.hud-menu-p .hud-mi{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;font:500 .8125rem var(--sans,'Space Grotesk',sans-serif);color:#E8EAED;cursor:pointer;white-space:nowrap}
+.hud-menu-p .hud-mi:hover,.hud-menu-p .hud-mi:focus-visible{background:#22272E;color:var(--acao,#E6DF45)}
+.hud-menu-p .hud-mi:disabled{opacity:.4;cursor:default;background:none;color:#8C949E}
+.hud-menu-p .hud-mi .rp16-abt{all:unset}
+.hud-menu-p .hud-mi.on::after{content:'ligada';margin-left:auto;font:500 .6875rem var(--mono,monospace);color:var(--acao,#E6DF45)}
+/* neblina: aviso no canto superior direito do mapa */
+.rp2 .rp2-map>.neb-av{position:absolute!important;top:8px!important;right:8px!important;left:auto!important;bottom:auto!important;transform:none!important}
+/* "Voltar para …" (quando o replay foi aberto de outra tela): botão discreto, sem ocupar um painel inteiro */
+.cs #replay .ev-volta-faixa{display:flex;align-items:center;gap:10px;padding:0!important;margin:0 0 8px!important;border:0!important;background:none!important;box-shadow:none!important}
+.cs #replay .ev-volta-faixa::before,.cs #replay .ev-volta-faixa::after{display:none!important}
+.cs #replay .ev-volta-faixa button{min-height:28px!important;padding:4px 12px!important;font:500 .75rem var(--mono)!important;background:transparent!important;color:var(--texto)!important;border:1px solid var(--borda-forte)!important}
+.cs #replay .ev-volta-faixa button:hover{border-color:var(--acao)!important;color:var(--acao)!important}
+.hud-ok{margin-left:auto}

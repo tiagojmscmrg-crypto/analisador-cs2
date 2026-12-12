@@ -82,7 +82,7 @@
     const cfg = el('button', 'hud-cfg' + (a === 'config' ? ' on' : ''), '⚙'); cfg.type = 'button'; cfg.title = 'Configurações'; cfg.setAttribute('aria-label', 'Configurações'); cfg.onclick = () => window.abMostrar('config'); pe.append(cfg);
     // partida aberta
     const p = P.data.find((x) => String(x.partida) === k);
-    arq.textContent = p ? `${p.arquivo || p.mapa} · ${p.rounds} rounds` : '';
+    arq.textContent = ''; // o nome do arquivo .dem não ajuda a ler nada; mapa e placar já estão no cabeçalho
     ok.hidden = !p;
     cab.hidden = !p || !DA_PARTIDA.has(a) || a === 'replay'; // o replay já mostra mapa, placar e round na própria barra
     if (!p) return;
@@ -115,4 +115,46 @@
   // no replay a partida pode mudar pela lista do próprio replay
   let ultK = ''; setInterval(() => { const k = aba() + ':' + partidaAtual(); if (k !== ultK) { ultK = k; atualiza(); } }, 800);
   // a barra superior tem altura fixa (--topo em recon.css); o replay e os elementos fixos usam essa variável
+
+  // ---------- Replay: ferramentas organizadas em dois menus ao lado de Camadas/Foco ----------
+  // "Estudar" (O que você faria?, Ver a dupla, Comparar lances) e "Ferramentas" (neblina, gravar vídeo,
+  // salvar acerto, atalhos). A barra sobre o mapa e a linha de atalhos somem; o mapa ganha a altura delas.
+  function menu(rot, cls) {
+    const d = el('details', 'hud-menu ' + cls); const sm = el('summary', 'rp15-pill', rot); const pn = el('div', 'hud-menu-p');
+    d.append(sm, pn);
+    d.addEventListener('click', (ev) => { if (ev.target.closest('.hud-menu-p button')) setTimeout(() => { d.open = false; }, 0); });
+    return d;
+  }
+  document.addEventListener('click', (ev) => { document.querySelectorAll('.hud-menu[open]').forEach((d) => { if (!d.contains(ev.target)) d.open = false; }); });
+  function itemFer(txt, dica, fn) { const b = el('button', 'hud-mi', txt); b.type = 'button'; b.title = dica; b.onclick = fn; return b; }
+  function arrumaReplay() {
+    document.querySelectorAll('.rp2.rp15').forEach((rp) => {
+      const fer = rp.querySelector('.rp15-fer'); if (!fer) return;
+      let est = fer.querySelector('.hud-menu.est'), fe = fer.querySelector('.hud-menu.fer');
+      if (!est) { est = menu('Estudar', 'est'); fer.prepend(est); }
+      if (!fe) {
+        fe = menu('Ferramentas', 'fer'); fer.append(fe);
+        const pn = fe.querySelector('.hud-menu-p');
+        pn.append(
+          itemFer('Neblina de guerra', 'Mostra só os inimigos que o seu time via (tecla N)', () => window.csNeblina && window.csNeblina()),
+          itemFer('Gravar vídeo deste trecho', 'Grava um vídeo curto do trecho atual do replay', () => window.csGravarLance && window.csGravarLance()),
+          itemFer('Salvar acerto sem kill', 'Guarda este momento como uma boa jogada que não terminou em eliminação', () => window.csAcertoSemKill && window.csAcertoSemKill()),
+          itemFer('Atalhos do teclado', 'Espaço toca/pausa · ← → 5 s · ↑ ↓ round · 1 a 6 velocidade · F tela cheia', () => window.csAjudaAtalhos && window.csAjudaAtalhos()));
+      }
+      // neblina: marca no menu quando está ligada
+      const nb = fe.querySelector('.hud-mi'); if (nb) nb.classList.toggle('on', !!rp.querySelector('.neb-av'));
+      // botões do "Estudar este lance" vão para o menu (continuam os mesmos, com as mesmas ações)
+      const barra = rp.querySelector('.rp16-acoes'); const pe = est.querySelector('.hud-menu-p');
+      if (barra) {
+        barra.querySelectorAll('button.rp16-ab').forEach((b) => {
+          if (b.firstChild && b.firstChild.nodeType === 3) b.firstChild.remove(); // tira o emoji
+          b.classList.add('hud-mi'); pe.append(b);
+        });
+        // o aviso da neblina, que morava nessa barra, fica no canto do mapa
+        const av = barra.querySelector('.neb-av'); if (av) rp.querySelector('.rp2-map')?.append(av);
+      }
+      est.hidden = !pe.children.length;
+    });
+  }
+  setInterval(arrumaReplay, 600);
 })();
