@@ -457,5 +457,9 @@
     w.append(eq);
   }
 
-  window.IGLPlaybook = { tela, estado: S };
+  function abrir(id, k, r) {
+    S.sub = 'biblioteca'; S.exec = null; S.etapa = 0; S.sujo = false;
+    get('playbook/estrategia', { id }).then((j) => { if (j.erro) { alert(j.erro); return; } S.ed = j.estrategia; if (k && r) comparar(+k, +r); else desenha(); });
+  }
+  window.IGLPlaybook = { tela, estado: S, abrir, recarrega: () => { S.lista = null; } };
 })();

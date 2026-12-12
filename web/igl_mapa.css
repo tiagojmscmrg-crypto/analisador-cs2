@@ -1,0 +1,55 @@
+/* IGL — Mapa: radar original, mesma linguagem HUD */
+.mp{display:flex;flex-direction:column;gap:10px}
+.mp-b{all:unset;cursor:pointer;font:500 .75rem var(--mono,monospace);color:#C9CED4;padding:5px 9px;border:1px solid #3A434D;white-space:nowrap}
+.mp-b:hover,.mp-b:focus-visible{border-color:var(--acao,#E6DF45);color:var(--acao,#E6DF45)}
+.mp-b.on{border-color:var(--acao,#E6DF45);color:var(--acao,#E6DF45);background:#17191A}
+.mp-b.forte{background:var(--acao,#E6DF45);color:var(--tinta-acao,#14140A);border-color:var(--acao,#E6DF45);font-weight:700}
+.mp-b.perigo:hover{border-color:#E8505B;color:#E8505B}
+.mp-fer{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mp-msg{min-height:1.2em;margin:0;color:#E2C48A}
+.mp-orig{margin:0 0 0 auto}
+.mp-av{margin:0;padding:6px 8px;border:1px solid #6B5220;color:#E2C48A;font-size:.8125rem}
+.mp-ed{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start}
+.mp-q{position:relative;width:100%;max-width:min(100%,calc(100vh - 230px));aspect-ratio:1;justify-self:center;border:1px solid var(--borda,#252B32);background:#0B0D10}
+.mp-img{position:absolute;inset:0;width:100%;height:100%;filter:brightness(.72);user-select:none}
+.mp-svg{position:absolute;inset:0;width:100%;height:100%}
+.mp-reg{fill:rgba(255,255,255,.03);stroke-width:2;cursor:pointer}
+.mp-reg.prop{stroke-dasharray:6 5}
+.mp-reg:hover{fill:rgba(230,223,69,.10)}
+.mp-reg.on{fill:rgba(230,223,69,.22);stroke:#E6DF45!important;stroke-width:4}
+.mp-rot{font:600 13px var(--mono,monospace);fill:#E8EAED;paint-order:stroke;stroke:#0B0D10;stroke-width:4px;pointer-events:none}
+.mp-v{fill:#E6DF45;stroke:#0B0D10;stroke-width:2;cursor:move}
+.mp-rasc{fill:none;stroke:#E6DF45;stroke-width:3;stroke-dasharray:6 4}
+.mp-pn{display:flex;flex-direction:column;gap:8px}
+.mp-pn input{background:#14181D;color:#E8EAED;border:1px solid #3A434D;padding:6px 8px;border-radius:0;font:400 .8125rem var(--sans,sans-serif)}
+.mp-cst{fill-opacity:.38;stroke-width:1.5}
+.mp-cst.ctl{stroke-width:5;fill-opacity:.55}
+.mp-cst.prop{stroke-dasharray:5 4}
+.mp-sl{width:100%;accent-color:#E6DF45}
+.mp-leg{display:flex;flex-direction:column;gap:4px}
+.mp-li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:.8125rem;color:#C9CED4}
+.mp-li i{width:12px;height:12px;border:1px solid}
+.mp-li small{font:400 .6875rem var(--mono,monospace);color:#8C949E}
+.mp-h4{margin:8px 0 4px;font:600 .75rem var(--mono,monospace);letter-spacing:.1em;color:#C9CED4}
+.mp-cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen}
+.mp-par{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mp-graf{width:100%;height:160px;background:#0E1114;border:1px solid #252B32}
+@media (max-width:1100px){.mp-ed,.mp-par{grid-template-columns:1fr}}
+.mp-um{display:block}
+.mp-rampa{display:flex;align-items:center;gap:8px;font:400 .6875rem var(--mono,monospace);color:#8C949E}
+.mp-rampa i{flex:1;max-width:260px;height:8px;background:linear-gradient(90deg,rgba(40,90,160,.5),rgba(80,190,170,.7),#E6DF45,#E8505B)}
+.mp-ev{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+.mp-evb{padding:2px 6px!important;font-size:.6875rem!important}
+.mp-selo{font:500 .6875rem var(--mono,monospace);padding:2px 6px;border:1px solid;white-space:nowrap}
+.mp-selo.ok{color:#7FD26B;border-color:#3E7A44}.mp-selo.med{color:#E2C48A;border-color:#6B5220}.mp-selo.peq{color:#8C949E;border-color:#3A434D}
+.mp-tab{border-collapse:collapse;width:100%;font-size:.8125rem}
+.mp-tab th{font:600 .6875rem var(--mono,monospace);letter-spacing:.08em;color:#8C949E;text-align:left;padding:6px 8px;border-bottom:1px solid #252B32}
+.mp-tab td{padding:6px 8px;border-bottom:1px solid #1A1F25;color:#C9CED4;vertical-align:middle}
+.mp-cls{background:#14181D;color:#C9CED4;border:1px solid #3A434D;font-size:.75rem;padding:3px}
+.mp-lin{margin:4px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.8125rem;color:#C9CED4}
+.mp-cats{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0;font-size:.8125rem;color:#C9CED4}
+.mp-cat em{color:#E6DF45;font-style:normal}
+.mp-tab td,.mp-tab th{text-align:left!important}
+.mp .igl-f{max-width:100%;min-width:0}.mp select,.mp input{max-width:100%;min-width:0}
+.mp .tw{overflow-x:auto;max-width:100%}
+.mp .igl-bl{min-width:0}

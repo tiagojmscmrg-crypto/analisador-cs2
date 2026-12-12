@@ -10,6 +10,10 @@ on:
         description: 'Versão a publicar (ex.: 0.1.1). Vazio = só montar para teste.'
         required: false
         default: ''
+      candidata:
+        description: 'Compilação candidata, NÃO publicada (ex.: 0.1.46-rc1). Fica só como artefato do workflow.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -29,6 +33,7 @@ jobs:
         shell: bash
         run: |
           if [[ -n "${{ github.event.inputs.versao }}" ]]; then V="${{ github.event.inputs.versao }}";
+          elif [[ -n "${{ github.event.inputs.candidata }}" ]]; then V="${{ github.event.inputs.candidata }}";
           elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"; else V="0.0.0-teste"; fi
           echo "versao=$V" >> "$GITHUB_OUTPUT"
           sed -i "s/^VERSAO = .*/VERSAO = '$V'/" app/versao.py
@@ -46,7 +51,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --windowed --name AnalisadorCS2 --icon build/icone.ico
           --add-data "web;web" --add-data "recursos;recursos" --add-data "app/motor/lugares.json;app/motor"
-          --collect-all demoparser2 --collect-all webview --collect-all polars --hidden-import pyarrow --collect-submodules app
+          --collect-all demoparser2 --collect-all webview --collect-all polars --collect-all shapely --hidden-import pyarrow --collect-submodules app
           iniciar.py
 
       - name: Testar o executável
@@ -55,6 +60,8 @@ jobs:
           $p = Start-Process -FilePath dist\AnalisadorCS2\AnalisadorCS2.exe -ArgumentList '--teste' -PassThru -Wait
           Get-Content "$env:LOCALAPPDATA\AnalisadorCS2\registro.txt"
           if (-not (Select-String -Path "$env:LOCALAPPDATA\AnalisadorCS2\registro.txt" -Pattern 'TESTE OK' -Quiet)) { exit 1 }
+          New-Item -ItemType Directory -Force -Path saida | Out-Null
+          Copy-Item "$env:LOCALAPPDATA\AnalisadorCS2\registro.txt" saida\teste-do-executavel.txt
 
       - name: Instalador
         run: |
@@ -63,11 +70,30 @@ jobs:
           # cópia com nome fixo: o link .../releases/latest/download/AnalisadorCS2-Setup.exe baixa sempre a última versão
           Copy-Item "saida\AnalisadorCS2-Setup-${{ steps.v.outputs.versao }}.exe" "saida\AnalisadorCS2-Setup.exe"
 
+      - name: Manifesto da compilação (prova de que o instalador tem o código deste commit)
+        shell: bash
+        run: |
+          {
+            echo "Analisador CS2 ${{ steps.v.outputs.versao }}"
+            echo "commit: $GITHUB_SHA"
+            echo "montado em: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "publicado: $([[ -n '${{ github.event.inputs.versao }}' || $GITHUB_REF == refs/tags/v* ]] && echo sim || echo NAO - compilacao para teste)"
+            echo "--- sha256 dos arquivos-chave (iguais aos do commit e aos de dentro do executável)"
+            sha256sum web/igl_academy.js web/igl_playbook.js web/igl.js web/meusdados.js app/igl/academy.py app/igl/backup.py app/igl/regioes.py app/igl/espacial.py app/igl/academy2.py app/igl/calor.py app/igl/padroes.py app/igl/ritmo.py web/igl_mapa.js web/igl_mapa2.js web/igl_academy2.js web/igl_integracao.js 2>/dev/null
+            echo "--- arquivos dentro do executável montado"
+            for f in web/igl_academy.js app/igl/academy.py; do
+              n=$(find dist/AnalisadorCS2 -path "*$(basename $f)" | head -1); [[ -n "$n" ]] && sha256sum "$n" || echo "ausente no pacote (compilado): $f"
+            done
+          } > saida/manifesto.txt
+          cat saida/manifesto.txt
+
       - name: Guardar o instalador
         uses: actions/upload-artifact@v4
         with:
-          name: instalador
-          path: saida/*.exe
+          name: instalador-${{ steps.v.outputs.versao }}
+          path: |
+            saida/*.exe
+            saida/*.txt
 
       - name: Publicar versão
         if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.versao != ''

@@ -220,7 +220,11 @@ body{font-family:var(--sans)!important;padding:0 0 24px calc(var(--lateral) + 24
 }
 @media (max-width:900px){
   body{padding-left:12px!important}
-  .hud-lat{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--borda);margin:0 -12px}
+  .hud-lat{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--borda);margin:0 0 0 -12px;max-width:calc(100vw);box-sizing:border-box;overflow-x:hidden}
+  .hud-lista,.hud-demos{max-width:100%;box-sizing:border-box}.hud-demo{min-width:0}
+  .cs select{max-width:100%}
+  .cs .tw{overflow-x:auto;max-width:100%}
+  .cs .cp-ctl{flex-wrap:wrap}
   .hud-lat .hud-marca,.hud-lat .hud-pe{display:none}
   .hud-lista{display:flex;flex-wrap:wrap}.hud-it{width:auto;padding:8px 12px}
   .topo-faixa{margin-left:-12px}

@@ -1,6 +1,22 @@
 # IGL — estado da implementação (0.1.45 publicada + código não publicado)
 
-## Novo (não publicado)
+## Novo (não publicado) — Fase 4 e Academy 2.0 (detalhes em IGL_FASE4.md)
+- **Regiões táticas** com editor (criar, vértices, renomear, aliases, zona, dividir, mesclar, importar/exportar, versões),
+  proposta automática para os mapas com nomes de posição, sobreposições detectadas.
+- **Controle de mapa**: 8 estados por região e segundo, ocupação × controle efetivo, visão do time × espectador, confiança;
+  controle médio por região e lado.
+- **Mapas de calor** (16 camadas, 10 filtros, 3 normalizações, A × B), **padrões do adversário**, **previsibilidade** (com
+  diversidade documentada e "Como o adversário enxergaria nosso time?") e **ritmo/sincronização** (categorias relativas).
+- **Academy 2.0**: 13 modalidades + round completo guiado, seleção aleatório/evento/misto (método só depois da resposta;
+  teste estatístico de pistas), modo cego, confiança, reflexão estruturada, biblioteca de aprendizados, revisão espaçada,
+  memória tática com indicadores objetivos, painel de evolução.
+- **Playbook × Execs × Replay**: mesma biblioteca nas duas abas; bloco no Replay (associar, plano × execução, variação,
+  nota, salvar como exercício).
+- **Backup** inclui regiões, classificações de padrões e os dados novos do Academy; backups antigos continuam válidos.
+- Correções: barra lateral a 420 px, telas do IGL a 1366/1920, Academy reconhece a partida pela assinatura da demo depois
+  de mudanças no histórico de partidas; compilação candidata com manifesto.
+
+## Novo (não publicado, rodada anterior)
 - **IGL Academy — Decisão rápida**: desafio automático ou partida/round escolhidos (momento sugerido ou relógio),
   visão da equipe com informação oculta, tempo opcional, alternativas + "Outra decisão", justificativa, resposta
   gravada antes da revelação, sequência real, comparação descritiva, Replay a partir do corte, reflexão, favoritos,
@@ -34,7 +50,6 @@
 - Funções: limiares fixos (documentados), não editáveis; rotação CT por 3 instantes.
 
 ## Pendente
-- Integração do Playbook com a aba "Execs e táticas"; Playbook e configurações no backup de "Meus dados".
 - Loss bonus e projeção econômica.
-- Fases 4, 5 (exceto a base do Academy), 6 e 7.
+- Fase 4: Z/tick/SteamID nas demos novas (proposta em IGL_FASE4.md §8); linha de visão. Fases 5 (restante), 6 e 7.
 - Todos os testes no Windows instalado (ver IGL_TEST_RESULTS.md).

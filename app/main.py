@@ -37,7 +37,9 @@ def main():
         assert os.path.exists(recurso('exemplo', 'rp.json')), 'falta a partida de exemplo'
         print('TESTE exemplo ok')
         import json as _j
-        for u in ['api/igl', 'api/igl/config', 'api/igl/playbook', 'api/igl/academy/historico', 'api/igl/academy/partidas', 'api/igl/backup']:
+        for u in ['api/igl', 'api/igl/config', 'api/igl/playbook', 'api/igl/academy/historico', 'api/igl/academy/partidas', 'api/igl/backup',
+                  'api/igl/academy2/opcoes', 'api/igl/academy2/evolucao', 'api/igl/mapa/partidas', 'api/igl/regioes?radar=de_mirage',
+                  'api/igl/mapa/calor?camada=lista']:
             with urllib.request.urlopen(url + u, timeout=60) as r:
                 d = _j.loads(r.read())
                 assert not (isinstance(d, dict) and d.get('erro')), f'{u}: {d.get("erro")}'
@@ -51,6 +53,9 @@ def main():
         import webview as _wv  # noqa: F401
         import polars  # noqa: F401  (o leitor de demos precisa dele)
         import pyarrow  # noqa: F401
+        from app.igl import regioes as _rg
+        _sob = _rg.sobreposicoes([dict(id='a', poligono=[[0, 0], [10, 0], [10, 10], [0, 10]]), dict(id='b', poligono=[[5, 5], [15, 5], [15, 15], [5, 15]])])
+        print('TESTE shapely', 'ok' if _sob else 'AUSENTE')
         print('TESTE OK')
         sys.stdout.flush()
         os._exit(0)

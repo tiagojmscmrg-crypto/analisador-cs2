@@ -43,11 +43,13 @@ def carrega(pasta, k):
     t = d.get('tabelas') or {}
     ixj, vj = _tab(t, 'replay_jogadores')
     nomes = {int(v[ixj['p']]): str(v[ixj['nome']]).strip() for v in vj} if ixj else {}
-    quadros = {}
+    quadros, yaw = {}, {}
     for q in d.get('quadros') or []:
         r, p, tm, t0, dt, xs, ys = q[0], q[1], q[2], q[3], q[4], q[5], q[6]
         hs = q[8] if len(q) > 8 else None
         quadros.setdefault((int(r), int(p)), []).append((int(tm), float(t0), float(dt), xs, ys, hs))
+        if len(q) > 7 and q[7]:
+            yaw.setdefault((int(r), int(p)), []).append((float(t0), float(dt), q[7]))
     ixt, vt = _tab(t, 'replay_tiros')
     acertos = []
     if ixt:
@@ -69,7 +71,13 @@ def carrega(pasta, k):
                  str(v[ixs['inv']] or ''), str(v[ixs['c4']]) in ('1', 'True', 'true'), str(v[ixs['kit']]) in ('1', 'True', 'true'), str(v[ixs['arma']] or '')))
         for lst in estado.values():
             lst.sort(key=lambda x: x[0])
-    out = dict(partida=int(k), mapa=d.get('mapa'), estado=estado, radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
+    ixu, vu = _tab(t, 'replay_util')
+    util = []
+    if ixu:
+        for v in vu:
+            util.append(dict(r=int(v[ixu['r']]), t=_f(v[ixu['t']]), tipo=v[ixu['tipo']], x=_f(v[ixu['x']]), y=_f(v[ixu['y']]), dur=_f(v[ixu['dur']]) or 0,
+                             p=int(_f(v[ixu['p']]) or -1) if str(v[ixu['p']]) != '' else -1))
+    out = dict(partida=int(k), mapa=d.get('mapa'), estado=estado, yaw=yaw, util=util, radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
                nomes=nomes, quadros=quadros, acertos=acertos, eventos=eventos)
     _C[int(k)] = (mt, out)
     return out
@@ -101,6 +109,15 @@ def estado_antes(rp, r, p, t):
         return None
     return dict(colete=ult[1], capacete=ult[2], dinheiro=ult[3], inventario=[i for i in ult[4].split('|') if i and not re.search(r'knife|bayonet|karambit|dagger|C4', i, re.I)],
                 c4=ult[5], kit=ult[6], arma=ult[7])
+
+
+def yaw_antes(rp, r, p, t):
+    """Direção da mira (graus do jogo) no último quadro antes de t, ou None."""
+    for t0, dt, ws in rp.get('yaw', {}).get((r, p), []):
+        i = int((t - t0 - 1e-6) // dt) if dt else -1
+        if 0 <= i < len(ws) and ws[i] is not None:
+            return float(ws[i])
+    return None
 
 
 def m_por_px(rp):

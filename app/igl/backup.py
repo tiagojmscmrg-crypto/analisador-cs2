@@ -23,11 +23,25 @@ ARQS = {  # nome lógico -> caminho relativo na pasta de dados
     'funcoes': 'playbook/funcoes.json',
     'tentativas': 'academy/tentativas.json',
     'exercicios': 'academy/exercicios.json',
+    'revisoes': 'academy/revisoes.json',
+    'memoria': 'academy/memoria.json',
+    'sessoes': 'academy/sessoes.json',
+    'guiados': 'academy/guiados.json',
+    'padroes_cls': 'padroes/classificacao.json',
 }
-PADRAO = {'config': None, 'estrategias': [], 'excluidas': [], 'rounds': {}, 'rounds_pendentes': {}, 'funcoes': {}, 'tentativas': [], 'exercicios': []}
+RADARES = ['de_mirage', 'de_dust2', 'de_nuke', 'de_nuke_lower', 'de_inferno', 'de_ancient', 'de_anubis', 'de_overpass', 'de_train', 'de_train_lower',
+           'de_vertigo', 'de_vertigo_lower', 'de_cache']
+for _r in RADARES:   # regiões táticas de cada mapa (Fase 4)
+    ARQS['regioes:' + _r] = f'regioes/{_r}.json'
+LISTAS = ('tentativas', 'exercicios', 'revisoes', 'memoria', 'sessoes', 'guiados')   # listas de itens com "id": entram só os ids novos
+PADRAO = {'config': None, 'estrategias': [], 'excluidas': [], 'rounds': {}, 'rounds_pendentes': {}, 'funcoes': {}, 'tentativas': [], 'exercicios': [],
+          'revisoes': [], 'memoria': [], 'sessoes': [], 'guiados': [], 'padroes_cls': {}}
+PADRAO.update({'regioes:' + _r: None for _r in RADARES})
 ROTULO = {'config': 'Configurações do IGL', 'estrategias': 'Estratégias do Playbook (com versões)', 'excluidas': 'Lixeira do Playbook',
           'rounds': 'Rounds ligados a estratégias', 'funcoes': 'Funções definidas por você', 'tentativas': 'Academy: tentativas e favoritos',
-          'exercicios': 'Academy: exercícios'}
+          'exercicios': 'Academy: exercícios', 'revisoes': 'Academy: revisão espaçada', 'memoria': 'Academy: memória tática',
+          'sessoes': 'Academy: sessões', 'guiados': 'Academy: rounds guiados', 'padroes_cls': 'Padrões: classificações manuais',
+          'regioes': 'Regiões táticas dos mapas'}
 
 
 def _le(pasta, nome):
@@ -62,18 +76,25 @@ def exporta(pasta):
             t['assinatura'] = sig
             refs.add(sig)
         tent.append(t)
-    exs = []
-    for e in _le(pasta, 'exercicios'):
-        e = dict(e)
-        sig = e.get('assinatura') or k2s.get(str(e.get('partida')))
-        if sig:
-            e['assinatura'] = sig
-            refs.add(sig)
-        exs.append(e)
+    extras = {}
+    for n in LISTAS[1:]:
+        xs = []
+        for e in _le(pasta, n):
+            e = dict(e)
+            if 'partida' in e or e.get('assinatura'):
+                sig = e.get('assinatura') or k2s.get(str(e.get('partida')))
+                if sig:
+                    e['assinatura'] = sig
+                    refs.add(sig)
+            xs.append(e)
+        extras[n] = xs
+    exs = extras.pop('exercicios')
+    regs = {r: _le(pasta, 'regioes:' + r) for r in RADARES if _le(pasta, 'regioes:' + r)}
     partidas = {d['sig']: {x: d.get(x) for x in ('mapa', 'data', 'ano', 'placar', 'partida_id')} for d in desc.values() if d['sig'] in refs}
     bloco = dict(versao=VERSAO, config=_le(pasta, 'config'), estrategias=_le(pasta, 'estrategias'), excluidas=_le(pasta, 'excluidas'),
-                 rounds=rounds, funcoes=_le(pasta, 'funcoes'), tentativas=tent, exercicios=exs, partidas=partidas)
-    bloco['contagem'] = {ROTULO[n]: (len(bloco[n]) if bloco[n] is not None else 0) for n in ROTULO if n != 'config'}
+                 rounds=rounds, funcoes=_le(pasta, 'funcoes'), tentativas=tent, exercicios=exs, partidas=partidas,
+                 padroes_cls=_le(pasta, 'padroes_cls'), regioes=regs, **extras)
+    bloco['contagem'] = {ROTULO[n]: (len(bloco[n]) if bloco.get(n) is not None else 0) for n in ROTULO if n != 'config'}
     bloco['contagem'][ROTULO['config']] = 1 if bloco['config'] else 0
     return bloco
 
@@ -84,7 +105,7 @@ def valida(b):
         raise ValueError('o bloco do IGL não é um objeto')
     if int(b.get('versao') or 0) > VERSAO:
         raise ValueError('o bloco do IGL foi feito por uma versão mais nova do programa')
-    for n, tipo in (('estrategias', list), ('excluidas', list), ('rounds', dict), ('funcoes', dict), ('tentativas', list), ('exercicios', list)):
+    for n, tipo in (('estrategias', list), ('excluidas', list), ('rounds', dict), ('funcoes', dict), ('padroes_cls', dict), ('regioes', dict)) + tuple((x, list) for x in LISTAS):
         if n in b and b[n] is not None and not isinstance(b[n], tipo):
             raise ValueError(f'"{ROTULO[n]}" está num formato inesperado')
     for e in (b.get('estrategias') or []) + (b.get('excluidas') or []):
@@ -165,8 +186,30 @@ def plano(pasta, b):
         else:
             c['diferentes'].append(dict(id=sid, aqui=f"{a.get('funcao') or '—'} / {a.get('funcao_ct') or '—'}", backup=f"{v.get('funcao') or '—'} / {v.get('funcao_ct') or '—'}"))
     cats.append(c)
-    for n in ('tentativas', 'exercicios'):
-        ids = {x['id'] for x in _le(pasta, n)}
+    pc = _le(pasta, 'padroes_cls')
+    c = dict(cat='padroes_cls', rotulo=ROTULO['padroes_cls'], novos=0, iguais=0, diferentes=[], aguardando=0)
+    for ch, v in (b.get('padroes_cls') or {}).items():
+        if ch not in pc:
+            c['novos'] += 1
+        elif (pc[ch] or {}).get('status') == (v or {}).get('status'):
+            c['iguais'] += 1
+        else:
+            c['diferentes'].append(dict(id=ch, aqui=str((pc[ch] or {}).get('status')), backup=str((v or {}).get('status'))))
+    cats.append(c)
+    c = dict(cat='regioes', rotulo=ROTULO['regioes'], novos=0, iguais=0, diferentes=[], aguardando=0)
+    for rad, v in (b.get('regioes') or {}).items():
+        if rad not in RADARES:
+            continue
+        a = _le(pasta, 'regioes:' + rad)
+        if not a:
+            c['novos'] += 1
+        elif _canon(a.get('regioes')) == _canon((v or {}).get('regioes')):
+            c['iguais'] += 1
+        else:
+            c['diferentes'].append(dict(id=rad, aqui=f"{len(a.get('regioes') or [])} regiões neste PC", backup=f"{len((v or {}).get('regioes') or [])} regiões no backup"))
+    cats.append(c)
+    for n in LISTAS:
+        ids = {x.get('id') for x in _le(pasta, n)}
         c = dict(cat=n, rotulo=ROTULO[n], novos=0, iguais=0, diferentes=[], aguardando=0)
         for x in b.get(n) or []:
             if x.get('id') in ids:
@@ -277,15 +320,33 @@ def restaura(pasta, b, acoes=None, simular_falha=False):
         if a is None or ((a.get('funcao'), a.get('funcao_ct')) != (v.get('funcao'), v.get('funcao_ct')) and acoes.get(f'funcoes:{sid}') == 'usar'):
             novo['funcoes'][sid] = v
             mudou.add('funcoes')
-    for n in ('tentativas', 'exercicios'):
-        ids = {x['id'] for x in novo[n]}
+    for ch, v in (b.get('padroes_cls') or {}).items():
+        if ch not in novo['padroes_cls'] or ((novo['padroes_cls'][ch] or {}).get('status') != (v or {}).get('status') and acoes.get(f'padroes_cls:{ch}') == 'usar'):
+            novo['padroes_cls'][ch] = v
+            mudou.add('padroes_cls')
+    for rad, v in (b.get('regioes') or {}).items():
+        n = 'regioes:' + rad
+        if rad not in RADARES or not isinstance(v, dict):
+            continue
+        a = novo[n]
+        if not a:
+            novo[n] = v
+            mudou.add(n)
+        elif _canon(a.get('regioes')) != _canon(v.get('regioes')) and acoes.get(f'regioes:{rad}') == 'usar':
+            hist = list(a.get('versoes') or [])
+            hist.append(dict(v=(hist[-1]['v'] + 1) if hist else 1, quando=time.strftime('%Y-%m-%dT%H:%M:%S'), resumo='configuração deste PC guardada ao restaurar o backup',
+                             dados={kk: vv for kk, vv in a.items() if kk != 'versoes'}))
+            novo[n] = dict(v, versoes=hist[-50:])
+            mudou.add(n)
+    for n in LISTAS:
+        ids = {x.get('id') for x in novo[n]}
         for x in b.get(n) or []:
             if x.get('id') in ids:
                 continue
             x = dict(x)
-            if x.get('assinatura') in s2k:
+            if x.get('assinatura') in s2k and 'partida' in x:
                 x['partida'] = s2k[x['assinatura']]
-            elif x.get('assinatura'):
+            elif x.get('assinatura') and 'partida' in x:
                 x['partida'] = None  # demo ausente: histórico preservado, replay indisponível
             novo[n].append(x)
             mudou.add(n)
@@ -314,7 +375,7 @@ def restaura(pasta, b, acoes=None, simular_falha=False):
                 os.remove(a)
         desfaz(pasta, copia)
         return dict(ok=False, erro=f'Não foi possível restaurar o IGL ({ex}). Os arquivos voltaram ao estado anterior.', copia=copia)
-    return dict(ok=True, mudou=sorted(ROTULO.get(n, n) for n in mudou), copia=copia)
+    return dict(ok=True, mudou=sorted({ROTULO.get(n.split(':')[0], n) for n in mudou}), copia=copia)
 
 
 def religa_pendentes(pasta):

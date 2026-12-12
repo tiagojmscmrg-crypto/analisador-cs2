@@ -37,6 +37,8 @@ jobs:
         run: python tests/test_academy.py
       - name: Academy na tela (mesmo começo e futuros diferentes; 1920/1400/420)
         run: python tests/test_academy_tela.py
+      - name: Fase 4 e Academy 2.0 (regiões, controle, calor, padrões, ritmo, seleção sem pistas, memória, guiado, backup)
+        run: python tests/test_fase4.py
       - name: Validação com partidas reais (só roda no PC com os dados)
         run: python tests/test_igl_validacao.py
       - name: Regras do backup (dois PCs simulados e perfil da 0.1.27)

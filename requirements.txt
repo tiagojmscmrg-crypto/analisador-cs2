@@ -6,3 +6,4 @@ pyarrow>=15
 pywebview>=5.3
 pillow
 zstandard
+shapely>=2.0

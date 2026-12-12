@@ -41,6 +41,11 @@ voz (34.11), perfil de liderança (34.12), sessões e desafio diário (34.13).
 - **Fase 4** completa (controle de mapa, leitura adversária, previsibilidade, mid-round calling).
 - Testes no Windows isolado (kit em `build/windows_teste_isolado/`).
 
+## Fase 4 — feito nesta rodada
+Regiões e editor, controle de mapa, mapas de calor, padrões, previsibilidade, ritmo, Academy 2.0, integração com
+Execs/Replay. Próximo: validar as regiões da Mirage com você; gravar Z/tick/SteamID nas demos novas; linha de visão
+com geometria do mapa; regiões de Overpass e Train.
+
 ## Próximo passo sugerido
 Avaliar a Decisão rápida com uso real (capturas na entrega) e rodar o kit do Windows isolado; depois, 34.13 (desafio
 diário e sessões) e 34.8 (repetição espaçada), que reaproveitam o histórico já gravado, ou a Fase 4.

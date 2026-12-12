@@ -38,6 +38,12 @@ teste_isolado.py  `--teste-restauracao` (só com ANALISADOR_TESTE_ISOLADO=1)
 ```
 Arquivos do usuário: `igl_config.json` (+ `.anterior`), `playbook/estrategias.json`, `excluidas.json`, `rounds.json`, `funcoes.json` (cada um com `.anterior.json` antes de gravar), `academy/exercicios.json`.
 
+## Fase 4 e Academy 2.0
+- `app/igl/regioes.py` (regiões, editor, zonas), `espacial.py` (controle de mapa), `amostras.py` (trilhas e filtros
+  comuns), `calor.py`, `padroes.py`, `ritmo.py`, `mapa_api.py` (rotas `/api/igl/mapa/*`), `academy2.py` (rotas
+  `/api/igl/academy2/*`). Tela: `web/igl_mapa.js`, `web/igl_mapa2.js`, `web/igl_academy2.js`, `web/igl_integracao.js`.
+- Dependência nova: `shapely` (dividir/mesclar/sobreposição). Sem ela, o resto funciona e essas ações avisam.
+
 ## Cache e recálculo seletivo
 - Modelo de round: chave `(versão do algoritmo, partida, mtime do deb, mtime do rp, parâmetros de modelo)`. Parâmetros de modelo = janela de troca, critérios de retake, limites de compra. Mudar metas, fases, amostra mínima ou critérios de confiança não refaz modelos (só a leitura, a cada consulta).
 - Leitura de Debrief (`_deb`): chave inclui o mtime de `igl_config.json`.

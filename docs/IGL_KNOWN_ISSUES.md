@@ -14,6 +14,12 @@
 7. **5x4 desde o início × conquistado**: o agregado agora diz isso no nome e abre os dois grupos.
 8. **Backup** sem Playbook/configurações do IGL.
 
+## Corrigidos nesta rodada (não publicado)
+- Barra lateral passava da tela a 420 px (margem do HUD, seletor do Início, botões de Utilitárias, linhas do IGL).
+- A 1366 px a visão geral do IGL estourava em duas colunas: vira uma coluna até 1500 px.
+- Academy: tentativa antiga apontava para outra partida depois de mudanças no histórico (agora pela assinatura da demo).
+- Exportar regiões falhava (campo `versao` duplicado).
+
 ## Ainda abertos
 1. **Placar de análises antigas**: em partidas analisadas antes da 0.1.34, quando o mesmo inimigo matou dois colegas, o "foi trocado" do placar pode estar no colega errado (o total está certo; o IGL e as listas usam a regra correta). Reanalisar o placar dessas partidas corrige (precisa da demo).
 2. **Identidade por nome nos eventos** (ver roadmap). Nenhuma partida do perfil de teste tem nome ambíguo.
@@ -26,3 +32,5 @@
 9. Academy: limites do isolamento local, pista de relevância da escolha automática e lista de rounds no modo
    manual (ver IGL_ACADEMY_34.md).
 10. Não testado no aplicativo instalado no Windows (kit pronto em build/windows_teste_isolado/).
+- Regiões propostas são geométricas e alguns nomes do radar se repetem (ex.: dois "Banco" na Mirage): valide no editor.
+- Modo EVENTO do Academy tem pista intrínseca (corte antes de um ponto de decisão); o padrão é o ALEATÓRIO.

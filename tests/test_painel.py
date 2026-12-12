@@ -86,7 +86,14 @@ def main():
                 if not pg.evaluate(f"()=>!!document.querySelector('{sel_}')"):
                     falhas.append(f'[{larg}px] IGL: a tela "{tela_}" não montou')
             # Academy: tela inicial e backup completo com o bloco do IGL
-            pg.evaluate("()=>{const b=[...document.querySelectorAll('#igl-app .igl-ni')].find(x=>x.textContent.includes('Decisão rápida')); b && b.click()}")
+            for tela_, sel_ in (('Regiões do mapa', '#igl-app .mp-svg'), ('Controle de mapa', '#igl-app .mp .igl-filtros'), ('Mapas de calor', '#igl-app .mp .igl-filtros'),
+                                ('Padrões e previsibilidade', '#igl-app .mp .mp-fer'), ('Ritmo e sincronização', '#igl-app .mp .igl-filtros'),
+                                ('Memória tática', '#igl-app .ac-apres'), ('Evolução', '#igl-app .ac'), ('Aprendizados e revisões', '#igl-app .ac')):
+                pg.evaluate(f"()=>{{const b=[...document.querySelectorAll('#igl-app .igl-ni')].find(x=>x.textContent.trim()==='{tela_}'); b && b.click()}}")
+                pg.wait_for_timeout(1800)
+                if not pg.evaluate(f"()=>!!document.querySelector('{sel_}')"):
+                    falhas.append(f'[{larg}px] IGL: a tela "{tela_}" não montou')
+            pg.evaluate("()=>{const b=[...document.querySelectorAll('#igl-app .igl-ni')].find(x=>x.textContent.trim()==='Treinar'); b && b.click()}")
             pg.wait_for_timeout(1800)
             if not pg.evaluate("()=>!!document.querySelector('#igl-app .ac-cards')"):
                 falhas.append(f'[{larg}px] IGL: a tela do Academy não montou')

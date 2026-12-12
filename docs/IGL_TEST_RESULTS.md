@@ -1,5 +1,20 @@
 # IGL — resultados de testes
 
+## Rodada de 12/12/2026 — Fase 4 e Academy 2.0 (não publicado)
+- `tests/test_fase4.py` (14 testes, dados sintéticos): geometria e sobreposição; editor (ID permanente, aliases, versões,
+  dividir, mesclar, exportar/importar, restaurar); mudança de região; estados de controle e perspectiva (adversário não
+  visto não aparece na visão do time; ocupar ≠ controlar); mapas de calor (soma = total, normalizações, visão de
+  espectador, aberturas); padrões (num/den/IC, só rótulos de amostra, classificação manual); ritmo sem limite universal;
+  seleção sem pistas e método oculto; confiança gravada antes e imutável; reflexão + biblioteca + revisão (1→3 dias,
+  volta a 1 com "mudaria"); memória (só o que foi mostrado, determinística, imutável); round guiado (pontos
+  intermediários sem vazamento, linha do tempo, grade independente do futuro); exercício do Replay e vínculo com
+  estratégia; backup (dados novos exportados/restaurados, idempotente, backup antigo válido).
+- Teste estatístico nas 10 partidas reais (cópia): abate nos 5 s seguintes ao corte — qualquer segundo 0,407 ·
+  aleatório 0,407 · misto 0,430 · evento 0,692.
+- Larguras: 420×900, 1366×768 e 1920×1080 sem rolagem horizontal do documento em todas as abas e telas do IGL.
+- Suíte anterior: test_igl (18), test_academy (3), test_academy_tela (ajustado para a tela nova), test_igl_validacao,
+  test_painel, test_regressoes_local, eventos, granadas, versões, leitor, backup.mjs.
+
 ## Rodada de 12/12/2026 (código posterior à 0.1.45, não publicado)
 
 ### Tipos de teste

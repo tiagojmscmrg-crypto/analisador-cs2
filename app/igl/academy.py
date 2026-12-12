@@ -31,13 +31,13 @@ PERGUNTAS_JUST = [('fatos', 'Quais fatos que você via sustentam a decisão?'), 
                   ('economia', 'Qual é o efeito econômico dessa decisão?'), ('prioridade', 'Qual é a prioridade do time agora?')]
 OPCOES = {
     ('TR', False): [('exec_a', 'Executar no A agora'), ('exec_b', 'Executar no B agora'), ('default', 'Continuar o default e controlar o mapa'),
-                    ('info', 'Buscar informação ou uma eliminação de abertura'), ('rotacionar', 'Rotacionar o time para o outro bomb'), ('save', 'Recuar e salvar')],
+                    ('info', 'Buscar informação ou uma eliminação de abertura'), ('rotacionar', 'Rotacionar o time para o outro bomb'), ('save', 'Recuar e salvar'), ('manter', 'Manter o plano atual')],
     ('TR', True): [('segurar', 'Segurar o pós-plant em posições cruzadas'), ('cobrir', 'Reposicionar para cobrir o desarme'),
-                   ('duelo', 'Buscar duelo para aumentar a vantagem'), ('save', 'Salvar as armas')],
+                   ('duelo', 'Buscar duelo para aumentar a vantagem'), ('save', 'Salvar as armas'), ('manter', 'Manter o plano atual')],
     ('CT', False): [('segurar', 'Manter as posições'), ('rot_a', 'Rotacionar para o A'), ('rot_b', 'Rotacionar para o B'),
-                    ('info', 'Buscar informação ou agressão'), ('recuar', 'Recuar e jogar o retake'), ('save', 'Salvar as armas')],
+                    ('info', 'Buscar informação ou agressão'), ('recuar', 'Recuar e jogar o retake'), ('save', 'Salvar as armas'), ('manter', 'Manter o plano atual')],
     ('CT', True): [('retake', 'Retake imediato'), ('esperar', 'Esperar reforço e retomar juntos'), ('util', 'Usar utilitária antes de entrar'),
-                   ('save', 'Salvar as armas')],
+                   ('save', 'Salvar as armas'), ('manter', 'Manter o plano atual')],
 }
 ROT_MOTIVO = {'bomb_exploded': 'C4 explodiu', 'bomb_defused': 'C4 desarmada', 't_killed': 'TR eliminados', 'ct_killed': 'CT eliminados',
               'time_ran_out': 'tempo esgotado', 'target_saved': 'tempo esgotado', 'terrorists_win': 'TR venceram', 'cts_win': 'CT venceram'}
@@ -61,6 +61,22 @@ def _grava(pasta, xs):
     f = _arq(pasta)
     json.dump(xs, open(f + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     os.replace(f + '.tmp', f)
+
+
+def _k_atual(t):
+    """Número local atual da partida da tentativa: pela assinatura da demo (estável), senão o número gravado.
+    Se a demo foi removida, devolve None (histórico preservado, replay indisponível)."""
+    sig = t.get('assinatura')
+    if sig:
+        try:
+            from .. import backup as bk
+            for k, d in bk.assinaturas()['mapa'].items():
+                if d.get('sig') == sig:
+                    return int(k)
+            return None
+        except Exception:
+            pass
+    return t.get('partida')
 
 
 def _assinatura(k):
@@ -223,7 +239,7 @@ def _eu_sid(pasta):
 
 # ---------------------------------------------------------------- revelação (só depois da resposta)
 def revelacao(pasta, partidas, tent):
-    k, r, t = tent['partida'], tent['r'], tent['t']
+    k, r, t = _k_atual(tent), tent['r'], tent['t']
     if k is None:
         return dict(disponivel=False, motivo='A demo desta tentativa não está neste PC: o histórico foi preservado, o replay está indisponível.')
     m = _modelo(partidas, pasta, k)
@@ -280,11 +296,15 @@ def _publico(t, est=None):
     """Tentativa sem os campos secretos (antes da resposta) ou completa (depois)."""
     base = dict(id=t['id'], modo=t['modo'], criada=t['criada'], tempo_limite=t['tempo_limite'], favorito=t.get('favorito', False),
                 pergunta=t['pergunta'], opcoes=t['opcoes'], pergunta_just=t['pergunta_just'], estado=t['estado'], categoria=t['categoria'],
-                rating='Em calibração')
+                rating='Em calibração', modalidade=t.get('modalidade', 'decisao_rapida'), tipo=t.get('tipo', 'primeira'),
+                grupo=t.get('grupo'), ponto=t.get('ponto'))
     if est is not None:
         base['situacao'] = est
-    if t['estado'] == 'respondida':
-        base.update(resposta=t['resposta'], reflexao=t.get('reflexao', ''), respondida=t.get('respondida'),
+    if t['estado'] == 'respondida' and t.get('grupo') and not t.get('grupo_revelado'):
+        base.update(resposta=t['resposta'], respondida=t.get('respondida'))   # round guiado em andamento: nada que identifique a partida
+    elif t['estado'] == 'respondida':
+        base.update(resposta=t['resposta'], reflexao=t.get('reflexao', ''), reflexao2=t.get('reflexao2'), respondida=t.get('respondida'),
+                    selecao=t.get('selecao'), revisao=t.get('revisao'),
                     partida=t['partida'], r=t['r'], t=t['t'], mapa=t.get('mapa'), resumo=t.get('resumo'))
     return base
 
@@ -330,6 +350,12 @@ def iniciar(pasta, partidas, corpo):
         k, r, t = random.choice(cand)
         t = round(t - random.uniform(0, 1.5), 1)  # pequena variação: o corte não fica sempre à mesma distância do evento
         modo = 'automatico'
+    return criar(pasta, partidas, k, r, t, modo, tl)
+
+
+def criar(pasta, partidas, k, r, t, modo, tl, extra=None):
+    """Cria e grava a tentativa no corte (k, r, t). `extra` guarda campos internos (seleção, sessão, grupo): nunca vão
+    para a tela antes da resposta (ver _publico)."""
     est, err = estado_no_corte(pasta, partidas, k, r, t)
     if err:
         return dict(erro='Momento não elegível; escolha outro ou use um sugerido.' if err == 'momento não elegível' else err)
@@ -348,6 +374,8 @@ def iniciar(pasta, partidas, corpo):
     tent['ordem_evento'] = sum(1 for x in rd['mortes'] if x['t'] < t)  # quantos eventos de morte antes do corte
     tent['rotulos'] = rotulos  # segredo: quem é cada rótulo (sai só na revelação)
     tent['contexto'] = dict(relogio=est['relogio_txt'], vivos=est['vivos'], lado=est['lado'], plantada=plant)
+    if extra:
+        tent.update(extra)
     xs.append(tent)
     _grava(pasta, xs)
     return _publico(tent, est)
@@ -366,10 +394,13 @@ def responder(pasta, partidas, corpo):
     t['resposta'] = dict(opcao=op, opcao_texto=next((o['texto'] for o in t['opcoes'] if o['id'] == op), None),
                          outra=str(corpo.get('outra') or '')[:1000], justificativa=str(corpo.get('justificativa') or '')[:2000],
                          pergunta_just=t['pergunta_just']['texto'], tempo_resposta_s=corpo.get('tempo_resposta_s'),
-                         tempo_justificativa_s=corpo.get('tempo_justificativa_s'), expirou=bool(corpo.get('expirou')))
+                         tempo_justificativa_s=corpo.get('tempo_justificativa_s'), expirou=bool(corpo.get('expirou')),
+                         confianca=corpo.get('confianca') if corpo.get('confianca') in (20, 40, 60, 80, 100) else None)
     t['estado'] = 'respondida'
     t['respondida'] = time.strftime('%Y-%m-%dT%H:%M:%S')
     _grava(pasta, xs)  # a resposta original é gravada ANTES de montar a revelação
+    if t.get('grupo') and not corpo.get('_revelar'):
+        return dict(tentativa=_publico(t), revelacao=None, aguarda_fim_do_round=True)
     rev = revelacao(pasta, partidas, t)
     t['resumo'] = dict(coincide=rev.get('coincide'), ganhou=rev.get('ganhou'), observado=rev.get('observado'))
     _grava(pasta, xs)
@@ -412,14 +443,15 @@ def api(metodo, rota, q, corpo, partidas, pasta):
         x = next((x for x in _le(pasta) if x['id'] == g('id')), None)
         if not x:
             return dict(erro='Tentativa não encontrada.')
+        ka = _k_atual(x)
         if x['estado'] == 'aberta':  # retomar sem revelar nada
-            est, err = estado_no_corte(pasta, partidas, x['partida'], x['r'], x['t']) if x.get('partida') is not None else (None, 'demo ausente')
+            est, err = estado_no_corte(pasta, partidas, ka, x['r'], x['t']) if ka is not None else (None, 'a demo desta tentativa não está mais neste PC')
             if est:
                 est.pop('_rotulos', None)
             return _publico(x, est) if not err else dict(erro='Não foi possível reabrir esta tentativa: ' + err)
         est = None
-        if x.get('partida') is not None:
-            est, _ = estado_no_corte(pasta, partidas, x['partida'], x['r'], x['t'])
+        if ka is not None:
+            est, _ = estado_no_corte(pasta, partidas, ka, x['r'], x['t'])
             if est:
                 est.pop('_rotulos', None)
         return dict(tentativa=_publico(x, est), revelacao=revelacao(pasta, partidas, x))
@@ -427,13 +459,18 @@ def api(metodo, rota, q, corpo, partidas, pasta):
         xs = _le(pasta)
         out = []
         for x in reversed(xs):
-            disp = x.get('partida') is not None and os.path.exists(os.path.join(pasta, 'rp', f"deb_{x['partida']}.json"))
+            ka = _k_atual(x)
+            disp = ka is not None and os.path.exists(os.path.join(pasta, 'rp', f"deb_{ka}.json"))
             item = dict(id=x['id'], criada=x['criada'], modo=x['modo'], estado=x['estado'], favorito=x.get('favorito', False), categoria=x['categoria'],
                         tempo_limite=x['tempo_limite'], replay_disponivel=disp)
-            if x['estado'] == 'respondida':
+            item.update(modalidade=x.get('modalidade', 'decisao_rapida'), tipo=x.get('tipo', 'primeira'), confianca=(x.get('resposta') or {}).get('confianca'),
+                        reflexao2=bool(x.get('reflexao2')))
+            if x.get('grupo') and not x.get('grupo_revelado'):
+                item.update(estado='guiado_em_andamento')
+            elif x['estado'] == 'respondida':
                 item.update(mapa=x.get('mapa'), r=x['r'], relogio=x.get('contexto', {}).get('relogio'), lado=x.get('contexto', {}).get('lado'),
                             decisao=x['resposta'].get('opcao_texto') or x['resposta'].get('outra') or ('tempo esgotado' if x['resposta'].get('expirou') else '—'),
-                            coincide=(x.get('resumo') or {}).get('coincide'), ganhou=(x.get('resumo') or {}).get('ganhou'), reflexao=bool(x.get('reflexao')))
+                            coincide=(x.get('resumo') or {}).get('coincide'), ganhou=(x.get('resumo') or {}).get('ganhou'), reflexao=bool(x.get('reflexao') or x.get('reflexao2')))
             out.append(item)
         return dict(tentativas=out, rating='Em calibração', aviso='Sem pontuação: os exercícios ainda não têm rubrica validada (categoria "Estudo livre").')
     return dict(erro=f'rota desconhecida: {rota}')

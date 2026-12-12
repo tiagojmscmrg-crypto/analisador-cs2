@@ -14,11 +14,9 @@ ESTADO = {'verificado': False, 'nova': None, 'notas': '', 'url': None, 'baixando
 
 
 def _v(t):
-    t = str(t).lstrip('vV')
-    try:
-        return tuple(int(x) for x in t.split('.')[:3])
-    except ValueError:
-        return (0, 0, 0)
+    import re
+    m = re.match(r'\s*[vV]?(\d+)\.(\d+)\.(\d+)', str(t))  # aceita compilação candidata: 0.1.46-rc1 -> (0, 1, 46)
+    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
 
 
 def verificar():

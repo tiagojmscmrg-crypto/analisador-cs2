@@ -66,9 +66,18 @@ def api(metodo, rota, q, corpo, partidas, pasta):
         return dict(config=c, **info)
     if rota == 'config/restaurar' and metodo == 'POST':
         return dict(config=cfg_m.restaura(pasta), restaurado=True)
+    if rota.startswith('regioes'):
+        from . import regioes
+        return regioes.api(metodo, rota, q, corpo, pasta)
+    if rota.startswith('mapa/'):
+        from . import mapa_api
+        return mapa_api.api(metodo, rota, q, corpo, partidas, pasta)
     if rota.startswith('backup'):
         from . import backup
         return backup.api(metodo, rota, q, corpo, pasta)
+    if rota.startswith('academy2/'):
+        from . import academy2
+        return academy2.api(metodo, rota, q, corpo, partidas, pasta)
     if rota.startswith('academy'):
         from . import academy
         return academy.api(metodo, rota, q, corpo, partidas, pasta)

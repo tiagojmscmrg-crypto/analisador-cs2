@@ -703,9 +703,10 @@
   function biblioteca(box) {
     const C = tabela('catalogo');
     const sw = el('div', 'ex-abas');
-    for (const [k, txt] of [['time', 'Estudos prontos (adaptações e revisadas)'], ['jog', 'Jogadas das demos pro'], ['cat', `Catálogo profissional${C ? ` (${C.totais.fichas})` : ''}`]]) { const b = el('button', 'ex-aba' + ((EX.secao || 'time') === k ? ' on' : ''), txt); b.onclick = () => { EX.secao = k; guarda(); render(); }; sw.append(b); }
+    for (const [k, txt] of [['time', 'Estudos prontos (adaptações e revisadas)'], ['igl', 'Playbook do time (IGL)'], ['jog', 'Jogadas das demos pro'], ['cat', `Catálogo profissional${C ? ` (${C.totais.fichas})` : ''}`]]) { const b = el('button', 'ex-aba' + ((EX.secao || 'time') === k ? ' on' : ''), txt); b.onclick = () => { EX.secao = k; guarda(); render(); }; sw.append(b); }
     box.append(sw);
     if (EX.secao === 'cat') { catalogo(box, C); return; }
+    if (EX.secao === 'igl') { if (window.IGLExecs) window.IGLExecs.secao(box); else box.append(el('p', 'note', 'O Playbook do time está na Central estratégica (IGL).')); return; }
     if (EX.secao === 'jog') { jogadasUI(box); return; }
     const T = taticas();
     const f = el('div', 'ctl');

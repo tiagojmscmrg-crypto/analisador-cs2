@@ -69,3 +69,13 @@ id, modo (manual/automático), criada, tempo_limite, estado (aberta/respondida),
 depois da resposta): partida, round, t do corte, assinatura da demo, mapa, ordem_evento, rótulos (quem era quem),
 contexto; resposta (opção, outra, justificativa, tempos, expirou), respondida, resumo (coincide, venceu, observado),
 reflexão, favorito.
+
+## Fase 4 (arquivos novos na pasta de dados)
+- `regioes/<radar>.json`: `regioes[]` (id, nome, aliases, poligono, ponto, andar, altura, categoria, zona, status,
+  vizinhas, historico), `versao_mapa`, `origem`, `removidas` (id antigo → novo), `versoes[]` (até 50).
+- `padroes/classificacao.json`: chave → {status: tendência|confirmado|descartado, nota, quando}.
+- `academy/revisoes.json` (origem, nível, próxima data, histórico), `academy/memoria.json` (verdade do fim da janela,
+  respostas, resultado), `academy/sessoes.json`, `academy/guiados.json` (pontos, tentativas).
+- Tentativa (`academy/tentativas.json`) ganhou: `modalidade`, `tipo` (primeira|inedita|revisao|semelhante), `selecao`
+  (metodo, pedido, resultado, revela_resultado), `resposta.confianca`, `reflexao2`, `reflexoes_anteriores`, `grupo`,
+  `ponto`, `grupo_revelado`, `revisao`, `estrategia`.

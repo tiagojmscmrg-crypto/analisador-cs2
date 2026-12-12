@@ -130,3 +130,12 @@
 .igl-stt.preparada{color:#9FC7F0;border-color:#3B5874}
 .igl-acs{display:flex;gap:4px;justify-content:flex-end}
 .igl-gc .igl-ini{font:400 .5625rem var(--mono,monospace);color:#E2C48A;font-style:normal}
+@media (max-width:900px){
+  .igl-m,.igl-vg .igl-m,.igl-pp .igl-m{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+  .igl-m>.igl-mn{flex:1 1 100%}
+  .igl-m>.igl-cf{display:none}
+  .igl-acs{margin-left:auto}
+  .igl-fz{flex-wrap:wrap}.igl-fs .igl-f input{min-width:0;max-width:100%}
+  .igl-f select,.igl-f input{min-width:0;max-width:100%}
+}
+@media (max-width:1500px){.igl-vg{grid-template-columns:minmax(0,1fr)}}

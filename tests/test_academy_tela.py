@@ -60,11 +60,11 @@ def abre_exercicio(pg, base_url):
     pg.wait_for_timeout(2500)
     pg.evaluate("abMostrar('igl')")
     pg.wait_for_timeout(1500)
-    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.includes('Decisão rápida')); b.click()}")
+    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.trim()==='Treinar'); b.click()}")
     pg.wait_for_timeout(1200)
-    pg.select_option('.ac-card select >> nth=1', '1')
+    pg.select_option('.ac-card:last-child select >> nth=0', '1')
     pg.wait_for_timeout(300)
-    pg.select_option('.ac-card select >> nth=2', '1')
+    pg.select_option('.ac-card:last-child select >> nth=1', '1')
     pg.wait_for_timeout(800)
     pg.fill('.ac-card input[type=text]', '1:25')
     pg.click('.ac-b:has-text("Começar neste relógio")')
@@ -120,7 +120,7 @@ def main():
                 for rota in sorted(set(redes[0]) | set(redes[1])):
                     if json.dumps(redes[0].get(rota), sort_keys=True) != json.dumps(redes[1].get(rota), sort_keys=True):
                         falhas.append(f'antes da resposta, os dados de {rota} dependem do futuro')
-                if set(redes[0]) - {'academy/partidas', 'academy/iniciar'}:
+                if set(redes[0]) - {'academy/partidas', 'academy/iniciar', 'academy2/opcoes'}:
                     falhas.append(f'chamadas inesperadas antes da resposta: {sorted(redes[0])}')
                 for proibido in ('m1', 'a3', '13-9', 'Vitória'):
                     if proibido in caps[0]['texto']:
@@ -138,7 +138,7 @@ def main():
                     pg.fill('.ac-just textarea', 'justificativa de teste')
                     pg.keyboard.press('Control+Enter')
                     pg.wait_for_selector('.ac-abas', timeout=8000)
-                    for aba in ('Sequência real', 'Alternativas', 'Evidências', 'Aprendizado', 'Minha decisão'):
+                    for aba in ('Sequência real', 'Alternativas', 'Evidências', 'Reflexão', 'Minha decisão'):
                         pg.click(f'.ac-abas .ac-b:has-text("{aba}")')
                         pg.wait_for_timeout(150)
                     pg.click('.ac-abas .ac-b.fav')
@@ -147,7 +147,7 @@ def main():
                     pg.wait_for_timeout(2500)
                     pg.evaluate("abMostrar('igl')")
                     pg.wait_for_timeout(1500)
-                    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.includes('Decisão rápida')); b.click()}")
+                    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.trim()==='Treinar'); b.click()}")
                     pg.wait_for_timeout(1500)
                     if not pg.evaluate("()=>!!document.querySelector('.ac-abas .fav.on')"):
                         falhas.append(f'[{larg}] depois de recarregar, a tentativa favoritada não voltou')

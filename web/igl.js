@@ -14,7 +14,8 @@
 
   const GRUPOS = [
     ['Análise', [['visao', 'Visão geral'], ['numeros', 'Situações numéricas'], ['vantagens', 'Vantagens e desvantagens'], ['tempo', 'Tempo dos rounds'], ['posplant', 'Pós-plant e retake'], ['economia', 'Economia'], ['trades', 'Trades e jogo coletivo']]],
-    ['Academy', [['academy', 'Decisão rápida'], ['academy_hist', 'Histórico de treinos']]],
+    ['Academy', [['academy', 'Treinar'], ['academy_mem', 'Memória tática'], ['academy_bib', 'Aprendizados e revisões'], ['academy_evol', 'Evolução'], ['academy_hist', 'Histórico de treinos']]],
+    ['Mapa', [['mapa_controle', 'Controle de mapa'], ['mapa_calor', 'Mapas de calor'], ['mapa_padroes', 'Padrões e previsibilidade'], ['mapa_ritmo', 'Ritmo e sincronização'], ['mapa_regioes', 'Regiões do mapa']]],
     ['Playbook', [['playbook', 'Biblioteca de estratégias'], ['funcoes', 'Funções dos jogadores']]],
     ['Dados', [['qualidade', 'Qualidade dos dados'], ['config', 'Configurações do IGL']]],
     ['Módulo', [['status', 'Status e próximas etapas']]],
@@ -475,11 +476,12 @@
     if (carregando && !D) { area.append(el('p', 'igl-nota', 'Carregando…')); return; }
     if (erro) { area.append(el('p', 'igl-erro', erro)); return; }
     if (!D) return;
-    if (!D.partidas.length && !['status', 'config', 'playbook', 'academy', 'academy_hist'].includes(pref.aba)) { area.append(el('p', 'igl-nota', 'Nenhuma partida neste recorte. Mude os filtros acima.')); return; }
+    if (!D.partidas.length && !['status', 'config', 'playbook'].includes(pref.aba) && !pref.aba.startsWith('mapa_') && !pref.aba.startsWith('academy')) { area.append(el('p', 'igl-nota', 'Nenhuma partida neste recorte. Mude os filtros acima.')); return; }
     const T = { visao: telaVisao, numeros: telaNumeros, vantagens: telaVantagens, tempo: telaTempo, posplant: telaPosplant, economia: telaEconomia, trades: telaTrades,
       qualidade: telaQualidade, config: telaConfig, status: telaStatus };
     if ((pref.aba === 'playbook' || pref.aba === 'funcoes') && window.IGLPlaybook) { area.append(window.IGLPlaybook.tela(pref.aba, api)); return; }
-    if ((pref.aba === 'academy' || pref.aba === 'academy_hist') && window.IGLAcademy) { area.append(window.IGLAcademy.tela(pref.aba, api)); return; }
+    if (pref.aba.startsWith('mapa_') && window.IGLMapa) { area.append(window.IGLMapa.tela(pref.aba, api)); return; }
+    if (pref.aba.startsWith('academy') && window.IGLAcademy) { area.append(window.IGLAcademy.tela(pref.aba, api)); return; }
     area.append((T[pref.aba] || telaVisao)());
   }
 
