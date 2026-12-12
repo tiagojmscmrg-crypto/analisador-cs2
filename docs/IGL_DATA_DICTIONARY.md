@@ -21,7 +21,10 @@ A eliminação Q (A mata V) é **trade kill** quando vinga uma morte anterior X,
 Janela padrão 5 s; opções 1–7 s ou personalizada (0,5–15 s). Distribuição: até 1 s, 1–2, 2–3, 3–4, 4–5, acima de 5 s.
 
 ## Compra (`app/estat/economia.py`)
-Fonte: tabela `economia` (valor de equipamento do jogo e caixa, média por jogador, 0,5 s depois do freeze; OBSERVADO). Classe: pistol (1º round de cada metade); eco < 1500; full ≥ 3500; entre os dois, force se o caixa médio < 1000, senão half buy (`semi`). Limites configuráveis. O valor gravado antes da correção fica em `compra_meu_gravada`/`compra_adv_gravada`/`tipo_gravado`.
+Fonte: `eco_jog` — equipamento e caixa de cada jogador no evento `buytime_ended` (fim do tempo de compra, 20 s depois
+do freeze), média por time; OBSERVADO. Sem ela, a tabela `economia` (0,5 s depois do freeze). `compra_incerta` = as
+duas leituras dão classes diferentes. Conferência: economia × replay no mesmo instante (0,5 s) 402/402; eco_jog ×
+replay em 20 s 1992/1994 jogadores-round. Classe: pistol (1º round de cada metade); eco < 1500; full ≥ 3500; entre os dois, force se o caixa médio < 1000, senão half buy (`semi`). Limites configuráveis. O valor gravado antes da correção fica em `compra_meu_gravada`/`compra_adv_gravada`/`tipo_gravado`.
 
 ## Modelo de round (`app/igl/rounds.py`)
 | Campo | Origem | Descrição |
@@ -53,3 +56,16 @@ Estratégia: identificador, código, nome, descrição, mapa, versão do mapa, l
 
 ## Snapshot (Academy)
 `estado(k, r, t, perspectiva)` só com eventos até t; perspectiva `time` mostra adversário visto (neblina), última posição vista com idade ou desconhecido; `jogador` = aproximação pela do time (a demo não guarda visão individual); `espectador` mostra tudo e vem marcado como revisão.
+
+## Situação inicial × conquistada
+`estados[0]` é a situação inicial do round pela presença observada. Indicadores de situação trazem `grupos`:
+"conquistada durante o round" (ocorrência depois de t = 0) e "round já começou assim" (t = 0; saída ou ausência).
+O nome do indicador vira "… (agregado: conquistado ou desde o início)" quando o segundo grupo existe. Desconexão
+nunca conta como eliminação (primeira eliminação vem só de mortes entre os times).
+
+## Academy (`academy/tentativas.json`)
+id, modo (manual/automático), criada, tempo_limite, estado (aberta/respondida), categoria ("Estudo livre"), versão
+(`academy-1`), perspectiva (`time`), rubrica (nenhuma), pergunta, opções, pergunta de justificativa; segredo (só
+depois da resposta): partida, round, t do corte, assinatura da demo, mapa, ordem_evento, rótulos (quem era quem),
+contexto; resposta (opção, outra, justificativa, tempos, expirou), respondida, resumo (coincide, venceu, observado),
+reflexão, favorito.

@@ -1,5 +1,7 @@
 # IGL — arquitetura
 
+Especificação: `IGL_ESPECIFICACAO.md` (índice 1–33) e `IGL_ACADEMY_34.md` (seção 34).
+
 ## Base existente reaproveitada (auditoria da 0.1.44, sem mudanças)
 - Leitura da demo: `app/motor/leitor.py`; Debrief: `app/motor/debrief.py` → `rp/deb_<k>.json` (`rounds_deb`, `kills_all`, `placar`, `economia`, `eco_jog`, `neblina`…).
 - Replay: `rp/rp_<k>.json` → `quadros` (posição de cada jogador a cada 0,25 s, time no round, vida) e tabelas colunares (`replay_eventos`, `replay_tiros`, `replay_estado`, `replay_jogadores`, `replay_rounds`).
@@ -29,7 +31,10 @@ replaydata.py  leitura do rp_<k>.json (quadros, acertos, eventos), posição/tri
 analise.py     indicadores: situações, vantagens (com quebras), tempo, pós-plant/retake, economia, matriz, trades
 playbook.py    estratégias, versões, lixeira, presets, rounds × estratégia, plano × execução, exportar/importar
 funcoes.py     funções dos jogadores (regras explícitas) e montagem da equipe
-snapshot.py    estado do round no instante t por perspectiva, checkpoints, antes/depois, exercícios (Academy)
+snapshot.py    estado do round no instante t por perspectiva, checkpoints, antes/depois, exercícios
+academy.py     Decisão rápida: momentos elegíveis, corte sem futuro (lista permitida), resposta, revelação, histórico
+backup.py      bloco do IGL no backup de "Meus dados": exportar, prévia, restaurar tudo-ou-nada, desfazer, religar
+teste_isolado.py  `--teste-restauracao` (só com ANALISADOR_TESTE_ISOLADO=1)
 ```
 Arquivos do usuário: `igl_config.json` (+ `.anterior`), `playbook/estrategias.json`, `excluidas.json`, `rounds.json`, `funcoes.json` (cada um com `.anterior.json` antes de gravar), `academy/exercicios.json`.
 
@@ -39,7 +44,8 @@ Arquivos do usuário: `igl_config.json` (+ `.anterior`), `playbook/estrategias.j
 - Consulta completa no perfil de teste (10 partidas): ~0,6 s fria, ~0,06 s com cache.
 
 ## Interface
-`web/igl.js` (telas de análise, dados e configurações) e `web/igl_playbook.js` (Playbook e funções), com `window.IGLCentral` compartilhando as peças (métrica, gaveta de evidências, tabelas). Estilos em `web/igl.css` e `web/igl_playbook.css`, mesma linguagem HUD.
+`web/igl.js` (telas de análise, dados e configurações), `web/igl_playbook.js` (Playbook e funções) e
+`web/igl_academy.js` (Academy; integração com o Replay por `rpIrPara`), e `web/meusdados.js` (backup com o bloco do IGL), com `window.IGLCentral` compartilhando as peças (métrica, gaveta de evidências, tabelas). Estilos em `web/igl.css` e `web/igl_playbook.css`, mesma linguagem HUD.
 
 ## Regras de projeto
 Offline, sem login, sem leitura de memória do jogo, sem automação; valor desconhecido nunca vira zero; sem viés de retrospecto; radares, ícones e estética do mapa intactos; nenhum dado fictício na interface (modelos de estratégia vêm marcados como "Modelo · experimental" e sem posições inventadas).

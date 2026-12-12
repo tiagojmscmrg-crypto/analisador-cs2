@@ -1,4 +1,17 @@
-# IGL — estado da implementação (0.1.45)
+# IGL — estado da implementação (0.1.45 publicada + código não publicado)
+
+## Novo (não publicado)
+- **IGL Academy — Decisão rápida**: desafio automático ou partida/round escolhidos (momento sugerido ou relógio),
+  visão da equipe com informação oculta, tempo opcional, alternativas + "Outra decisão", justificativa, resposta
+  gravada antes da revelação, sequência real, comparação descritiva, Replay a partir do corte, reflexão, favoritos,
+  histórico que sobrevive a reiniciar, retomar tentativa aberta. Sem nota ("Em calibração").
+- **Backup**: Playbook (com versões), lixeira, vínculos round × estratégia (pela assinatura da demo), funções,
+  configurações do IGL e Academy dentro do backup de "Meus dados", com prévia, conflitos, tudo-ou-nada e cópia prévia.
+- **Compra** classificada no fim do tempo de compra (eco_jog), com marca de compra incerta.
+- **Situação inicial**: indicadores mostram o agregado com nome claro e os grupos "conquistada" × "desde o início".
+- **Validação**: trocas comparadas evento a evento; economia comparada no mesmo instante.
+- **Kit de teste isolado no Windows** (Sandbox) e modo `--teste-restauracao`.
+
 
 ## Completo
 - **Motor estatístico único** (`app/estat`): troca, compra, estados numéricos, identidade e Wilson usados por IGL, Debrief, Estudar e pelas telas que leem `kills_all`, `rounds_deb` e `economia`.

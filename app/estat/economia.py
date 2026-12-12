@@ -1,8 +1,8 @@
 """Classificação única de compra do time no round.
 
-Fonte preferida: tabela `economia` do analisador — valor do equipamento (current_equip_value do jogo) e dinheiro
-em caixa de cada time, média por jogador, lidos da demo 0,5 s depois do fim do freeze (OBSERVADO).
-Sem essa tabela, cai para a classificação gravada no Debrief (valor estimado pelos itens; CALCULADO).
+Fonte preferida (desde a 0.1.46): `eco_jog`, equipamento (current_equip_value) e caixa de cada jogador no instante em
+que o tempo de compra termina (evento buytime_ended), média por time — OBSERVADO. Sem ela, a tabela `economia`
+(0,5 s depois do freeze, quando parte do time ainda compra). Sem nenhuma, a classificação gravada no Debrief.
 
 Classes (limites editáveis nas configurações do IGL):
 - pistol: primeiro round de cada metade;
@@ -32,3 +32,47 @@ def classe(eq_medio, caixa_medio, pistol=False, lim=None):
 
 def pistolas(n_rounds):
     return {1, 13} if n_rounds <= 30 else {1, 16}
+
+
+def por_time(economia, eco_jog, placar, k, n_rounds, lim=None):
+    """Compra de cada time em cada round: {(r, 'meu'|'adv'): dict(classe, eq, caixa, instante, n, incerta)}.
+
+    Instante preferido: FIM DO TEMPO DE COMPRA (eco_jog: equipamento e caixa de cada jogador no evento buytime_ended,
+    OBSERVADO). Sem ele, 0,5 s depois do fim do freeze (tabela economia, OBSERVADO), quando parte do time ainda pode
+    estar comprando. `incerta` = as duas leituras existem e dão classes diferentes, ou faltam jogadores no fim da compra.
+    """
+    from .ids import norm
+    pist = pistolas(n_rounds)
+    tm = {norm(x.get('nome')): ('meu' if x.get('time') == 'meu' else 'adv') for x in placar if int(x.get('partida', k)) == int(k)}
+    cedo = {}
+    for e in economia or []:
+        if int(e.get('partida', k)) != int(k):
+            continue
+        try:
+            cedo[(int(e['r']), e.get('time'))] = (float(e['eq']), float(e['dinheiro']))
+        except (TypeError, ValueError, KeyError):
+            pass
+    fim = {}
+    for e in eco_jog or []:
+        if int(e.get('partida', k)) != int(k):
+            continue
+        lado = tm.get(norm(e.get('nome')))
+        if lado is None:
+            continue
+        try:
+            fim.setdefault((int(e['r']), lado), []).append((float(e['eq_fim']), float(e['saldo'])))
+        except (TypeError, ValueError, KeyError):
+            pass
+    out = {}
+    for ch in set(cedo) | set(fim):
+        r = ch[0]
+        c0 = classe(cedo[ch][0], cedo[ch][1], r in pist, lim) if ch in cedo else None
+        if ch in fim:
+            xs = fim[ch]
+            eq, cx = sum(x[0] for x in xs) / len(xs), sum(x[1] for x in xs) / len(xs)
+            c1 = classe(eq, cx, r in pist, lim)
+            out[ch] = dict(classe=c1, eq=round(eq), caixa=round(cx), instante='fim do tempo de compra', n=len(xs),
+                           incerta=(c0 is not None and c0 != c1), classe_05s=c0)
+        else:
+            out[ch] = dict(classe=c0, eq=round(cedo[ch][0]), caixa=round(cedo[ch][1]), instante='0,5 s após o freeze', n=None, incerta=False, classe_05s=c0)
+    return out

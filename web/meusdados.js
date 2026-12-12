@@ -136,6 +136,8 @@
     return { formato: FORMATO, versao_formato: VF, criado_em: new Date().toISOString(), versao_app: versao ? versao[0] : '', categorias_incluidas: Object.keys(cats).map((k) => defDe(k).r),
       contagem: cont, partidas, nao_incluido: FORA, categorias: cats };
   }
+  // backup completo: dados de estudo (navegador) + bloco do IGL (Playbook, versões, lixeira, vínculos, configurações, Academy)
+  const montaCompleto = () => { const b = montaBackup(); return api('/api/igl/backup').then((g) => { if (g && !g.erro) b.igl = g; return b; }).catch(() => b); };
   const nomeArq = (pre) => { const d = new Date(); const z = (n) => String(n).padStart(2, '0'); return `${pre}-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`; };
   function grava(pre, b, abrir) {
     const texto = JSON.stringify(b, null, 1);
@@ -309,27 +311,42 @@
   function abre(texto, nome) {
     UI.msg = ''; UI.plano = null; UI.nome = nome;
     let o; try { o = JSON.parse(texto); } catch (e) { UI.msg = 'Arquivo ilegível: não é um JSON válido. Nada foi alterado.'; dash.draw('app-meus-dados'); return; }
-    carregaMapa().catch(() => (MAPA = MAPA || {})).then(() => { try { UI.obj = o; UI.plano = planeja(o); } catch (e) { UI.msg = (e.message || String(e)) + ' Nada foi alterado.'; } dash.draw('app-meus-dados'); });
+    carregaMapa().catch(() => (MAPA = MAPA || {})).then(() => { try { UI.obj = o; UI.plano = planeja(o); } catch (e) { UI.msg = (e.message || String(e)) + ' Nada foi alterado.'; } })
+      .then(() => (UI.plano && o.igl ? api('/api/igl/backup/plano', { igl: o.igl }).then((r) => { if (r.erro) { UI.plano = null; UI.msg = 'O bloco do IGL deste backup é inválido: ' + r.erro + '. Nada foi alterado.'; } else { UI.plano.igl = r; UI.plano.iglAcoes = {}; } }) : null))
+      .catch((e) => { UI.plano = null; UI.msg = 'Não consegui conferir o bloco do IGL (' + (e.message || e) + '). Nada foi alterado.'; })
+      .then(() => dash.draw('app-meus-dados'));
   }
   function restaura() {
     const novos = aplicaEmMemoria(UI.plano);
+    const G = UI.plano.igl; const temIgl = G && !G.nada;
     const fim = (t) => { UI.plano = null; UI.msg = t; try { sessionStorage.setItem('cs-md-msg', t); } catch (e) { /* */ } dash.draw('app-meus-dados'); setTimeout(() => location.reload(), 1200); };
-    if (!novos.size) { UI.plano = null; UI.msg = 'Tudo o que está no backup já existe aqui. Nada foi alterado.'; dash.draw('app-meus-dados'); return; }
-    grava('antes-de-restaurar', montaBackup(), false).then((r) => {
-      try { gravaTudo(novos); } catch (e) { UI.msg = e.message; dash.draw('app-meus-dados'); return; }
+    if (!novos.size && !temIgl) { UI.plano = null; UI.msg = 'Tudo o que está no backup já existe aqui. Nada foi alterado.'; dash.draw('app-meus-dados'); return; }
+    let rArq = null; let copiaIgl = null; let iglMudou = [];
+    montaCompleto().then((b) => grava('antes-de-restaurar', b, false)).then((r) => {
+      rArq = r;
+      if (!temIgl) return null;
+      return api('/api/igl/backup/restaurar', { igl: UI.obj.igl, acoes: UI.plano.iglAcoes, simular_falha: !!window.__csFalhaIgl }).then((x) => {
+        if (!x.ok) throw new Error(x.erro || 'falha ao restaurar o IGL');
+        copiaIgl = x.copia; iglMudou = x.mudou || [];
+      });
+    }).then(() => {
+      try { if (novos.size) gravaTudo(novos); } catch (e) {
+        if (copiaIgl) api('/api/igl/backup/desfazer', { copia: copiaIgl }).catch(() => 0);
+        UI.msg = e.message; dash.draw('app-meus-dados'); return;
+      }
       const n = UI.plano.cats.reduce((s, c) => s + c.novos.length + c.conf.filter((k) => k.acao !== 'manter').length, 0);
       const ag = UI.plano.cats.reduce((s, c) => s + c.aguard, 0);
-      fim(`Backup restaurado: ${n} ${n === 1 ? 'item entrou' : 'itens entraram'}${ag ? `, ${ag} aguardando demo` : ''}. Cópia do estado anterior: ${r.arquivo}. A tela vai recarregar.`);
-    }).catch((e) => { UI.msg = 'Não consegui guardar a cópia do estado atual antes de restaurar (' + (e.message || e) + '). Nada foi alterado.'; dash.draw('app-meus-dados'); });
+      fim(`Backup restaurado: ${n} ${n === 1 ? 'item entrou' : 'itens entraram'}${ag ? `, ${ag} aguardando demo` : ''}${iglMudou.length ? `; IGL: ${iglMudou.join(', ')}` : ''}. Cópia do estado anterior: ${rArq.arquivo}. A tela vai recarregar.`);
+    }).catch((e) => { UI.msg = (rArq ? 'Não foi possível restaurar: ' : 'Não consegui guardar a cópia do estado atual antes de restaurar: ') + (e.message || e) + '. Nada foi alterado.'; dash.draw('app-meus-dados'); });
   }
 
   dash.draw('app-meus-dados', (box) => {
     box.replaceChildren();
     try { const m = sessionStorage.getItem('cs-md-msg'); if (m) { UI.msg = UI.msg || m; sessionStorage.removeItem('cs-md-msg'); } } catch (e) { /* */ }
-    box.append(el('div', 'ai-dica', 'Guarde num arquivo o que você construiu no programa: metas, revisões, foco da semana, anotações, acertos, playlists, recortes, nomes das posições e correções de táticas. Serve para trocar de PC ou reinstalar. As demos continuam nas suas pastas e a chave da FACEIT não vai no arquivo.'));
+    box.append(el('div', 'ai-dica', 'Guarde num arquivo o que você construiu no programa: metas, revisões, foco da semana, anotações, acertos, playlists, recortes, nomes das posições, correções de táticas, o Playbook do IGL (estratégias, versões, lixeira e rounds ligados), as configurações do IGL e o histórico do Academy. Serve para trocar de PC ou reinstalar. As demos continuam nas suas pastas e a chave da FACEIT não vai no arquivo.'));
     const lin = el('div', 'md-lin');
     const ex = el('button', 'ai-b md-prim', 'Exportar backup'); ex.type = 'button';
-    ex.onclick = () => { ex.disabled = true; carregaMapa().catch(() => (MAPA = MAPA || {})).then(() => { const b = montaBackup(); return grava('analisador-cs2-backup', b, true).then((r) => { UI.msg = ''; UI.exportado = { r, b }; }); }).catch((e) => { UI.msg = 'Não foi possível exportar: ' + (e.message || e); }).then(() => dash.draw('app-meus-dados')); };
+    ex.onclick = () => { ex.disabled = true; carregaMapa().catch(() => (MAPA = MAPA || {})).then(() => montaCompleto()).then((b) => { return grava('analisador-cs2-backup', b, true).then((r) => { UI.msg = ''; UI.exportado = { r, b }; }); }).catch((e) => { UI.msg = 'Não foi possível exportar: ' + (e.message || e); }).then(() => dash.draw('app-meus-dados')); };
     const fi = el('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.hidden = true;
     fi.onchange = () => { const f = fi.files && fi.files[0]; if (f) f.text().then((t) => abre(t, f.name)); fi.value = ''; };
     const rs = el('button', 'ai-b', 'Restaurar backup…'); rs.type = 'button'; rs.onclick = () => fi.click();
@@ -346,7 +363,8 @@
     if (UI.exportado) {
       const { r, b } = UI.exportado; const d = el('div', 'md-cob');
       d.append(el('b', null, `Backup salvo em ${r.arquivo}`));
-      const ul = el('ul'); for (const [ch, n] of Object.entries(b.contagem)) ul.append(el('li', null, `${defDe(ch).r}: ${n}`)); if (!Object.keys(b.contagem).length) ul.append(el('li', null, 'Ainda não há dados de estudo para guardar.'));
+      const ul = el('ul'); for (const [ch, n] of Object.entries(b.contagem)) ul.append(el('li', null, `${defDe(ch).r}: ${n}`));
+      if (b.igl) for (const [r0, n] of Object.entries(b.igl.contagem || {})) if (n) ul.append(el('li', null, `${r0}: ${n}`)); if (!Object.keys(b.contagem).length) ul.append(el('li', null, 'Ainda não há dados de estudo para guardar.'));
       d.append(ul, el('div', 'ai-dica', `Partidas citadas: ${Object.keys(b.partidas).length}. Não vai no arquivo: ${FORA.join('; ')}.`));
       const x = el('button', 'cp-bt', 'Fechar'); x.type = 'button'; x.onclick = () => { UI.exportado = null; dash.draw('app-meus-dados'); }; d.append(x); box.append(d);
     }
@@ -362,7 +380,20 @@
       const o = UI.obj; d.append(el('div', 'ai-dica', `Feito em ${new Date(o.criado_em).toLocaleString('pt-BR')}${o.versao_app ? ' · versão ' + o.versao_app : ''}. Nada muda até você confirmar.`));
       const tb = el('table', 'md-tab'); const hd = el('tr'); for (const t of ['Categoria', 'Novos', 'Já existem', 'Diferentes', 'Sem a demo']) hd.append(el('th', null, t)); tb.append(hd);
       for (const c of P.cats) { const tr = el('tr'); tr.append(el('td', null, c.def.r), el('td', null, String(c.novos.length)), el('td', null, String(c.dup)), el('td', null, String(c.conf.length)), el('td', null, String(c.aguard))); tb.append(tr); }
+      if (P.igl) for (const c of P.igl.cats) { if (!(c.novos || c.iguais || c.diferentes.length || c.aguardando)) continue; const tr = el('tr'); tr.append(el('td', null, c.rotulo), el('td', null, String(c.novos)), el('td', null, String(c.iguais)), el('td', null, String(c.diferentes.length)), el('td', null, String(c.aguardando))); tb.append(tr); }
+      else if (o.igl === undefined) d.append(el('div', 'ai-dica', 'Este backup é de uma versão anterior e não tem Playbook nem configurações do IGL; essas partes deste PC não mudam.'));
       const tw = el('div', 'md-tabw'); tw.append(tb); d.append(tw);
+      const iglConf = P.igl ? P.igl.cats.flatMap((c) => c.diferentes.map((k) => ({ c, k }))) : [];
+      if (iglConf.length) {
+        d.append(el('h4', null, `IGL: ${iglConf.length} ${iglConf.length === 1 ? 'item diferente' : 'itens diferentes'}`), el('div', 'ai-dica', 'O padrão é manter o daqui. "Usar o do backup" numa estratégia guarda a versão deste PC no histórico dela.'));
+        for (const { c, k } of iglConf) {
+          const ch = `${c.cat}:${k.id}`; const ac = P.iglAcoes[ch] || 'manter';
+          const w = el('div', 'md-conf'); w.append(el('div', 'md-conf-t', c.rotulo), el('div', 'md-v', 'Aqui: ' + k.aqui), el('div', 'md-v', 'No backup: ' + k.backup));
+          const ops = el('div', 'md-ops');
+          for (const [a, t] of [['manter', 'Manter o daqui'], ['usar', 'Usar o do backup'], ...(c.cat === 'estrategias' ? [['ambos', 'Manter os dois']] : [])]) { const b = el('button', 'cp-bt' + (ac === a ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(ac === a)); b.onclick = () => { P.iglAcoes[ch] = a; dash.draw('app-meus-dados'); }; ops.append(b); }
+          w.append(ops); d.append(w);
+        }
+      }
       if (P.ign.length) d.append(el('div', 'ai-dica', `Ignorado (não é dado de estudo deste programa): ${P.ign.join(', ')}`));
       const confs = P.cats.flatMap((c) => c.conf.map((k) => ({ c, k })));
       if (confs.length) {
@@ -375,7 +406,7 @@
           w.append(ops); d.append(w);
         }
       }
-      const nada = !P.cats.some((c) => c.novos.length || c.conf.length) && !P.pend.length;
+      const nada = !P.cats.some((c) => c.novos.length || c.conf.length) && !P.pend.length && !(P.igl && !P.igl.nada);
       const ok = el('button', 'ai-b md-prim', nada ? 'Nada a restaurar' : 'Restaurar'); ok.type = 'button'; ok.disabled = nada; ok.onclick = restaura;
       const cc = el('button', 'ai-b', 'Cancelar'); cc.type = 'button'; cc.onclick = () => { UI.plano = null; dash.draw('app-meus-dados'); };
       const lb = el('div', 'md-lin'); lb.append(ok, cc); d.append(lb, el('div', 'ai-dica', 'Antes de restaurar, o programa guarda uma cópia do estado atual na pasta de backups.'));
@@ -389,5 +420,5 @@
   const precisa = () => aguardando().length > 0;
   setTimeout(() => { if (precisa()) tenta(); }, 1500);
   setInterval(() => { if (precisa()) tenta(); }, 30000);
-  window.csMeusDados = { montaBackup, planeja, aplicaEmMemoria, gravaTudo, religa, carregaMapa, valida, paraTok, deTok, defDe };
+  window.csMeusDados = { montaBackup, montaCompleto, planeja, aplicaEmMemoria, gravaTudo, religa, carregaMapa, valida, paraTok, deTok, defDe };
 })();

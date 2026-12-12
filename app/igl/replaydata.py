@@ -7,6 +7,7 @@ Não há altura (z) nos quadros: em mapas de vários andares (Nuke, Vertigo) dis
 """
 import json
 import os
+import re
 
 _C = {}
 
@@ -59,10 +60,47 @@ def carrega(pasta, k):
         for v in ve:
             eventos.append(dict(r=int(v[ixe['r']]), t=_f(v[ixe['t']]), tipo=v[ixe['tipo']], x=_f(v[ixe['x']]), y=_f(v[ixe['y']]),
                                 a=str(v[ixe['a']]).strip() if 'a' in ixe else '', v=str(v[ixe['v']]).strip() if 'v' in ixe else ''))
-    out = dict(partida=int(k), mapa=d.get('mapa'), radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
+    ixs, vs = _tab(t, 'replay_estado')
+    estado = {}
+    if ixs:
+        for v in vs:
+            estado.setdefault((int(v[ixs['r']]), int(v[ixs['p']])), []).append(
+                (_f(v[ixs['t']]) or 0.0, _f(v[ixs['ar']]) or 0, str(v[ixs['hl']]) in ('1', 'True', 'true'), _f(v[ixs['din']]),
+                 str(v[ixs['inv']] or ''), str(v[ixs['c4']]) in ('1', 'True', 'true'), str(v[ixs['kit']]) in ('1', 'True', 'true'), str(v[ixs['arma']] or '')))
+        for lst in estado.values():
+            lst.sort(key=lambda x: x[0])
+    out = dict(partida=int(k), mapa=d.get('mapa'), estado=estado, radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
                nomes=nomes, quadros=quadros, acertos=acertos, eventos=eventos)
     _C[int(k)] = (mt, out)
     return out
+
+
+def posicao_antes(rp, r, p, t):
+    """Como `posicao`, mas pelo último quadro ESTRITAMENTE anterior a t (nunca arredonda para frente)."""
+    for tm, t0, dt, xs, ys, hs in rp['quadros'].get((r, p), []):
+        if not dt:
+            continue
+        i = int((t - t0 - 1e-6) // dt)
+        if 0 <= i < len(xs):
+            x, y = xs[i], ys[i]
+            if x is None or y is None:
+                return None
+            return float(x), float(y), tm, (hs[i] if hs and i < len(hs) else None), round(t0 + i * dt, 3)
+    return None
+
+
+def estado_antes(rp, r, p, t):
+    """Último estado do jogador (colete, capacete, dinheiro, inventário, C4, kit, arma na mão) antes de t."""
+    ult = None
+    for x in rp.get('estado', {}).get((r, p), []):
+        if x[0] < t:
+            ult = x
+        else:
+            break
+    if not ult:
+        return None
+    return dict(colete=ult[1], capacete=ult[2], dinheiro=ult[3], inventario=[i for i in ult[4].split('|') if i and not re.search(r'knife|bayonet|karambit|dagger|C4', i, re.I)],
+                c4=ult[5], kit=ult[6], arma=ult[7])
 
 
 def m_por_px(rp):

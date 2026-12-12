@@ -128,3 +128,5 @@
 @media (max-width:1700px){.igl-pp{grid-template-columns:minmax(0,1fr)}}
 .igl-ma.pouco{color:#D9A35B}
 .igl-stt.preparada{color:#9FC7F0;border-color:#3B5874}
+.igl-acs{display:flex;gap:4px;justify-content:flex-end}
+.igl-gc .igl-ini{font:400 .5625rem var(--mono,monospace);color:#E2C48A;font-style:normal}

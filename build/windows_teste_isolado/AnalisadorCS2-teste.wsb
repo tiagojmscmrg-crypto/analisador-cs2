@@ -1,0 +1,19 @@
+<Configuration>
+  <VGpu>Enable</VGpu>
+  <Networking>Disable</Networking>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>C:\TesteAnalisador</HostFolder>
+      <SandboxFolder>C:\Teste</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <MappedFolder>
+      <HostFolder>C:\TesteAnalisador\resultado</HostFolder>
+      <SandboxFolder>C:\Resultado</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell -ExecutionPolicy Bypass -File C:\Teste\testar_no_sandbox.ps1</Command>
+  </LogonCommand>
+</Configuration>

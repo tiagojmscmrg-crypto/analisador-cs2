@@ -1,6 +1,7 @@
 # IGL — Central estratégica: roteiro
 
-Estado em 12/12/2026 (versão 0.1.45).
+Estado em 12/12/2026: versão publicada 0.1.45; código seguinte (Academy, backup do IGL, correções de dados) ainda **não publicado**.
+Especificação: índice em `IGL_ESPECIFICACAO.md`; seção 34 em `IGL_ACADEMY_34.md`.
 
 | Fase | Conteúdo | Estado |
 |---|---|---|
@@ -9,7 +10,7 @@ Estado em 12/12/2026 (versão 0.1.45).
 | 2.5 | Confiabilidade e aprofundamento estatístico: motor único, identidade por SteamID64, auditoria de trocas, vantagens, retake, economia, configurações, Wilson, validação com demos reais | Concluída (0.1.45) — ver pendências |
 | 3 | Playbook (seções 5–9): biblioteca, editor tático, presets gerais, playbook da Mirage, rounds × estratégia, plano × execução, funções dos jogadores | Concluída (0.1.45) — ver pendências |
 | 4 | Controle de mapa, leitura adversária, previsibilidade, mid-round calling (seções 10, 14–16) | Não iniciada |
-| 5 | Desenvolvimento do IGL: IGL Score, simulador, comunicação, treino, metas (seções 19–22, 24–25) e **IGL Academy (seção 34)** | Base preparada (snapshots) |
+| 5 | Desenvolvimento do IGL: IGL Score, simulador, comunicação, treino, metas (seções 19–22, 24–25) e **IGL Academy (seção 34)** | Academy: primeiro fluxo funcional (Decisão rápida) pronto, não publicado; demais subseções no roteiro |
 | 6 | Assistente / IGL Coach e relatórios (seções 23, 26) | Não iniciada |
 | 7 | Refinamento: testes no Windows instalado, desempenho, documentação final | Não iniciada |
 
@@ -21,31 +22,25 @@ Estado em 12/12/2026 (versão 0.1.45).
 
 ## Pendências da Fase 3
 - Integração com a aba "Execs e táticas" (execs detectadas → estratégia "observada"): não feita.
-- Backup de "Meus dados" ainda não inclui Playbook nem configurações do IGL (use Exportar no Playbook).
+- Backup do Playbook e das configurações do IGL em "Meus dados": **feito** (código não publicado).
 - Posições de presets específicos de mapa: deliberadamente vazias (só a posição inicial observada nas suas demos), até haver dados validados.
 
-## Seção 34 — IGL Academy e Simulador de Decisões (planejada, não implementada)
-O texto completo da seção 34 **não estava** no arquivo de especificação recebido (que termina na seção 33). As 15 subseções abaixo vêm da lista enviada junto com o pedido da Fase 2.5 e ficam registradas como requisitos permanentes:
+## Seção 34 — IGL Academy e Simulador de Decisões
+Especificação consolidada recebida e registrada em `IGL_ACADEMY_34.md` (com a lista de implementação e testes de cada
+uma das 15 subseções). Primeiro fluxo funcional — Decisão rápida, perspectiva da equipe, sem pontuação — pronto.
+Continuam planejadas e **não removidas**: os outros 17 modos (34.1), demos profissionais (34.2), perspectiva individual
+(34.3, quando houver visão individual demonstrável), respostas ricas (34.4), avaliação por rubrica (34.5), rating
+(34.6), treino adaptativo (34.7), repetição espaçada (34.8), memória tática completa (34.9), round completo (34.10),
+voz (34.11), perfil de liderança (34.12), sessões e desafio diário (34.13).
 
-| # | Subseção | Base já pronta |
-|---|---|---|
-| 34.1 | Simulador de decisões | `snapshot.estado` (round congelado no instante t, sem futuro), `checkpoints` |
-| 34.2 | Treinamento com demos profissionais | demos de profissionais já são analisadas (fila "pro"); falta selecionar momentos |
-| 34.3 | Informação imperfeita | perspectivas `time` e `jogador` (adversário só quando visto, última posição com idade) |
-| 34.4 | Respostas personalizadas | — |
-| 34.5 | Avaliação multidimensional | — |
-| 34.6 | Rating de treinamento | — |
-| 34.7 | Treinamento adaptativo | — |
-| 34.8 | Repetição espaçada | — |
-| 34.9 | Memória tática | — |
-| 34.10 | Simulação de round completo | snapshots em sequência + checkpoints |
-| 34.11 | Comunicação por voz | — |
-| 34.12 | Perfil comportamental | funções observadas (Fase 3) como insumo |
-| 34.13 | Desafios diários | exercícios ligados a demos (`/api/igl/snapshot/exercicio`) |
-| 34.14 | Interface do simulador | — |
-| 34.15 | Validação dos exercícios | regra "sem futuro" testada em `test_snapshot_sem_informacao_futura` |
-
-Modelos reutilizáveis já disponíveis: estado do round em um instante, informação do time × do jogador × do espectador, checkpoints de decisão, estado antes/depois de um evento (`snapshot/antes_depois`), associação de exercícios a (partida, round, segundo) e reprodução sem informação futura.
+## Itens que continuam no roteiro (não esquecer)
+- Integração do Playbook com a aba **Execs e táticas**.
+- **Loss bonus** e projeção econômica.
+- **Altura** em mapas de vários andares (Nuke, Vertigo, Train): distâncias hoje são no plano.
+- **Identidade ambígua em eventos antigos** (nomes nos eventos gravados; migração do núcleo para SteamID).
+- **Fase 4** completa (controle de mapa, leitura adversária, previsibilidade, mid-round calling).
+- Testes no Windows isolado (kit em `build/windows_teste_isolado/`).
 
 ## Próximo passo sugerido
-Fase 4 (controle de mapa por regiões, usando os quadros de posição e os callouts já disponíveis) ou, se preferir priorizar treino, o primeiro protótipo do simulador (34.1 + 34.3) sobre os snapshots.
+Avaliar a Decisão rápida com uso real (capturas na entrega) e rodar o kit do Windows isolado; depois, 34.13 (desafio
+diário e sessões) e 34.8 (repetição espaçada), que reaproveitam o histórico já gravado, ou a Fase 4.

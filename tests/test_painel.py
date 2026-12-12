@@ -85,6 +85,13 @@ def main():
                 pg.wait_for_timeout(1800)
                 if not pg.evaluate(f"()=>!!document.querySelector('{sel_}')"):
                     falhas.append(f'[{larg}px] IGL: a tela "{tela_}" não montou')
+            # Academy: tela inicial e backup completo com o bloco do IGL
+            pg.evaluate("()=>{const b=[...document.querySelectorAll('#igl-app .igl-ni')].find(x=>x.textContent.includes('Decisão rápida')); b && b.click()}")
+            pg.wait_for_timeout(1800)
+            if not pg.evaluate("()=>!!document.querySelector('#igl-app .ac-cards')"):
+                falhas.append(f'[{larg}px] IGL: a tela do Academy não montou')
+            if not pg.evaluate("()=>window.csMeusDados.carregaMapa().then(()=>window.csMeusDados.montaCompleto()).then(b=>!!(b.igl && Array.isArray(b.igl.estrategias)))"):
+                falhas.append(f'[{larg}px] o backup de Meus dados não trouxe o bloco do IGL')
             # Meus dados e "Como foi calculado?" na nota
             pg.evaluate("()=>abMostrar('config')")
             pg.wait_for_timeout(800)

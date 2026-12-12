@@ -1,0 +1,179 @@
+"""IGL Academy na tela: dois perfis com replays SINTÉTICOS de mesmo começo e futuros diferentes.
+
+Antes da resposta, o que o componente de treino mostra (texto visível, dicas/tooltips, alternativas, desenho do radar)
+e o que ele recebeu pela rede têm de ser idênticos nos dois perfis. Também confere teclado, larguras 1920/1400/420,
+recarregar a página, voltar, trocar de exercício e histórico. Cada perfil roda num servidor separado (processo próprio).
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+sys.path.insert(0, AQUI)
+sys.path.insert(0, RAIZ)
+import test_academy as T  # noqa: E402
+
+
+def porta_livre():
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    p = s.getsockname()[1]
+    s.close()
+    return p
+
+
+def monta_perfil(base, deb, rp):
+    pasta = os.path.join(base, 'AnalisadorCS2')
+    os.makedirs(os.path.join(pasta, 'rp'), exist_ok=True)
+    json.dump(deb, open(os.path.join(pasta, 'rp', 'deb_1.json'), 'w'))
+    json.dump(rp, open(os.path.join(pasta, 'rp', 'rp_1.json'), 'w'))
+    from app.versao import DEB
+    linha = dict(partida=1, mapa='Mirage', radar='de_mirage', placar='13-9', rounds=1, resultado='Vitória', data='01/01', ano=2026, ts=1767225600,
+                 times={'Time A': T.MEU, 'Time B': T.ADV}, foco='Time A', adv='Time B', titulo='Time A x Time B', arquivo='teste.dem')
+    json.dump({'demos': {'sintetica-1': dict(k=1, pro=False, motor=1, estado='ok', deb=DEB, linha=linha)}}, open(os.path.join(pasta, 'indice.json'), 'w'))
+    os.makedirs(os.path.join(base, 'demos'), exist_ok=True)
+    json.dump({'steam_id': '76561190000000001', 'pasta_demos': os.path.join(base, 'demos')}, open(os.path.join(pasta, 'config.json'), 'w'))
+    return pasta
+
+
+def sobe(base, porta):
+    env = dict(os.environ, LOCALAPPDATA=base, HOME=os.path.join(base, 'home'))
+    os.makedirs(env['HOME'], exist_ok=True)
+    cod = f"import sys,time; sys.path.insert(0,{RAIZ!r}); from app import servidor; servidor.iniciar({porta}); time.sleep(3600)"
+    p = subprocess.Popen([sys.executable, '-c', cod], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(80):
+        try:
+            socket.create_connection(('127.0.0.1', porta), timeout=0.2).close()
+            return p
+        except OSError:
+            time.sleep(0.1)
+    raise RuntimeError('servidor não subiu')
+
+
+def abre_exercicio(pg, base_url):
+    pg.goto(base_url + '/')
+    pg.wait_for_timeout(2500)
+    pg.evaluate("abMostrar('igl')")
+    pg.wait_for_timeout(1500)
+    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.includes('Decisão rápida')); b.click()}")
+    pg.wait_for_timeout(1200)
+    pg.select_option('.ac-card select >> nth=1', '1')
+    pg.wait_for_timeout(300)
+    pg.select_option('.ac-card select >> nth=2', '1')
+    pg.wait_for_timeout(800)
+    pg.fill('.ac-card input[type=text]', '1:25')
+    pg.click('.ac-b:has-text("Começar neste relógio")')
+    pg.wait_for_selector('.ac-ops', timeout=10000)
+    pg.wait_for_timeout(400)
+
+
+def captura(pg):
+    return pg.evaluate("""()=>{const r=document.querySelector('.ac');
+      const tit=[...r.querySelectorAll('[title],title,[aria-label]')].map(e=>(e.getAttribute('title')||'')+'|'+(e.getAttribute('aria-label')||'')+'|'+(e.tagName==='title'?e.textContent:''));
+      return {texto:r.innerText, dicas:tit, radar:r.querySelector('.ac-svg').innerHTML, opcoes:[...r.querySelectorAll('.ac-op')].map(e=>e.innerText)};}""")
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+    deb, rp = T.base()
+    deb2, rp2 = T.futuro_diferente(deb, rp)
+    falhas = []
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        monta_perfil(a, deb, rp)
+        monta_perfil(b, deb2, rp2)
+        pa, pb = porta_livre(), porta_livre()
+        sa, sb = sobe(a, pa), sobe(b, pb)
+        try:
+            with sync_playwright() as p:
+                nav = p.chromium.launch()
+                caps, redes = [], []
+                for porta in (pa, pb):
+                    pg = nav.new_page(viewport={'width': 1920, 'height': 1080})
+                    erros = []
+                    pg.on('pageerror', lambda e: erros.append(str(e)))
+                    rede = []
+                    pg.on('response', lambda r: rede.append((r.url.split('/api/igl/')[1].split('?')[0], r)) if '/api/igl/academy' in r.url else None)
+                    abre_exercicio(pg, f'http://127.0.0.1:{porta}')
+                    caps.append(captura(pg))
+                    corpo = {}
+                    for rota, resp in rede:
+                        try:
+                            j = resp.json()
+                        except Exception:
+                            j = None
+                        if isinstance(j, dict):
+                            for k in ('id', 'criada'):
+                                j.pop(k, None)
+                        corpo.setdefault(rota, []).append(j)
+                    redes.append(corpo)
+                    if erros:
+                        falhas.append(f'erro na tela: {erros[:2]}')
+                    pg.close()
+                for k in ('texto', 'dicas', 'radar', 'opcoes'):
+                    if caps[0][k] != caps[1][k]:
+                        falhas.append(f'antes da resposta, "{k}" depende do futuro')
+                for rota in sorted(set(redes[0]) | set(redes[1])):
+                    if json.dumps(redes[0].get(rota), sort_keys=True) != json.dumps(redes[1].get(rota), sort_keys=True):
+                        falhas.append(f'antes da resposta, os dados de {rota} dependem do futuro')
+                if set(redes[0]) - {'academy/partidas', 'academy/iniciar'}:
+                    falhas.append(f'chamadas inesperadas antes da resposta: {sorted(redes[0])}')
+                for proibido in ('m1', 'a3', '13-9', 'Vitória'):
+                    if proibido in caps[0]['texto']:
+                        falhas.append(f'texto visível revela "{proibido}" antes da resposta')
+                # fluxo completo nas três larguras
+                for larg in (1920, 1400, 420):
+                    pg = nav.new_page(viewport={'width': larg, 'height': 1080 if larg > 500 else 900})
+                    erros = []
+                    pg.on('pageerror', lambda e: erros.append(str(e)))
+                    abre_exercicio(pg, f'http://127.0.0.1:{pa}')
+                    pg.focus('input[name="ac-op"] >> nth=0')
+                    pg.keyboard.press('2')
+                    if not pg.evaluate("()=>document.querySelectorAll('input[name=\"ac-op\"]')[1].checked"):
+                        falhas.append(f'[{larg}] tecla 2 não escolheu a alternativa')
+                    pg.fill('.ac-just textarea', 'justificativa de teste')
+                    pg.keyboard.press('Control+Enter')
+                    pg.wait_for_selector('.ac-abas', timeout=8000)
+                    for aba in ('Sequência real', 'Alternativas', 'Evidências', 'Aprendizado', 'Minha decisão'):
+                        pg.click(f'.ac-abas .ac-b:has-text("{aba}")')
+                        pg.wait_for_timeout(150)
+                    pg.click('.ac-abas .ac-b.fav')
+                    pg.wait_for_timeout(300)
+                    pg.reload()
+                    pg.wait_for_timeout(2500)
+                    pg.evaluate("abMostrar('igl')")
+                    pg.wait_for_timeout(1500)
+                    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.includes('Decisão rápida')); b.click()}")
+                    pg.wait_for_timeout(1500)
+                    if not pg.evaluate("()=>!!document.querySelector('.ac-abas .fav.on')"):
+                        falhas.append(f'[{larg}] depois de recarregar, a tentativa favoritada não voltou')
+                    pg.click('.ac-b:has-text("Escolher outro momento")')
+                    pg.wait_for_timeout(600)
+                    if not pg.evaluate("()=>!!document.querySelector('.ac-cards')"):
+                        falhas.append(f'[{larg}] voltar para a escolha não funcionou')
+                    pg.evaluate("()=>{const b=[...document.querySelectorAll('.igl-ni')].find(x=>x.textContent.includes('Histórico de treinos')); b.click()}")
+                    pg.wait_for_timeout(1200)
+                    if pg.evaluate("()=>document.querySelectorAll('.ac-hist tr').length") < 2:
+                        falhas.append(f'[{larg}] histórico vazio')
+                    larga = pg.evaluate("()=>{const r=document.querySelector('#igl-app'); return r.scrollWidth > r.clientWidth + 2 ? [...r.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right > window.innerWidth + 2).slice(0,3).map(e=>e.className||e.tagName) : null}")
+                    if larga:
+                        falhas.append(f'[{larg}] o IGL ficou mais largo que a janela: {larga}')
+                    if erros:
+                        falhas.append(f'[{larg}] erro na tela: {erros[:2]}')
+                    pg.close()
+                nav.close()
+        finally:
+            sa.kill()
+            sb.kill()
+    for f in falhas:
+        print('FALHA', f)
+    assert not falhas
+    print('Academy na tela: conteúdo e rede iguais com futuros diferentes; teclado, recarregar, voltar e histórico em 1920/1400/420 OK')
+
+
+if __name__ == '__main__':
+    main()

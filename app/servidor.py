@@ -189,7 +189,7 @@ def _deb(nome):
             pass
         try:
             from .correcoes import corrige_compras
-            corrige_compras(tudo['rounds_deb'], tudo['economia'], cfg['economia'] if cfg else None)
+            corrige_compras(tudo['rounds_deb'], tudo['economia'], cfg['economia'] if cfg else None, tudo['eco_jog'], tudo['placar'])
         except Exception:
             pass
         _CACHE_DEB.clear()

@@ -14,6 +14,7 @@
 
   const GRUPOS = [
     ['Análise', [['visao', 'Visão geral'], ['numeros', 'Situações numéricas'], ['vantagens', 'Vantagens e desvantagens'], ['tempo', 'Tempo dos rounds'], ['posplant', 'Pós-plant e retake'], ['economia', 'Economia'], ['trades', 'Trades e jogo coletivo']]],
+    ['Academy', [['academy', 'Decisão rápida'], ['academy_hist', 'Histórico de treinos']]],
     ['Playbook', [['playbook', 'Biblioteca de estratégias'], ['funcoes', 'Funções dos jogadores']]],
     ['Dados', [['qualidade', 'Qualidade dos dados'], ['config', 'Configurações do IGL']]],
     ['Módulo', [['status', 'Status e próximas etapas']]],
@@ -116,8 +117,10 @@
     if (m.ic) { am.append(el('small', 'igl-ic', `IC ${Math.round(m.ic[0])}–${Math.round(m.ic[1])}%`)); am.title = 'Intervalo de 95% (Wilson): onde o valor real provavelmente está com esta amostra.'; }
     const cf = el('span', 'igl-cf ' + m.confianca, m.valor == null ? (m.limitacoes[0] || 'indisponível') : 'amostra ' + m.confianca); if (m.valor == null) cf.title = m.limitacoes.join(' ');
     tr.append(nm, v, am, selo(m.origem), cf, ajuda(m));
-    if (m.evidencias && m.evidencias.length) { const b = el('button', 'igl-ev', `Ver evidências (${m.evidencias.length})`); b.type = 'button'; b.onclick = () => abreEvid(m.nome, m.evidencias, m.metodo); tr.append(b); }
-    else tr.append(el('span'));
+    const acoes = el('span', 'igl-acs');
+    if (m.grupos && m.grupos[1] && m.grupos[1].den) { const g = el('button', 'igl-ev grp', 'Grupos'); g.type = 'button'; g.title = 'Separa a situação conquistada durante o round da que já começou assim (saída ou ausência de jogador)'; g.onclick = () => abreGrupos(m); acoes.append(g); }
+    if (m.evidencias && m.evidencias.length) { const b = el('button', 'igl-ev', `Ver evidências (${m.evidencias.length})`); b.type = 'button'; b.onclick = () => abreEvid(m.nome, m.evidencias, m.metodo); acoes.append(b); }
+    tr.append(acoes);
     return tr;
   }
   function bloco(titulo, ms, nota) {
@@ -133,6 +136,16 @@
     const h = el('div', 'igl-gh'); h.append(el('b', null, titulo));
     const x = el('button', 'igl-gx', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Fechar'); x.onclick = () => { gaveta.hidden = true; }; h.append(x);
     gaveta.append(h); return gaveta;
+  }
+  function abreGrupos(m) {
+    const g = abreGaveta(m.nome);
+    g.append(el('p', 'igl-nota', 'O agregado soma dois grupos que não são a mesma coisa: a situação que o time conquistou durante o round e a que já existia no início do round porque um jogador saiu ou não estava (a desconexão não conta como eliminação).'));
+    const L = el('div', 'igl-gl');
+    m.grupos.forEach((x) => {
+      const r = el('div', 'igl-gi'); r.append(el('span', 'igl-gk', x.taxa == null ? '—' : pc(x.taxa)), el('span', 'igl-gtx', `${x.nome}: ${x.num} de ${x.den}`));
+      const b = el('button', 'igl-ab', 'Rounds'); b.type = 'button'; b.disabled = !x.den; b.onclick = () => abreEvid(`${m.nome} — ${x.nome}`, x.evidencias, m.metodo); r.append(b); L.append(r);
+    });
+    g.append(L);
   }
   function abreTexto(titulo, tx) { const g = abreGaveta(titulo); const p = el('div', 'igl-gt'); p.textContent = tx; g.append(p); }
   function abreEvid(titulo, ev, metodo) {
@@ -208,7 +221,8 @@
           const tx = c.taxa; const h = tx >= 50 ? 130 : 0; const al = Math.min(0.85, 0.15 + Math.abs(tx - 50) / 60);
           bt.style.background = `hsla(${h},55%,40%,${al})`;
           bt.append(el('b', null, Math.round(tx) + '%'), el('small', null, `${c.v}/${c.n}`));
-          bt.title = `${a}x${b}: ${c.n} round(s), ${c.v} vitória(s). Surgiu em média aos ${c.t_medio} s do round.`;
+          bt.title = `${a}x${b}: ${c.n} round(s), ${c.v} vitória(s). Surgiu em média aos ${c.t_medio} s do round.` + (c.n_inicio ? ` Inclui ${c.n_inicio} round(s) que já começaram ${a}x${b} (saída ou ausência de jogador; ${c.v_inicio} vitória[s]).` : '');
+          if (c.n_inicio) bt.append(el('i', 'igl-ini', `${c.n_inicio} desde o início`));
           bt.onclick = () => abreEvid(`${a}x${b}`, c.evidencias, 'Rounds em que o estado apareceu (primeira vez no round).');
         }
         if (a === b) bt.classList.add('diag');
@@ -461,15 +475,16 @@
     if (carregando && !D) { area.append(el('p', 'igl-nota', 'Carregando…')); return; }
     if (erro) { area.append(el('p', 'igl-erro', erro)); return; }
     if (!D) return;
-    if (!D.partidas.length && !['status', 'config', 'playbook'].includes(pref.aba)) { area.append(el('p', 'igl-nota', 'Nenhuma partida neste recorte. Mude os filtros acima.')); return; }
+    if (!D.partidas.length && !['status', 'config', 'playbook', 'academy', 'academy_hist'].includes(pref.aba)) { area.append(el('p', 'igl-nota', 'Nenhuma partida neste recorte. Mude os filtros acima.')); return; }
     const T = { visao: telaVisao, numeros: telaNumeros, vantagens: telaVantagens, tempo: telaTempo, posplant: telaPosplant, economia: telaEconomia, trades: telaTrades,
       qualidade: telaQualidade, config: telaConfig, status: telaStatus };
     if ((pref.aba === 'playbook' || pref.aba === 'funcoes') && window.IGLPlaybook) { area.append(window.IGLPlaybook.tela(pref.aba, api)); return; }
+    if ((pref.aba === 'academy' || pref.aba === 'academy_hist') && window.IGLAcademy) { area.append(window.IGLAcademy.tela(pref.aba, api)); return; }
     area.append((T[pref.aba] || telaVisao)());
   }
 
   // peças compartilhadas com o Playbook (web/igl_playbook.js)
-  const api = { el, sel, selo, bloco, miniTabela, abreEvid, abreGaveta, linhaMetrica, pc, dados: () => D, recarrega: () => carrega(), redesenha: () => desenha(), pref, salva };
+  const api = { el, sel, selo, bloco, miniTabela, abreEvid, abreGaveta, linhaMetrica, pc, dados: () => D, recarrega: () => carrega(), redesenha: () => desenha(), pref, salva, irPara: (aba) => { pref.aba = aba; salva(); montaNav(); desenha(); } };
   window.IGLCentral = api;
 
   montaFiltros(); montaNav();

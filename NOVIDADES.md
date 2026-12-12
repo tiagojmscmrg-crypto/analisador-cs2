@@ -1,4 +1,16 @@
-IGL: números mais confiáveis em todas as telas e o Playbook visual.
+IGL Academy (Decisão rápida), backup do Playbook e números mais precisos.
+
+- Novo IGL › Academy › Decisão rápida: um momento de uma demo sua é congelado e você vê só o que o seu time sabia. Os jogadores aparecem sem nome. Adversário visto agora, última posição vista com a idade, ou nada. Sem o resultado e sem nada que veio depois.
+  - Você escolhe o que o time deve fazer (ou escreve outra decisão) e justifica. Dá para usar tempo de 5, 10, 15 ou 30 s ou tempo livre, e rever os 5 s anteriores ao corte.
+  - Ao confirmar, a resposta fica gravada e aparece a sequência real, com o que o time fez, quem era quem e o botão para assistir no Replay a partir do corte.
+  - Desafio automático ou partida e round escolhidos por você. Histórico, favoritos e reflexão depois de ver o que aconteceu.
+  - Sem nota por enquanto: a comparação é só descritiva, e uma decisão diferente da demo não é tratada como erro.
+- Meus dados › Exportar backup agora leva também o Playbook (com o histórico de versões e a lixeira), os rounds ligados às estratégias, as funções que você definiu, as configurações do IGL e o histórico do Academy. Na restauração há prévia e escolha nos conflitos; a gravação é tudo ou nada, com cópia do estado anterior. Vínculos de partidas que ainda não estão no PC voltam sozinhos quando a demo chega.
+- Compra do time classificada no fim do tempo de compra (20 s depois do freeze), e não mais aos 0,5 s, quando muita gente ainda está comprando. Em 47 de 402 casos a classe mudou (a maioria de half buy para full buy). Quando as duas leituras discordam, a compra fica marcada como incerta.
+- Indicadores como "Conversão de 5x4" deixam claro quando somam rounds que já começaram 5x4 (jogador que saiu) e abrem os dois grupos separados.
+- Conferência das trocas evento a evento: todas as 237 trocas batem com uma implementação independente.
+
+Versão 0.1.45 — IGL: números mais confiáveis em todas as telas e o Playbook visual.
 
 - Uma regra só para trocas, compras e vivos de cada lado, usada pela Central Estratégica, Debrief, Estudar, Economia e listas de trocas. A mesma partida mostra o mesmo número em qualquer tela.
 - Jogador que sai, entra ou reconecta no meio da partida: cada round começa com quem estava de fato em jogo. Numa das partidas de teste um adversário saiu no round 8 e os rounds seguintes eram 5 contra 4 (antes contavam como 5 contra 5).

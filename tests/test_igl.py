@@ -301,6 +301,83 @@ def test_snapshot_sem_informacao_futura():
         e = snapshot.estado(d, P, 1, 1, 15.0, 'espectador')
         assert {j['nome']: j for j in e['jogadores']}['a3']['x'] is not None
 
+
+# ---------------------------------------------------------------- backup do IGL em "Meus dados"
+def _perfil_backup(d, mapa_k_sig):
+    from app.igl import backup, playbook
+    backup._assinaturas = lambda: ({str(k): s for k, s in mapa_k_sig.items()}, {s: int(k) for k, s in mapa_k_sig.items()},
+                                   {str(k): dict(sig=s, mapa='Mirage', data='01/01', placar='13-9') for k, s in mapa_k_sig.items()})
+    return backup, playbook
+
+
+def test_backup_igl_exporta_e_restaura_em_perfil_vazio():
+    from app.igl import config
+    with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+        backup, playbook = _perfil_backup(a, {1: 'SIG1', 2: 'SIG2'})
+        A = lambda m, r, c=None: playbook.api(m, r, {}, c, [], a)  # noqa: E731
+        A('POST', 'playbook/preset', {'conjunto': 'mirage', 'codigos': ['M04', 'M05']})
+        es = A('GET', 'playbook')['estrategias']
+        e = playbook._le(a, 'estrategias.json', [])[0]
+        e['nome'] = 'Exec A do time'
+        playbook.salvar(a, e)
+        A('POST', 'playbook/excluir', {'id': es[1]['id']})
+        A('POST', 'playbook/associar', {'partida': 1, 'r': 4, 'estrategia': e['id']})
+        A('POST', 'playbook/associar', {'partida': 2, 'r': 9, 'estrategia': e['id']})
+        config.salva(a, {'janela_troca': 4})
+        bloco = json.loads(json.dumps(backup.exporta(a)))  # passa pelo arquivo
+        assert set(bloco['rounds']) == {'SIG1|4', 'SIG2|9'} and bloco['config']['janela_troca'] == 4.0
+        # perfil vazio onde a mesma demo tem outro número local e a segunda ainda não chegou
+        backup, _ = _perfil_backup(b, {7: 'SIG1'})
+        pl = backup.plano(b, bloco)
+        c = {x['cat']: x for x in pl['cats']}
+        assert c['estrategias']['novos'] == 1 and c['excluidas']['novos'] == 1 and c['rounds']['novos'] == 1 and c['rounds']['aguardando'] == 1
+        r = backup.restaura(b, bloco)
+        assert r['ok'] and r['copia']
+        eb = playbook._le(b, 'estrategias.json', [])
+        assert eb[0]['nome'] == 'Exec A do time' and len(eb[0]['versoes']) == 2, 'estratégia volta com o histórico de versões'
+        assert playbook._le(b, 'rounds.json', {}) == {'7:4': playbook._le(a, 'rounds.json', {})['1:4']}, 'vínculo religado pela assinatura'
+        assert list(playbook._le(b, 'rounds_pendentes.json', {})) == ['SIG2|9']
+        assert config.carrega(b)['janela_troca'] == 4.0 and len(playbook._le(b, 'excluidas.json', [])) == 1
+        assert backup.restaura(b, bloco)['mudou'] == [], 'restaurar duas vezes não duplica'
+        # a segunda demo chega: o vínculo pendente volta sozinho
+        backup, _ = _perfil_backup(b, {7: 'SIG1', 8: 'SIG2'})
+        assert backup.religa_pendentes(b) == 1 and '8:9' in playbook._le(b, 'rounds.json', {})
+
+
+def test_backup_igl_conflitos_corrompido_e_falha_no_meio():
+    with tempfile.TemporaryDirectory() as a:
+        backup, playbook = _perfil_backup(a, {1: 'SIG1'})
+        playbook.api('POST', 'playbook/preset', {}, {'conjunto': 'mirage', 'codigos': ['M04']}, [], a)
+        e = playbook._le(a, 'estrategias.json', [])[0]
+        bloco = json.loads(json.dumps(backup.exporta(a)))
+        # o navegador grava 0.0 como 0: o mesmo conteúdo não pode virar "diferente"
+        def int_js(v):
+            return int(v) if isinstance(v, float) and v.is_integer() else {k: int_js(x) for k, x in v.items()} if isinstance(v, dict) else [int_js(x) for x in v] if isinstance(v, list) else v
+        assert backup.plano(a, int_js(bloco))['nada']
+        e['nome'] = 'mudada aqui'
+        playbook.salvar(a, e)
+        pl = backup.plano(a, bloco)
+        assert len({x['cat']: x for x in pl['cats']}['estrategias']['diferentes']) == 1
+        backup.restaura(a, bloco)
+        assert playbook._le(a, 'estrategias.json', [])[0]['nome'] == 'mudada aqui', 'padrão: manter o daqui'
+        antes = open(os.path.join(a, 'playbook', 'estrategias.json'), encoding='utf-8').read()
+        bloco2 = dict(bloco, excluidas=[dict(id='xyz', nome='outra')])
+        r = backup.restaura(a, bloco2, {f"estrategias:{e['id']}": 'usar'}, simular_falha=True)
+        assert not r['ok'] and open(os.path.join(a, 'playbook', 'estrategias.json'), encoding='utf-8').read() == antes, 'falha no meio não altera nada'
+        assert not os.path.exists(os.path.join(a, 'playbook', 'excluidas.json'))
+        r = backup.restaura(a, bloco, {f"estrategias:{e['id']}": 'usar'})
+        x = playbook._le(a, 'estrategias.json', [])[0]
+        assert x['nome'] != 'mudada aqui' and x['versoes'][-1]['dados']['nome'] == 'mudada aqui', 'versão deste PC vai para o histórico'
+        backup.restaura(a, dict(bloco, estrategias=[dict(bloco['estrategias'][0], nome='terceira')]), {f"estrategias:{e['id']}": 'ambos'})
+        assert len(playbook._le(a, 'estrategias.json', [])) == 2
+        for ruim in ({'estrategias': {}}, {'estrategias': [{'nome': 'sem id'}]}, {'versao': 99}, 'texto'):
+            try:
+                backup.plano(a, ruim)
+                assert False, 'bloco inválido aceito'
+            except ValueError:
+                pass
+        assert backup.plano(a, {})['nada'], 'backup antigo sem bloco do IGL não muda nada'
+
 if __name__ == '__main__':
     n = 0
     for nome, f in list(globals().items()):

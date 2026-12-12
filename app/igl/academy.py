@@ -1,0 +1,439 @@
+"""IGL Academy — Decisão rápida (primeiro fluxo funcional da seção 34; ver docs/IGL_ACADEMY_34.md).
+
+Fluxo: escolher (manual ou automático) um momento elegível de uma demo sua já analisada -> o servidor monta o
+estado no corte com a LISTA PERMITIDA de campos (perspectiva do time, sem nada posterior ao corte) e devolve só
+um identificador opaco -> você responde (opção, "Outra decisão", justificativa) -> a resposta original é gravada
+-> só então o servidor revela a sequência real, o resultado e a partida, e a tentativa fica no histórico.
+
+Regras de corte (34.3 e item 4 da entrega):
+- eventos: só os ESTRITAMENTE anteriores ao corte (um evento no mesmo instante do corte fica de fora);
+- posições, vida e equipamento: último quadro estritamente anterior ao corte (nunca arredonda para frente);
+- adversário: visto pelo time no instante (neblina), última posição vista com horário e idade, ou omitido;
+- nomes trocados por rótulos ("Aliado 1", "Adversário 2", "Você"); sem data, partida, resultado, duração, compra
+  do adversário ou estatística final; alternativas fixas pelo lado e pela C4 (não dependem do que aconteceu).
+Sem pontuação: categoria "Estudo livre" (34.15), comparação só descritiva (34.5), rating "Em calibração" (34.6).
+Limite: o programa é local; o segredo de cada tentativa fica no arquivo do Academy, que o próprio usuário pode abrir.
+"""
+import json
+import os
+import random
+import time
+import uuid
+
+from . import replaydata
+from .rounds import TEMPO_C4, TEMPO_ROUND
+
+VERSAO = 'academy-1'
+FIM_COMPRA = 20.0  # s depois do freeze (conferido no replay: caixa estável a partir daqui em 1992 de 1994 casos)
+TEMPOS = (0, 5, 10, 15, 30)
+PERGUNTAS_JUST = [('fatos', 'Quais fatos que você via sustentam a decisão?'), ('falta', 'Que informação estava faltando?'),
+                  ('risco', 'Qual é o maior risco dessa decisão?'), ('gatilho', 'O que faria você mudar de plano?'),
+                  ('economia', 'Qual é o efeito econômico dessa decisão?'), ('prioridade', 'Qual é a prioridade do time agora?')]
+OPCOES = {
+    ('TR', False): [('exec_a', 'Executar no A agora'), ('exec_b', 'Executar no B agora'), ('default', 'Continuar o default e controlar o mapa'),
+                    ('info', 'Buscar informação ou uma eliminação de abertura'), ('rotacionar', 'Rotacionar o time para o outro bomb'), ('save', 'Recuar e salvar')],
+    ('TR', True): [('segurar', 'Segurar o pós-plant em posições cruzadas'), ('cobrir', 'Reposicionar para cobrir o desarme'),
+                   ('duelo', 'Buscar duelo para aumentar a vantagem'), ('save', 'Salvar as armas')],
+    ('CT', False): [('segurar', 'Manter as posições'), ('rot_a', 'Rotacionar para o A'), ('rot_b', 'Rotacionar para o B'),
+                    ('info', 'Buscar informação ou agressão'), ('recuar', 'Recuar e jogar o retake'), ('save', 'Salvar as armas')],
+    ('CT', True): [('retake', 'Retake imediato'), ('esperar', 'Esperar reforço e retomar juntos'), ('util', 'Usar utilitária antes de entrar'),
+                   ('save', 'Salvar as armas')],
+}
+ROT_MOTIVO = {'bomb_exploded': 'C4 explodiu', 'bomb_defused': 'C4 desarmada', 't_killed': 'TR eliminados', 'ct_killed': 'CT eliminados',
+              'time_ran_out': 'tempo esgotado', 'target_saved': 'tempo esgotado', 'terrorists_win': 'TR venceram', 'cts_win': 'CT venceram'}
+
+
+# ---------------------------------------------------------------- arquivo
+def _arq(pasta):
+    d = os.path.join(pasta, 'academy')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, 'tentativas.json')
+
+
+def _le(pasta):
+    try:
+        return json.load(open(_arq(pasta), encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+
+
+def _grava(pasta, xs):
+    f = _arq(pasta)
+    json.dump(xs, open(f + '.tmp', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    os.replace(f + '.tmp', f)
+
+
+def _assinatura(k):
+    try:
+        from .. import backup as bk
+        return (bk.assinaturas()['mapa'].get(str(k)) or {}).get('sig', '')
+    except Exception:
+        return ''
+
+
+# ---------------------------------------------------------------- momentos elegíveis
+def _modelo(partidas, pasta, k):
+    from . import modelos
+    return next((m for m in modelos([p for p in partidas if int(p['partida']) == int(k)], pasta)), None)
+
+
+def _vivos_antes(rd, t):
+    es = [e for e in rd['estados'] if e['t'] < t]
+    return (es[-1]['meu'], es[-1]['adv']) if es else (rd['estados'][0]['meu'], rd['estados'][0]['adv'])
+
+
+def elegivel(rd, t):
+    """O round ainda está em jogo no corte e há gente viva dos dois lados. Só o que aconteceu ANTES do corte decide:
+    o fim do round só torna o momento inelegível se aconteceu antes do corte (senão duas demos com o mesmo começo
+    responderiam diferente e isso já seria uma pista)."""
+    if t < 3 or t > TEMPO_ROUND + TEMPO_C4:
+        return False
+    if rd['t_fim'] is not None and rd['t_fim'] < t:
+        return False
+    a, b = _vivos_antes(rd, t)
+    return a > 0 and b > 0
+
+
+def momentos(rd):
+    """Cortes sugeridos (2,5 s antes de cada momento de decisão), já filtrados pela elegibilidade."""
+    from .snapshot import checkpoints
+    out = []
+    for c in checkpoints(rd):
+        t = round(max(3.0, c['t'] - 2.5), 1)
+        # a seleção pode usar folga (não vai para a tela): longe do fim do round
+        if elegivel(rd, t) and (rd['t_fim'] is None or t < rd['t_fim'] - 3) and all(abs(t - o) >= 4 for o in out):
+            out.append(t)
+    if elegivel(rd, 25.0) and not any(abs(t - 25.0) < 4 for t in out):
+        out.append(25.0)
+    return sorted(out)
+
+
+# ---------------------------------------------------------------- estado no corte (lista permitida)
+def _mm(s):
+    s = max(0, int(round(s)))
+    return f'{s // 60}:{s % 60:02d}'
+
+
+def _neblina(pasta, k):
+    from .snapshot import _neblina as nb
+    return nb(pasta, k)
+
+
+def estado_no_corte(pasta, partidas, k, r, t, rotulo_seed=None):
+    """Situação do round em `t` vista pelo time. Só campos da lista permitida; nada de depois do corte."""
+    m = _modelo(partidas, pasta, k)
+    rp = replaydata.carrega(pasta, k)
+    if not m or not rp:
+        return None, 'partida sem replay gravado'
+    rd = next((x for x in m['rounds'] if x['r'] == int(r)), None)
+    if not rd:
+        return None, 'round não encontrado'
+    if not elegivel(rd, t):
+        return None, 'momento não elegível'
+    el = {x['nome']: x for x in m['elenco']}
+    neb = _neblina(pasta, k)
+    ps = sorted(p for (rr, p) in rp['quadros'] if rr == int(r))
+    eu = None
+    try:
+        sid_eu = next((x['steamid'] for x in m['elenco'] if x.get('steamid') and x['time'] == 'meu' and x['steamid'] == _eu_sid(pasta)), None)
+        eu = next((n for n, x in el.items() if sid_eu and x['steamid'] == sid_eu), None)
+    except Exception:
+        eu = None
+    rot, ia, ib = {}, 0, 0
+    for p in ps:  # rótulos pela ordem fixa dos jogadores no replay (independe do que acontece no round)
+        nome = rp['nomes'].get(p, '')
+        if el.get(nome, {}).get('time') == 'meu':
+            ia += 1
+            rot[nome] = 'Você' if nome == eu else f'Aliado {ia}'
+        else:
+            ib += 1
+            rot[nome] = f'Adversário {ib}'
+    mortos = {x['vitima']: x['t'] for x in rd['mortes'] if x['t'] < t}
+    aliados, advs = [], []
+    for p in ps:
+        nome = rp['nomes'].get(p, '')
+        meu = el.get(nome, {}).get('time') == 'meu'
+        vivo = nome not in mortos
+        pos = replaydata.posicao_antes(rp, int(r), p, t)
+        if meu:
+            st = replaydata.estado_antes(rp, int(r), p, t) if vivo else None
+            aliados.append(dict(rotulo=rot[nome], voce=nome == eu, vivo=vivo, x=pos[0] if pos and vivo else None, y=pos[1] if pos and vivo else None,
+                                vida=pos[3] if pos and vivo else 0, arma=(st or {}).get('arma') or None, inventario=(st or {}).get('inventario') or [],
+                                colete=bool((st or {}).get('colete')), capacete=bool((st or {}).get('capacete')), kit=bool((st or {}).get('kit')),
+                                c4=bool((st or {}).get('c4')), dinheiro=(st or {}).get('dinheiro')))
+        else:
+            item = dict(rotulo=rot[nome], vivo=vivo, conhecimento='desconhecido', x=None, y=None, visto_relogio=None, idade_s=None)
+            if vivo:
+                iv = [(a, min(b, t)) for a, b in neb.get((int(r), nome), []) if a < t]
+                agora = any(a < t <= b + 0.26 for a, b in neb.get((int(r), nome), []) if a < t and b >= t - 0.26)
+                if agora and pos:
+                    item.update(conhecimento='visto agora', x=pos[0], y=pos[1])
+                elif iv:
+                    tv = max(b for a, b in iv)
+                    pv = replaydata.posicao_antes(rp, int(r), p, tv + 1e-3)
+                    if pv:
+                        item.update(conhecimento='última posição vista', x=pv[0], y=pv[1], visto_relogio=_mm(TEMPO_ROUND - tv), idade_s=round(t - tv, 1))
+            advs.append(item)
+    feed = [dict(relogio=_mm(TEMPO_ROUND - x['t']), matador=rot.get(x['matador'], 'mundo') if x['matador'] else 'mundo', vitima=rot.get(x['vitima'], '?'),
+                 troca=bool(x['troca'])) for x in rd['mortes'] if x['t'] < t]
+    plantada = rd['plant_t'] is not None and rd['plant_t'] < t
+    relogio = (TEMPO_C4 - (t - rd['plant_t'])) if plantada else (TEMPO_ROUND - t)
+    if t >= FIM_COMPRA and not rd.get('compra_incerta'):
+        compra = rd['compra_meu']
+    else:
+        compra = None
+    vivos = _vivos_antes(rd, t)
+    # revisão dos 5 s anteriores ao corte: aliados sempre, adversários só enquanto vistos pelo time
+    rev = []
+    for i in range(10, 0, -1):
+        tt = t - i * 0.5
+        if tt < 0:
+            continue
+        q = []
+        for p in ps:
+            nome = rp['nomes'].get(p, '')
+            if nome in mortos and mortos[nome] < tt:
+                continue
+            pos = replaydata.posicao_antes(rp, int(r), p, tt)
+            if not pos:
+                continue
+            if el.get(nome, {}).get('time') == 'meu':
+                q.append([rot[nome], round(pos[0], 1), round(pos[1], 1), 'a'])
+            elif any(a < tt <= b + 0.26 for a, b in neb.get((int(r), nome), []) if a < t):
+                q.append([rot[nome], round(pos[0], 1), round(pos[1], 1), 'v'])
+        rev.append(dict(relogio=_mm((TEMPO_C4 - (tt - rd['plant_t'])) if (rd['plant_t'] is not None and rd['plant_t'] < tt) else TEMPO_ROUND - tt), pos=q))
+    lado = rd['lado']
+    return dict(mapa=m['mapa'], radar=rp.get('radar'), lado=lado, round=rd['r'], placar_corte=rd.get('placar_antes') or '',
+                relogio=round(relogio, 1), relogio_txt=_mm(relogio), relogio_tipo='bomba' if plantada else 'round',
+                c4=dict(plantada=plantada, site=rd['site'] if plantada else None,
+                        com_aliado=any(a['c4'] for a in aliados) if lado == 'TR' and not plantada else None),
+                vivos=list(vivos), aliados=aliados, adversarios=advs, abates=feed, compra_time=compra,
+                compra_aviso=None if compra else ('tempo de compra ainda aberto no corte' if t < FIM_COMPRA else 'compra incerta: as leituras do jogo divergem'),
+                revisao=rev, perspectiva='time', _rotulos={v: k for k, v in rot.items()},
+                aviso_perspectiva='Visão coletiva do time: o que algum jogador do seu time via, segundo a demo. Não é a visão individual de um jogador.'), None
+
+
+def _eu_sid(pasta):
+    try:
+        from .. import config
+        return str(config.ler().get('steam_id') or '')
+    except Exception:
+        return ''
+
+
+# ---------------------------------------------------------------- revelação (só depois da resposta)
+def revelacao(pasta, partidas, tent):
+    k, r, t = tent['partida'], tent['r'], tent['t']
+    if k is None:
+        return dict(disponivel=False, motivo='A demo desta tentativa não está neste PC: o histórico foi preservado, o replay está indisponível.')
+    m = _modelo(partidas, pasta, k)
+    rd = next((x for x in (m or {}).get('rounds', []) if x['r'] == r), None)
+    if not rd:
+        return dict(disponivel=False, motivo='A partida não está mais disponível neste PC: o histórico foi preservado, o replay está indisponível.')
+    pl = rd['plant_t']
+    rel = lambda tt: ('C4 ' + _mm(TEMPO_C4 - (tt - pl))) if pl is not None and tt > pl else _mm(TEMPO_ROUND - tt)  # noqa: E731
+    seq = []
+    for x in rd['mortes']:
+        if x['t'] >= t:
+            seq.append(dict(t=x['t'], relogio=rel(x['t']), tipo='abate', texto=f"{x['matador'] or 'mundo'} eliminou {x['vitima']}" + (' (troca)' if x['troca'] else ''),
+                            lado=x['time_vitima']))
+    if rd['plant_t'] is not None and rd['plant_t'] >= t:
+        seq.append(dict(t=rd['plant_t'], relogio=_mm(TEMPO_ROUND - rd['plant_t']), tipo='plant', texto=f"C4 plantada{' no ' + rd['site'] if rd['site'] else ''}"))
+    if rd['defuse_t'] is not None and rd['defuse_t'] >= t:
+        seq.append(dict(t=rd['defuse_t'], relogio=rel(rd['defuse_t']), tipo='defuse', texto='C4 desarmada'))
+    seq.sort(key=lambda e: e['t'])
+    if rd['t_fim'] is not None:
+        seq.append(dict(t=rd['t_fim'], relogio='', tipo='fim', texto=f"Fim do round: {'seu time venceu' if rd['ganhou'] else 'seu time perdeu'} ({ROT_MOTIVO.get(rd['motivo'], rd['motivo'] or '—')})"))
+    # ação observada do time (descritiva) e comparação com a escolha
+    obs, coincide = _observado(rd, t), None
+    op = tent['resposta'].get('opcao')
+    mapa_obs = {'exec_a': 'plant_A', 'exec_b': 'plant_B', 'save': 'save'}
+    if op in mapa_obs and obs['codigo']:
+        coincide = obs['codigo'] == mapa_obs[op]
+    p = next((x for x in partidas if int(x['partida']) == int(k)), {})
+    return dict(disponivel=True, partida=k, r=r, t=t, mapa=m['mapa'], data=p.get('data', ''), placar_final=p.get('placar', ''),
+                ganhou=rd['ganhou'], motivo=ROT_MOTIVO.get(rd['motivo'], rd['motivo']), sequencia=seq, rotulos=tent.get('rotulos') or {}, observado=obs['texto'], coincide=coincide,
+                comparacao=('A sua escolha coincide com o que o time fez.' if coincide else
+                            'A sua escolha é diferente do que o time fez. Uma decisão diferente da demo não é necessariamente um erro.' if coincide is False else
+                            'Não há como comparar esta escolha automaticamente com a demo: veja a sequência real.'),
+                aviso='Comparação descritiva: não há avaliação nem nota (sem rubrica validada). O resultado do round não diz se a decisão era boa.')
+
+
+def _observado(rd, t):
+    """O que o time fez depois do corte, só com o que a demo registra (sem atribuir intenção ou chamada)."""
+    onde = f" no {rd['site']}" if rd['site'] else ''
+    if rd['lado'] == 'TR':
+        if rd['plant_t'] is not None and rd['plant_t'] < t:
+            return dict(codigo=None, texto=f'A C4 já estava plantada{onde}.')
+        if rd['plant_t'] is not None:
+            return dict(codigo=f"plant_{rd['site']}" if rd['site'] in ('A', 'B') else None, texto=f"O time plantou{onde} aos {_mm(TEMPO_ROUND - rd['plant_t'])}.")
+        if rd['motivo'] in ('time_ran_out', 'target_saved') and rd['estados'][-1]['meu'] > 0:
+            return dict(codigo='save', texto='O time não plantou e o tempo acabou com jogadores vivos (save ou falta de tempo: a demo não diz qual).')
+        return dict(codigo='sem_plant', texto='O time não plantou depois do corte.')
+    if rd['plant_t'] is not None and rd['plant_t'] >= t:
+        return dict(codigo=None, texto=f"O adversário plantou{onde} aos {_mm(TEMPO_ROUND - rd['plant_t'])}.")
+    return dict(codigo=None, texto='Veja na sequência real e no Replay como o time se moveu (a demo não registra a intenção da chamada).')
+
+
+# ---------------------------------------------------------------- API
+def _publico(t, est=None):
+    """Tentativa sem os campos secretos (antes da resposta) ou completa (depois)."""
+    base = dict(id=t['id'], modo=t['modo'], criada=t['criada'], tempo_limite=t['tempo_limite'], favorito=t.get('favorito', False),
+                pergunta=t['pergunta'], opcoes=t['opcoes'], pergunta_just=t['pergunta_just'], estado=t['estado'], categoria=t['categoria'],
+                rating='Em calibração')
+    if est is not None:
+        base['situacao'] = est
+    if t['estado'] == 'respondida':
+        base.update(resposta=t['resposta'], reflexao=t.get('reflexao', ''), respondida=t.get('respondida'),
+                    partida=t['partida'], r=t['r'], t=t['t'], mapa=t.get('mapa'), resumo=t.get('resumo'))
+    return base
+
+
+def iniciar(pasta, partidas, corpo):
+    corpo = corpo or {}
+    tl = int(corpo.get('tempo_limite') or 0)
+    tl = tl if tl in TEMPOS else 0
+    proprias = [p for p in partidas if not p.get('pro') and not p.get('exemplo_pro')]
+    if corpo.get('partida'):
+        k, r = int(corpo['partida']), int(corpo.get('r') or 0)
+        m = _modelo(partidas, pasta, k)
+        rd = next((x for x in (m or {}).get('rounds', []) if x['r'] == r), None)
+        if not rd:
+            return dict(erro='Round não encontrado nesta partida.')
+        if corpo.get('sugerido'):  # o servidor escolhe o corte; a tela não recebe a lista (ela depende do que acontece depois)
+            ms = momentos(rd)
+            if not ms:
+                return dict(erro='Este round não tem momento sugerido elegível; escolha o relógio ou outro round.')
+            t = round(random.choice(ms) - random.uniform(0, 1.5), 1)
+        else:
+            rel = str(corpo.get('relogio') or '')
+            try:
+                mi, se = rel.split(':')
+                t = TEMPO_ROUND - (int(mi) * 60 + int(se))
+            except ValueError:
+                return dict(erro='Relógio inválido (use o formato 1:30).')
+        modo = 'manual'
+    else:
+        recentes = {(x['partida'], x['r']) for x in _le(pasta)[-30:]}
+        cand = []
+        for p in proprias:
+            m = _modelo(partidas, pasta, p['partida'])
+            if not m or not m.get('replay'):
+                continue
+            for rd in m['rounds']:
+                if (m['partida'], rd['r']) in recentes:
+                    continue
+                for t in momentos(rd):
+                    cand.append((m['partida'], rd['r'], t))
+        if not cand:
+            return dict(erro='Não há momentos disponíveis: analise ao menos uma demo sua (Início › importar demos) ou libere rounds já usados recentemente.', sem_dados=not proprias)
+        k, r, t = random.choice(cand)
+        t = round(t - random.uniform(0, 1.5), 1)  # pequena variação: o corte não fica sempre à mesma distância do evento
+        modo = 'automatico'
+    est, err = estado_no_corte(pasta, partidas, k, r, t)
+    if err:
+        return dict(erro='Momento não elegível; escolha outro ou use um sugerido.' if err == 'momento não elegível' else err)
+    rotulos = est.pop('_rotulos')
+    xs = _le(pasta)
+    plant = est['c4']['plantada']
+    q = PERGUNTAS_JUST[len(xs) % len(PERGUNTAS_JUST)]
+    tent = dict(id=uuid.uuid4().hex, modo=modo, criada=time.strftime('%Y-%m-%dT%H:%M:%S'), tempo_limite=tl, estado='aberta',
+                categoria='Estudo livre', versao=VERSAO, perspectiva='time', rubrica=None,
+                pergunta='O que o seu time deve fazer agora?', opcoes=[dict(id=a, texto=b) for a, b in OPCOES[(est['lado'], plant)]] + [dict(id='outra', texto='Outra decisão')],
+                pergunta_just=dict(id=q[0], texto=q[1]),
+                # segredo (só sai na revelação):
+                partida=k, r=r, t=t, assinatura=_assinatura(k), mapa=est['mapa'], ordem_evento=None)
+    m = _modelo(partidas, pasta, k)
+    rd = next(x for x in m['rounds'] if x['r'] == r)
+    tent['ordem_evento'] = sum(1 for x in rd['mortes'] if x['t'] < t)  # quantos eventos de morte antes do corte
+    tent['rotulos'] = rotulos  # segredo: quem é cada rótulo (sai só na revelação)
+    tent['contexto'] = dict(relogio=est['relogio_txt'], vivos=est['vivos'], lado=est['lado'], plantada=plant)
+    xs.append(tent)
+    _grava(pasta, xs)
+    return _publico(tent, est)
+
+
+def responder(pasta, partidas, corpo):
+    xs = _le(pasta)
+    t = next((x for x in xs if x['id'] == corpo.get('id')), None)
+    if not t:
+        return dict(erro='Tentativa não encontrada.')
+    if t['estado'] == 'respondida':
+        return dict(erro='Esta tentativa já foi respondida; a resposta original não muda.', tentativa=_publico(t))
+    op = corpo.get('opcao')
+    if op not in [o['id'] for o in t['opcoes']] and not corpo.get('expirou'):
+        return dict(erro='Escolha uma alternativa (ou "Outra decisão").')
+    t['resposta'] = dict(opcao=op, opcao_texto=next((o['texto'] for o in t['opcoes'] if o['id'] == op), None),
+                         outra=str(corpo.get('outra') or '')[:1000], justificativa=str(corpo.get('justificativa') or '')[:2000],
+                         pergunta_just=t['pergunta_just']['texto'], tempo_resposta_s=corpo.get('tempo_resposta_s'),
+                         tempo_justificativa_s=corpo.get('tempo_justificativa_s'), expirou=bool(corpo.get('expirou')))
+    t['estado'] = 'respondida'
+    t['respondida'] = time.strftime('%Y-%m-%dT%H:%M:%S')
+    _grava(pasta, xs)  # a resposta original é gravada ANTES de montar a revelação
+    rev = revelacao(pasta, partidas, t)
+    t['resumo'] = dict(coincide=rev.get('coincide'), ganhou=rev.get('ganhou'), observado=rev.get('observado'))
+    _grava(pasta, xs)
+    return dict(tentativa=_publico(t), revelacao=rev)
+
+
+def api(metodo, rota, q, corpo, partidas, pasta):
+    g = lambda n: ((q.get(n) or [''])[0] if isinstance(q.get(n), list) else q.get(n)) or ''  # noqa: E731
+    corpo = corpo or {}
+    if rota == 'academy/partidas' and metodo == 'GET':
+        out = []
+        for p in sorted(partidas, key=lambda p: -(p.get('ts') or 0)):
+            if p.get('pro'):
+                continue
+            m = _modelo(partidas, pasta, p['partida'])
+            if m and m.get('replay'):
+                out.append(dict(partida=p['partida'], mapa=p.get('mapa', ''), data=p.get('data', ''),
+                                rounds=[dict(r=rd['r'], lado=rd['lado']) for rd in m['rounds']]))
+        return dict(partidas=out)
+    if rota == 'academy/iniciar' and metodo == 'POST':
+        return iniciar(pasta, partidas, corpo)
+    if rota == 'academy/responder' and metodo == 'POST':
+        return responder(pasta, partidas, corpo)
+    if rota == 'academy/reflexao' and metodo == 'POST':
+        xs = _le(pasta)
+        for x in xs:
+            if x['id'] == corpo.get('id') and x['estado'] == 'respondida':
+                x['reflexao'] = str(corpo.get('texto') or '')[:3000]
+                x['reflexao_em'] = time.strftime('%Y-%m-%dT%H:%M:%S')
+        _grava(pasta, xs)
+        return dict(ok=True)
+    if rota == 'academy/favorito' and metodo == 'POST':
+        xs = _le(pasta)
+        for x in xs:
+            if x['id'] == corpo.get('id'):
+                x['favorito'] = bool(corpo.get('valor'))
+        _grava(pasta, xs)
+        return dict(ok=True)
+    if rota == 'academy/abrir' and metodo == 'GET':
+        x = next((x for x in _le(pasta) if x['id'] == g('id')), None)
+        if not x:
+            return dict(erro='Tentativa não encontrada.')
+        if x['estado'] == 'aberta':  # retomar sem revelar nada
+            est, err = estado_no_corte(pasta, partidas, x['partida'], x['r'], x['t']) if x.get('partida') is not None else (None, 'demo ausente')
+            if est:
+                est.pop('_rotulos', None)
+            return _publico(x, est) if not err else dict(erro='Não foi possível reabrir esta tentativa: ' + err)
+        est = None
+        if x.get('partida') is not None:
+            est, _ = estado_no_corte(pasta, partidas, x['partida'], x['r'], x['t'])
+            if est:
+                est.pop('_rotulos', None)
+        return dict(tentativa=_publico(x, est), revelacao=revelacao(pasta, partidas, x))
+    if rota == 'academy/historico' and metodo == 'GET':
+        xs = _le(pasta)
+        out = []
+        for x in reversed(xs):
+            disp = x.get('partida') is not None and os.path.exists(os.path.join(pasta, 'rp', f"deb_{x['partida']}.json"))
+            item = dict(id=x['id'], criada=x['criada'], modo=x['modo'], estado=x['estado'], favorito=x.get('favorito', False), categoria=x['categoria'],
+                        tempo_limite=x['tempo_limite'], replay_disponivel=disp)
+            if x['estado'] == 'respondida':
+                item.update(mapa=x.get('mapa'), r=x['r'], relogio=x.get('contexto', {}).get('relogio'), lado=x.get('contexto', {}).get('lado'),
+                            decisao=x['resposta'].get('opcao_texto') or x['resposta'].get('outra') or ('tempo esgotado' if x['resposta'].get('expirou') else '—'),
+                            coincide=(x.get('resumo') or {}).get('coincide'), ganhou=(x.get('resumo') or {}).get('ganhou'), reflexao=bool(x.get('reflexao')))
+            out.append(item)
+        return dict(tentativas=out, rating='Em calibração', aviso='Sem pontuação: os exercícios ainda não têm rubrica validada (categoria "Estudo livre").')
+    return dict(erro=f'rota desconhecida: {rota}')

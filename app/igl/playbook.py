@@ -296,6 +296,11 @@ def api(metodo, rota, q, corpo, partidas, pasta):
     corpo = corpo or {}
     es = _le(pasta, 'estrategias.json', [])
     if rota == 'playbook' and metodo == 'GET':
+        try:
+            from .backup import religa_pendentes
+            religa_pendentes(pasta)
+        except Exception:
+            pass
         assoc = _le(pasta, 'rounds.json', {})
         rds = _rounds_igl(partidas, pasta)
         return dict(estrategias=[{k: v for k, v in e.items() if k != 'versoes'} | dict(n_versoes=len(e.get('versoes', []))) for e in es],

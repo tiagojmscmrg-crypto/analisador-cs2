@@ -74,16 +74,8 @@ def partida(k, deb, pasta, p=None, cfg=None):
 
 
 def _economia(deb, k, n_rounds, lim):
-    """(r, 'meu'|'adv') -> (classe, eq, caixa, origem) pela tabela economia do jogo; senão pelo rounds_deb."""
-    pist = eco_e.pistolas(n_rounds)
-    out = {}
-    for e in deb.get('economia') or []:
-        if int(e.get('partida', k)) != k:
-            continue
-        r = int(e['r'])
-        eq, cx = _n(e.get('eq')), _n(e.get('dinheiro'))
-        out[(r, e.get('time'))] = (eco_e.classe(eq, cx, r in pist, lim), eq, cx, 'OBSERVADO')
-    return out
+    """(r, 'meu'|'adv') -> dict da compra pela regra única (fim do tempo de compra; senão 0,5 s após o freeze)."""
+    return eco_e.por_time(deb.get('economia'), deb.get('eco_jog'), deb.get('placar', []), k, n_rounds, lim)
 
 
 def mortes_round(ks, el, janela):
@@ -138,15 +130,16 @@ def _monta(k, deb, pasta, p, cfg):
             e = [s for s in estados if s['t'] <= plant_t][-1]
             vivos_plant = (e['meu'], e['adv'])
         em, ea = ecom.get((r, 'meu')), ecom.get((r, 'adv'))
-        compra_meu = em[0] if em else (rd.get('compra_meu') or None)
-        compra_adv = ea[0] if ea else (rd.get('compra_adv') or None)
+        compra_meu = em['classe'] if em else (rd.get('compra_meu') or None)
+        compra_adv = ea['classe'] if ea else (rd.get('compra_adv') or None)
         xy = plants.get(r)
         rounds.append(dict(
-            partida=k, r=r, mapa=p.get('mapa', '') or (rp or {}).get('mapa', ''), data=p.get('data', ''), ts=p.get('ts'), lado=rd.get('lado'),
+            partida=k, r=r, placar_antes=rd.get('placar_antes') or '', mapa=p.get('mapa', '') or (rp or {}).get('mapa', ''), data=p.get('data', ''), ts=p.get('ts'), lado=rd.get('lado'),
             ganhou=_b(rd.get('ganhou')), motivo=rd.get('motivo') or '', t_fim=_n(rd.get('t_fim')),
             compra_meu=compra_meu, compra_adv=compra_adv, compra_origem='OBSERVADO' if em and ea else 'CALCULADO',
-            eq_meu=em[1] if em else _n(rd.get('eq_meu')), eq_adv=ea[1] if ea else _n(rd.get('eq_adv')),
-            caixa_meu=em[2] if em else None, caixa_adv=ea[2] if ea else None,
+            compra_instante=(em or {}).get('instante'), compra_incerta=bool((em or {}).get('incerta') or (ea or {}).get('incerta')),
+            eq_meu=em['eq'] if em else _n(rd.get('eq_meu')), eq_adv=ea['eq'] if ea else _n(rd.get('eq_adv')),
+            caixa_meu=em['caixa'] if em else None, caixa_adv=ea['caixa'] if ea else None,
             plant_t=plant_t, plant_time=plant_time, plant_xy=xy, site=_site(radar, xy) if plant_t is not None else None,
             vivos_plant=vivos_plant, defuse_t=_n(rd.get('defuse')),
             primeira=None if not prim else ('meu' if prim['time_matador'] == 'meu' else 'adv'), primeira_t=prim['t'] if prim else None,

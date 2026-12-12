@@ -65,14 +65,28 @@ def _primeiras(rd, momento):
     return vistos
 
 
+def _grupos_inicio(casos, ganhou, ev):
+    """Separa as ocorrências: situação conquistada durante o round x round que já começou nela (saída/ausência de jogador).
+    `casos`: [(rd, t)]; `ganhou(rd)` -> bool de sucesso; `ev(rd, t)` -> evidência."""
+    out = []
+    for nome, filtro in (('conquistada durante o round', lambda rd, t: t > 0), ('round já começou assim (saída ou ausência de jogador)', lambda rd, t: t == 0)):
+        xs = [(rd, t) for rd, t in casos if filtro(rd, t)]
+        v = sum(1 for rd, t in xs if ganhou(rd))
+        out.append(dict(nome=nome, num=v, den=len(xs), taxa=round(100.0 * v / len(xs), 1) if xs else None, evidencias=[ev(rd, t) for rd, t in xs]))
+    return out
+
+
 def situacoes(rounds, momento='todos'):
     """Matriz 5x5 de estados numéricos: ocorrências (rounds), vitórias, taxa, tempo médio do round em que surgiu."""
-    acc = defaultdict(lambda: dict(n=0, v=0, ts=[], ev=[]))
+    acc = defaultdict(lambda: dict(n=0, v=0, ts=[], ev=[], ni=0, vi=0))
     for rd in rounds:
         for (a, b), t in _primeiras(rd, momento).items():
             c = acc[(a, b)]
             c['n'] += 1
             c['v'] += 1 if rd['ganhou'] else 0
+            if t == 0 and (a, b) != (5, 5):
+                c['ni'] += 1
+                c['vi'] += 1 if rd['ganhou'] else 0
             c['ts'].append(t)
             c['ev'].append(evidencia(rd['partida'], rd['r'], t, f"{a}x{b} aos {_mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}"))
     cel = []
@@ -80,9 +94,9 @@ def situacoes(rounds, momento='todos'):
         for b in range(5, 0, -1):
             c = acc.get((a, b))
             if not c:
-                cel.append(dict(meu=a, adv=b, n=0, v=0, taxa=None, t_medio=None, evidencias=[]))
+                cel.append(dict(meu=a, adv=b, n=0, v=0, taxa=None, t_medio=None, evidencias=[], n_inicio=0, v_inicio=0))
                 continue
-            cel.append(dict(meu=a, adv=b, n=c['n'], v=c['v'], taxa=round(100.0 * c['v'] / c['n'], 1),
+            cel.append(dict(meu=a, adv=b, n=c['n'], v=c['v'], taxa=round(100.0 * c['v'] / c['n'], 1), n_inicio=c['ni'], v_inicio=c['vi'],
                             t_medio=round(sum(c['ts']) / len(c['ts']), 1), evidencias=c['ev'][-60:]))
     return cel
 
@@ -98,6 +112,9 @@ def _conv(rounds, a, b, chave, nome, momento='todos', alvo=None):
              limitacoes=['Não considera a posição dos jogadores nem a economia no momento.', 'Saídas e entradas de jogadores no meio do round não são acompanhadas.'])
     m['alvo'] = alvo
     m['perdidos'], m['ganhos'] = perdidos, ganhos
+    m['grupos'] = _grupos_inicio(casos, lambda rd: rd['ganhou'], lambda rd, t: evidencia(rd['partida'], rd['r'], t, f"{a}x{b} {'desde o início' if t == 0 else 'aos ' + _mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}"))
+    if m['grupos'][1]['den']:
+        m['nome'] = f'{nome} (agregado: conquistado ou desde o início)'
     return m
 
 
@@ -244,6 +261,10 @@ def vantagens(rounds, quebra=None):
                  evidencias=[evidencia(rd['partida'], rd['r'], t, f"{_mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}") for rd, p, t in mostra])
         if chave == 'conv_vant':
             m['alvo'] = None
+        m['grupos'] = _grupos_inicio([(rd, t) for rd, p, t in casos], lambda rd, _s=suc, _p=dict((id(r_), p_) for r_, p_ in perfis): _s(rd, _p[id(rd)]),
+                                     lambda rd, t: evidencia(rd['partida'], rd['r'], t, f"{'desde o início' if t == 0 else _mmss(t)} · {'venceu' if rd['ganhou'] else 'perdeu'}"))
+        if m['grupos'][1]['den']:
+            m['nome'] = nome + ' (agregado: conquistado ou desde o início)'
         if quebra in QUEBRAS:
             g = defaultdict(lambda: [0, 0])
             for rd, p, t in casos:

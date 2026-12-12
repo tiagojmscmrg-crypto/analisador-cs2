@@ -5,7 +5,7 @@ configurações do IGL (padrão 5 s). Até a 0.1.43 a regra gravada conferia se 
 só ~0,5% das eliminações; "trocado" contava qualquer morte do matador, até por colega ou pelo mundo.
 
 rounds_deb.compra_meu / compra_adv e economia.tipo: reclassificados pela regra única de compra
-(app/estat/economia.py) sobre o equipamento e o caixa observados na tabela economia. O valor gravado fica em
+(app/estat/economia.py) sobre o equipamento e o caixa observados no fim do tempo de compra (eco_jog). O valor gravado fica em
 compra_meu_gravada / compra_adv_gravada / tipo_gravado.
 """
 from .estat import economia as eco_e
@@ -37,26 +37,33 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
     return kills
 
 
-def corrige_compras(rounds_deb, economia, lim=None):
-    if not economia:
+def corrige_compras(rounds_deb, economia, lim=None, eco_jog=None, placar=None):
+    """Compra de cada time pela regra única (fim do tempo de compra; senão 0,5 s após o freeze). Valor gravado preservado."""
+    if not economia and not eco_jog:
         return
-    n_por_k = {}
+    n_por_k, ks = {}, set()
     for rd in rounds_deb:
-        n_por_k[int(rd.get('partida', 0))] = n_por_k.get(int(rd.get('partida', 0)), 0) + 1
+        k = int(rd.get('partida', 0))
+        n_por_k[k] = n_por_k.get(k, 0) + 1
+        ks.add(k)
+    for e in economia or []:
+        ks.add(int(e.get('partida', 0)))
     cls = {}
-    for e in economia:
-        k, r = int(e.get('partida', 0)), int(e['r'])
-        try:
-            eq, cx = float(e.get('eq')), float(e.get('dinheiro'))
-        except (TypeError, ValueError):
+    for k in ks:
+        for (r, t), c in eco_e.por_time([e for e in economia or [] if int(e.get('partida', 0)) == k],
+                                        [e for e in eco_jog or [] if int(e.get('partida', 0)) == k],
+                                        placar or [], k, n_por_k.get(k, 24), lim).items():
+            if c['classe']:
+                cls[(k, r, t)] = c['classe']
+    for e in economia or []:
+        c = cls.get((int(e.get('partida', 0)), int(e['r']), e.get('time')))
+        if c is None:
             continue
-        c = eco_e.classe(eq, cx, r in eco_e.pistolas(n_por_k.get(k, 24)), lim)
-        cls[(k, r, e.get('time'))] = c
         if 'tipo_gravado' not in e:
             e['tipo_gravado'] = e.get('tipo')
         e['tipo'] = c
     # "force ruim": force perdido seguido de eco do mesmo time (regra mantida da tela de Economia)
-    idx = {(int(e.get('partida', 0)), int(e['r']), e.get('time')): e for e in economia}
+    idx = {(int(e.get('partida', 0)), int(e['r']), e.get('time')): e for e in economia or []}
     for (k, r, t), e in idx.items():
         nx = idx.get((k, r + 1, t))
         if e['tipo'] == 'force' and not (e.get('venceu') is True or str(e.get('venceu')).lower() == 'true') and nx and nx['tipo'] == 'eco':

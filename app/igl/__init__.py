@@ -66,6 +66,12 @@ def api(metodo, rota, q, corpo, partidas, pasta):
         return dict(config=c, **info)
     if rota == 'config/restaurar' and metodo == 'POST':
         return dict(config=cfg_m.restaura(pasta), restaurado=True)
+    if rota.startswith('backup'):
+        from . import backup
+        return backup.api(metodo, rota, q, corpo, pasta)
+    if rota.startswith('academy'):
+        from . import academy
+        return academy.api(metodo, rota, q, corpo, partidas, pasta)
     if rota.startswith('playbook'):
         from . import playbook
         return playbook.api(metodo, rota, q, corpo, partidas, pasta)

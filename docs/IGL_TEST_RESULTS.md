@@ -1,4 +1,53 @@
-# IGL — resultados de testes (0.1.45, 12/12/2026)
+# IGL — resultados de testes
+
+## Rodada de 12/12/2026 (código posterior à 0.1.45, não publicado)
+
+### Tipos de teste
+| Tipo | Situação |
+|---|---|
+| Backend automatizado | **Executado**: test_igl (18), test_academy (3), test_igl_validacao (dados reais), test_eventos, test_granadas, test_versoes, test_leitor, test_backup.mjs, test_regressoes_local (7 regressões, inclusive #15 Dust2 R6 flashes e #16 Nuke) — todos passaram |
+| Interface no navegador (Chromium) | **Executado**: test_painel (1400/420, todas as abas e telas novas) e test_academy_tela (1920/1400/420: teclado, recarregar, voltar, troca de exercício, histórico, prefixos idênticos) — passaram |
+| Geração do instalador | **Não executada** nesta rodada (este pedido não autoriza publicar versão) |
+| Instalação limpa no Windows | **Pendente** — kit pronto (`build/windows_teste_isolado/`) |
+| Inicialização do aplicativo instalado | **Pendente** (`--teste` ampliado com IGL, Playbook, Academy e backup) |
+| Restauração no Windows | **Pendente** (`--teste-restauracao`, só em ambiente isolado; validado no Linux num perfil copiado: 5 estratégias, 4 vínculos e 2 tentativas restaurados iguais) |
+| Migração 0.1.44 → 0.1.45/nova em Windows isolado | **Pendente** (script pronto; precisa dos instaladores 0.1.44 e 0.1.45 da página de versões) |
+
+### Economia — investigação das divergências
+- O "94%" anterior comparava a tabela `economia` (caixa médio do time **0,5 s** depois do freeze) com o estado do replay em **1 s**. Numerador 377, denominador 402 times-round, campo `economia.dinheiro` × média de `replay_estado.din`.
+- As 25 divergências: todas são compra (ou venda) entre 0,5 s e 1 s. No **mesmo instante** (0,5 s): **402 de 402** iguais (diferença ≤ 1).
+- O tempo de compra vai até **20 s** depois do freeze: `eco_jog.saldo` (instante `buytime_ended`) é igual ao replay em 20 s em **1992 de 1994** jogadores-round; em 0,5 s, só 1571. Ou seja, 20% dos jogadores ainda mexem no dinheiro depois de 0,5 s.
+- Consequência: a classificação passou a usar o fim do tempo de compra. 47 de 402 times-round mudam de classe (27 half→full, 7 half→force, 5 force→full, 4 eco→half, 2 force→half, 1 full→force, 1 eco→force). Os rounds em que as duas leituras discordam ficam marcados como **compra incerta** (46 rounds do seu time) e o Academy não mostra a compra nesses casos.
+
+| Compra do seu time | 0.1.45 | agora |
+|---|---|---|
+| Classes | pistol 20, eco 13, half 28, force 12, full 128 | pistol 20, eco 9, half 15, force 18, full 139 |
+| Vitórias em force | 41,7% (5/12) | 38,9% (7/18) |
+| Vitórias em half | 42,9% (12/28) | 26,7% (4/15) |
+| Vitórias em eco | 15,4% (2/13) | 11,1% (1/9) |
+| Full × full | 48,8% (39/80) | 54,3% (57/105) |
+| Anti-eco | 77,8% (7/9) | 75,0% (6/8) |
+
+### Situação inicial (partida 2, rounds 9–22)
+Conversão de 5x4 = **65 de 95** no agregado, agora com nome claro, separado em **55 de 81 conquistados** durante o round e **10 de 14** em rounds que já começaram 5x4. Os 14 rounds são exatamente os rounds 9–22 da partida 2 (adversário saiu depois do round 8). Na mesma partida, o grupo "conquistado" tem só os rounds 1 e 4. A desconexão não conta como primeira eliminação. A perspectiva continua sendo a do seu time.
+
+### Trade deaths — conferência evento a evento
+- Regra única × implementação independente: **237 pares (morte trocada → eliminação que vingou) idênticos**, comparando instante, vítima (SteamID), instante da troca e quem vingou.
+- Placar (calculado da demo por SteamID em análises antigas): total igual (237), mas **20 jogadores** com trade deaths diferentes. **Todos os 20** estão em rounds em que o mesmo adversário matou dois ou mais colegas e foi trocado: o placar antigo creditou a morte mais antiga; a regra única credita a mais recente (comportamento corrigido no placar desde a 0.1.34; as partidas do perfil foram analisadas antes). Exemplo: partida 1, R1 — N4HS1 matou @dreanschiitz (13,16 s) e xeretinha crazylife (14,59 s); Nazke_ matou N4HS1 aos 15,61 s; regra única: xeretinha foi trocado. Nenhum caso sem explicação.
+
+### Backup do IGL
+Exportar e restaurar num perfil vazio (vínculos religados pela assinatura da demo, mesmo com outro número local), restaurar duas vezes sem duplicar, demo ausente → "aguardando demo" e religação quando chega, conflito (manter / usar com a versão local no histórico / manter os dois), bloco corrompido recusado, backup antigo sem o bloco não altera nada, falha no meio → arquivos iguais aos de antes, números `0.0`×`0` do navegador não viram "diferente" (erro achado nas capturas e corrigido).
+
+### Academy — sem informação futura
+Dois replays sintéticos com o mesmo começo e futuros diferentes (mortes depois do corte, uma morte **no mesmo instante do corte**, plant, fim, vencedor, duração, visibilidade, posições e estado depois do corte):
+- conteúdo enviado pelo servidor antes da resposta: **idêntico** (backend e rede do navegador);
+- texto visível, dicas/tooltips, rótulos acessíveis, alternativas e desenho do radar: **idênticos**;
+- chamadas antes da resposta: só `academy/partidas` e `academy/iniciar` (nenhum pré-carregamento da continuação);
+- nomes, partida, data, placar final, resultado, sequência e rótulos reais ausentes antes da resposta;
+- a lista de "momentos sugeridos" que existia no primeiro desenho dependia do futuro e foi retirada (o servidor escolhe).
+Fluxo com as demos reais: partida #10, round 9, corte 1:27 → resposta → revelação → Replay → favorito → recarregar → histórico.
+
+## Rodada de 12/12/2026 (0.1.45)
 
 Rodados no ambiente Linux de desenvolvimento.
 

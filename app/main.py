@@ -22,6 +22,11 @@ def main():
     print(f'--- Analisador CS2 {VERSAO} · {time.strftime("%Y-%m-%d %H:%M:%S")}')
     srv, porta = servidor.iniciar()
     url = f'http://127.0.0.1:{porta}/'
+    if '--teste-restauracao' in sys.argv:  # só em ambiente isolado (Windows Sandbox / máquina de teste)
+        from app.igl import teste_isolado
+        ok = teste_isolado.restauracao(url)
+        sys.stdout.flush()
+        os._exit(0 if ok else 1)
     if '--teste' in sys.argv:  # usado pelo GitHub para conferir o executável montado
         import urllib.request
         from app.motor import pacote, jogadas_gera  # noqa: F401  (confere que o motor carrega)
@@ -31,6 +36,18 @@ def main():
         from app.motor.recursos import recurso
         assert os.path.exists(recurso('exemplo', 'rp.json')), 'falta a partida de exemplo'
         print('TESTE exemplo ok')
+        import json as _j
+        for u in ['api/igl', 'api/igl/config', 'api/igl/playbook', 'api/igl/academy/historico', 'api/igl/academy/partidas', 'api/igl/backup']:
+            with urllib.request.urlopen(url + u, timeout=60) as r:
+                d = _j.loads(r.read())
+                assert not (isinstance(d, dict) and d.get('erro')), f'{u}: {d.get("erro")}'
+                print('TESTE', u, r.status)
+        with urllib.request.urlopen(url + 'api/igl/backup', timeout=60) as r:
+            b = _j.loads(r.read())
+        with urllib.request.urlopen(url + 'api/dados/partidas', timeout=60) as r:
+            n_p = len(_j.loads(r.read()) or [])
+        print(f"TESTE dados partidas={n_p} estrategias={len(b.get('estrategias') or [])} lixeira={len(b.get('excluidas') or [])} "
+              f"vinculos={len(b.get('rounds') or {})} tentativas={len(b.get('tentativas') or [])} config={'sim' if b.get('config') else 'padrão'}")
         import webview as _wv  # noqa: F401
         import polars  # noqa: F401  (o leitor de demos precisa dele)
         import pyarrow  # noqa: F401
