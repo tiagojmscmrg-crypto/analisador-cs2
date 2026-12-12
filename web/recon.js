@@ -8,6 +8,7 @@
     ['Partida', [['debrief', 'Debrief'], ['replay', 'Replay 2D'], ['placar', 'Placar'], ['economia', 'Economia'], ['util', 'Utilitárias'], ['nota', 'Nota por round']]],
     ['Estudar', [['comparar', 'Comparar rounds'], ['treino', 'Treinar decisões'], ['mira', 'Mira'], ['duelos', 'Duelos'], ['mapa', 'Mapa de erros'], ['evolucao', 'Evolução']]],
     ['Táticas', [['execs', 'Execs e táticas'], ['lineups', 'Lineups'], ['prancheta', 'Prancheta']]],
+    ['IGL', [['igl', 'Central estratégica']]],
   ];
   const DA_PARTIDA = new Set(['debrief', 'replay', 'placar', 'economia', 'util', 'nota', 'mira', 'duelos']);
   const aba = () => { try { return localStorage.getItem('cs-aba') || 'inicio'; } catch (e) { return 'inicio'; } };

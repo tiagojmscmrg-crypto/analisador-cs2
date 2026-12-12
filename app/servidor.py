@@ -175,6 +175,11 @@ def _deb(nome):
             _agrupa_lineups(tudo['lineups'])
         except Exception:
             pass
+        try:  # regra de troca corrigida também nas partidas analisadas antes da 0.1.44
+            from .correcoes import corrige_troca
+            corrige_troca(tudo['kills_all'], tudo['placar'])
+        except Exception:
+            pass
         _CACHE_DEB.clear()
         _CACHE_DEB.update(k=chave, v=tudo)
     return _CACHE_DEB['v'][nome]
@@ -319,6 +324,14 @@ class H(BaseHTTPRequestHandler):
             if isinstance(d, str):
                 return self._arquivo(d)
             return self._env(200, d)
+        if p == '/api/igl':  # IGL — Central Estratégica (cálculos determinísticos em app/igl)
+            from . import igl
+            try:
+                return self._env(200, igl.consulta(analisador.partidas(), config.pasta_dados(), urllib.parse.parse_qs(u.query)))
+            except Exception as e:  # o módulo não pode derrubar o resto do programa
+                import traceback
+                traceback.print_exc()
+                return self._env(200, dict(erro=f'Não foi possível calcular: {e}'))
         if p == '/api/estado':
             c = config.ler()
             return self._env(200, dict(versao=VERSAO, config=c, analise=analisador.ESTADO, atualizacao=atualizador.ESTADO,

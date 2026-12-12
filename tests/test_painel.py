@@ -68,6 +68,17 @@ def main():
             pg.wait_for_timeout(1500)
             if not pg.evaluate("()=>!!document.querySelector('#efeito-gran .eg-stats, #efeito-gran .eg-lista')"):
                 falhas.append(f'[{larg}px] a seção "O que cada granada causou" não montou')
+            # IGL — Central estratégica: visão geral, grade 5x5 e gaveta de evidências
+            pg.evaluate("()=>abMostrar('igl')")
+            pg.wait_for_timeout(2500)
+            if not pg.evaluate("()=>!!document.querySelector('#igl-app .igl-m')"):
+                falhas.append(f'[{larg}px] a Central estratégica (IGL) não montou')
+            if pg.evaluate("()=>{const g=document.querySelector('.igl-gaveta'); return !!(g && g.offsetWidth)}"):
+                falhas.append(f'[{larg}px] a gaveta de evidências do IGL aparece aberta sem clique')
+            pg.evaluate("()=>{const b=[...document.querySelectorAll('#igl-app button')].find(x=>x.textContent.includes('Situações numéricas')); b && b.click()}")
+            pg.wait_for_timeout(1500)
+            if not pg.evaluate("()=>document.querySelectorAll('#igl-app button.igl-gc').length===25"):
+                falhas.append(f'[{larg}px] a grade 5x5 do IGL não tem 25 células')
             # Meus dados e "Como foi calculado?" na nota
             pg.evaluate("()=>abMostrar('config')")
             pg.wait_for_timeout(800)

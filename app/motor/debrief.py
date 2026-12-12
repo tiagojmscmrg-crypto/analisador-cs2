@@ -522,7 +522,9 @@ def gera(k, dem=None, sid=None, so=None):
         prim = True
         for q in kr.itertuples():
             valida = q.t >= 0
-            troca = any(1 for x in kr.itertuples() if x.vp == q.ap and 0 <= q.t - x.t <= TROCA) if not pd.isna(q.ap) else False
+            # troca: quem morreu agora (q.v) tinha matado um colega do matador (q.a) há até TROCA s
+            troca = any(1 for x in kr.itertuples() if x.ap == q.vp and x.vp != q.ap and 0 <= q.t - x.t <= TROCA
+                        and time_de(r, x.vp) is not None and time_de(r, x.vp) == time_de(r, q.ap)) if not pd.isna(q.vp) else False
             trocado = any(1 for x in kr.itertuples() if x.vp == q.ap and 0 < x.t - q.t <= TROCA) if not pd.isna(q.ap) else False
             kills_all.append(dict(partida=k, r=r, t=round(float(q.t), 2), a=q.a, v=q.v, arma=q.arma, hs=_bool(q.hs), valida=bool(valida),
                                   abertura=bool(valida and prim), troca=bool(troca), pos_round=bool(fim is not None and q.t > fim), trocado=bool(trocado)))

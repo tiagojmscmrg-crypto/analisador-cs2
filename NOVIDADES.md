@@ -1,4 +1,17 @@
-Replay reorganizado: cada controle no seu grupo.
+IGL — Central estratégica (fases 1 e 2) e correção das trocas.
+
+- Nova tela "IGL › Central estratégica" na barra lateral, para estudar o jogo do time e não só o seu. Filtros por mapa, lado (CT/TR), últimas 5/10/20 partidas e período.
+- Visão geral: resultado, vantagem numérica, tempo, pontos fortes e até cinco prioridades de melhoria, ordenadas pelo impacto estimado (distância do objetivo × rounds envolvidos), com frequência, recorrência e facilidade de correção.
+- Situações numéricas: grade 5×5 (vivos do seu time × do adversário) com quantos rounds chegaram a cada estado e quantos viraram vitória. Dá para ver o round inteiro, só antes ou só depois do plant. Também mostra conversão de 5x4, 5x3, 4x3 e 3x2 e recuperação de 4x5, 3x5 e 2x3.
+- Tempo dos rounds: tempo médio até o plant, rounds TR perdidos por tempo, fase em que o time plantou, ritmo de rounds vencidos e perdidos e uma linha do tempo de cada round TR.
+- Pós-plant e retake: conversão por bombsite e pela situação numérica no plant. Saves CT aparecem como "inferido".
+- Economia (pistol, anti-eco, force, eco) e trades (mortes trocadas em até 5 s).
+- Cada número diz de onde veio (observado, calculado ou inferido), a amostra, a confiança e, no "?", como foi calculado. "Ver evidências" lista os rounds; cada um abre no Replay 5 s antes do momento.
+- Quando não há caso suficiente, o número aparece como indisponível, nunca como 0%. Controle de mapa, utilitárias do time, previsibilidade e adaptação ainda não são medidos e estão listados assim, com o motivo.
+- Os objetivos (ex.: converter 70% dos 5x4) são experimentais, não médias de profissionais, e ainda não podem ser editados.
+- Correção: a marcação de "troca" nas mortes da partida estava errada (exigia que o assassino já tivesse morrido antes) e quase nenhuma morte aparecia como trocada. Agora vale: o assassino do colega é morto em até 5 s por alguém do time. As listas de trocas passam a mostrar os casos de verdade. A correção vale também para as partidas já analisadas, sem reanálise.
+
+Versão 0.1.43 — Replay reorganizado: cada controle no seu grupo.
 
 - Topo do Replay em dois grupos: ações (Estudar ▾, Ferramentas ▾) e visão (Camadas ▾, Foco, ⛶ tela cheia).
 - Camadas ficou só com o que muda o desenho do mapa: seguir você, enquadrar, tiros, distância p/ troca e a legenda. "Salvar lance" foi para Ferramentas, "Tela cheia" virou o botão ⛶ ao lado de Foco e "Pausar antes de morrer" fica junto de Voltar ao evento / Repetir trecho / Playlist.

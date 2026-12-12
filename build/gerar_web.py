@@ -96,7 +96,7 @@ head = head.replace('<head>', '<head><meta charset="utf-8"><title>Analisador CS2
 ABAS = [('inicio', 'Início'), ('debrief', 'Debrief'), ('placar', 'Estatísticas'), ('economia', 'Economia'), ('util', 'Utilitárias'),
         ('nota', 'Nota por round'), ('replay', 'Replay 2D'), ('comparar', 'Comparar rounds'), ('treino', 'Treinar decisões'), ('mira', 'Mira'), ('duelos', 'Duelos e mapa'),
         ('mapa', 'Mapa de erros e acertos'), ('evolucao', 'Evolução'), ('execs', 'Execs e táticas'), ('lineups', 'Lineups'),
-        ('prancheta', 'Prancheta'), ('config', '⚙ Configurações')]
+        ('prancheta', 'Prancheta'), ('igl', 'IGL — Central estratégica'), ('config', '⚙ Configurações')]
 SECOES = '''
 <section class="card" id="nota-partida" data-aba="debrief"><h2>Nota da partida</h2><div data-draw="app-nota"></div></section>
 <section class="card" id="leitura-adv" data-aba="debrief"><h2>Leitura dos adversários</h2><div data-draw="app-leitura-adv"></div></section>
@@ -133,6 +133,7 @@ SECOES = '''
 <section class="card" id="sobrepostos" data-aba="mapa"><h2>Seus caminhos sobrepostos</h2><div data-draw="app-sobrepostos"></div></section>
 <section class="card" id="prancheta-lance" data-aba="prancheta"><h2>Prancheta do lance</h2><p class="note">Instantes congelados do replay ou de um cartão de lance, com a jogada real e uma alternativa desenhadas por cima.</p><div data-draw="pl-lance"></div></section>
 <section class="card" id="prancheta" data-aba="prancheta"><h2>Prancheta tática</h2><p class="note">Desenhe jogadas sobre o radar com os nomes das posições. Os desenhos ficam salvos neste computador; para mandar ao time, use "Baixar imagem".</p><div data-draw="pt-quadro"></div></section>
+<section class="card" id="igl" data-aba="igl"><h2>IGL — Central estratégica</h2><p class="note">Preparação tática e desenvolvimento do IGL a partir das suas partidas. Cada número mostra de onde veio (Observado, Calculado, Inferido, Indisponível), a amostra e a confiança; o "?" explica o cálculo.</p><div id="igl-app"></div></section>
 <section class="card" data-aba="evolucao"><h2>Sua evolução</h2><div data-draw="app-evolucao"></div></section>
 <section class="card" id="contra-nos" data-aba="evolucao"><h2>Como seria jogar contra vocês</h2><div data-draw="app-contra-nos"></div></section>
 <section class="card" id="quando" data-aba="evolucao"><h2>Quando você joga melhor</h2><div data-draw="app-quando"></div></section>
@@ -226,9 +227,9 @@ const ptN = (v, d = 0) => (v == null || v === '' || isNaN(+v) ? '—' : (+v).toL
 window.CS_RADAR_FB = { ''' + ", ".join(f"{m}: '/radar/{m}.png'" for m in MAPAS) + ''' };
 </script>
 '''
-html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css"><link rel="stylesheet" href="/web/tema.css"><link rel="stylesheet" href="/web/recon.css">' + corpo +
+html = (head + '<link rel="stylesheet" href="/web/painel.css"><link rel="stylesheet" href="/web/app.css"><link rel="stylesheet" href="/web/tema.css"><link rel="stylesheet" href="/web/recon.css"><link rel="stylesheet" href="/web/igl.css">' + corpo +
         '<script src="/web/js/d3.min.js"></script>' + ''.join(f'<script src="/web/js/{s}"></script>' for s in SCRIPTS) +
-        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/marcos_ab.js"></script><script src="/web/efeito_gran.js"></script><script src="/web/meusdados.js"></script><script src="/web/tema.js"></script><script src="/web/recon.js"></script><script src="/web/carregando.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
+        '<script src="/web/novidades.js"></script><script src="/web/evidencia.js"></script><script src="/web/app.js"></script><script src="/web/marcos_ab.js"></script><script src="/web/efeito_gran.js"></script><script src="/web/meusdados.js"></script><script src="/web/tema.js"></script><script src="/web/recon.js"></script><script src="/web/carregando.js"></script><script src="/web/igl.js"></script><script>(function(){const o=window.abMostrar;window.abMostrar=function(a){o(a);setTimeout(window.csRedesenhaVisiveis,0);};'
         'document.querySelectorAll(".abas button").forEach((b)=>{b.onclick=()=>window.abMostrar(b.dataset.para);});})();'
         'abMostrar("inicio"); window.dispatchEvent(new Event("load"));</script></body></html>')
 open(os.path.join(WEB, 'index.html'), 'w', encoding='utf-8').write(html)
