@@ -1,0 +1,34 @@
+# Mostra o SHA-256 e o manifesto de um instalador já compilado (para registrar antes de publicar). Não publica nada.
+name: Conferir instalador
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_compilacao:
+        description: 'ID da execução do "Montar e publicar"'
+        required: true
+      versao:
+        description: 'Versão do artefato (ex.: 0.1.46)'
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador-${{ github.event.inputs.versao }}
+          run-id: ${{ github.event.inputs.run_compilacao }}
+          github-token: ${{ github.token }}
+          path: inst
+      - name: SHA-256 e manifesto
+        run: |
+          ls -l inst
+          sha256sum inst/*.exe | tee sha256.txt
+          cat inst/manifesto.txt
+          echo "### Instalador ${{ github.event.inputs.versao }}" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' sha256.txt >> "$GITHUB_STEP_SUMMARY"
