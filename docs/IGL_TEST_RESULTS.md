@@ -25,7 +25,19 @@ Nenhum teste tocou o Windows de uso diário.
   Celular: 360×740 → 4 alternativas inteiras visíveis (+1 parcial); 390×844 → 6/6; nada coberto pelo botão fixo.
 - Caso real reproduzível: partida #10, Mirage, R9, CT, corte 1:28 (t = 27,4 s): 5x4 → 4x3 (+5 s) → 2x1 (+10 s) →
   1x0, C4 desarmada; plant 85 s depois fica fora do horizonte de comparação.
-- Migração (Windows descartável): ver o resultado logo abaixo.
+- **Migração e instalação** (`migracao.yml`, execução 49051258327, Windows descartável do GitHub; candidata
+  `0.1.46-rc3` da execução 49049433374, commit 132c495; nada publicado):
+  1. Instalação limpa da candidata: autoteste `TESTE OK` (perfil vazio; todas as rotas do IGL, Academy, regiões, andares).
+  2. 0.1.44 com perfil sintético: autoteste ok; arquivos do usuário iguais.
+  3. 0.1.44 → 0.1.45: autoteste ok; arquivos iguais (0.1.45 cria `jogadas.json`); Playbook, lixeira, round ligado e
+     configuração do IGL criados pelo código da 0.1.45.
+  4. 0.1.45 → candidata: autoteste ok (`partidas=1 estrategias=1 lixeira=1 vinculos=1 config=sim`); os 10 arquivos
+     do usuário iguais byte a byte.
+  5. Academy na candidata + `--teste-restauracao`: perfil do IGL apagado e restaurado do backup atual (estratégias,
+     lixeira, vínculos, tentativas iguais) e do backup gerado pelo código da 0.1.46-rc2: `TESTE RESTAURACAO OK`.
+  6. Conteúdo do instalador: os 84 arquivos de `web/` instalados são idênticos aos do repositório.
+  Duas correções no próprio teste antes de passar: esperar só o instalador (o `-Wait` do PowerShell esperava o
+  programa aberto no fim da instalação) e ignorar o cache do WebView2 (`janela/`) na conferência.
 
 ## Rodada de 12/12/2026 — refinamento do Academy (modo imersivo; não publicado)
 - Verificação visual automática (viewport exato, capturas do que cabe na janela) em 1920×1080, 1366×768, 1440×900,
