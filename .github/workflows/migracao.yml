@@ -67,7 +67,9 @@ jobs:
           $global:DADOS = "$env:LOCALAPPDATA\AnalisadorCS2"
           $global:EXE = "$env:LOCALAPPDATA\Programs\AnalisadorCS2\AnalisadorCS2.exe"
           function Instala($arq) {
-            $p = Start-Process -FilePath $arq -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
+            # -Wait do PowerShell espera também os processos filhos (o programa aberto no fim da instalação): espera só o instalador
+            $p = Start-Process -FilePath $arq -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru
+            if (-not $p.WaitForExit(300000)) { throw "instalador não terminou: $arq" }
             Start-Sleep -Seconds 4
             Get-Process AnalisadorCS2 -ErrorAction SilentlyContinue | Stop-Process -Force
             if ($p.ExitCode -ne 0) { throw "instalador falhou: $arq ($($p.ExitCode))" }
@@ -75,7 +77,8 @@ jobs:
           }
           function Autoteste($nome, $arg = '--teste', $padrao = 'TESTE OK') {
             Remove-Item "$DADOS\registro.txt" -ErrorAction SilentlyContinue
-            $p = Start-Process -FilePath $EXE -ArgumentList $arg -PassThru -Wait
+            $p = Start-Process -FilePath $EXE -ArgumentList $arg -PassThru
+            if (-not $p.WaitForExit(600000)) { $p | Stop-Process -Force; throw "autoteste não terminou: $nome" }
             $log = Get-Content "$DADOS\registro.txt" -ErrorAction SilentlyContinue
             $log | Out-File -Encoding utf8 "saida\$nome.txt"
             $log | Write-Host
@@ -91,8 +94,9 @@ jobs:
           Instala $c.FullName
           Autoteste 'limpa-candidata'
           $u = Get-ChildItem "$env:LOCALAPPDATA\Programs\AnalisadorCS2" -Filter 'unins*.exe' | Select-Object -First 1
-          Start-Process -FilePath $u.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
-          Start-Sleep -Seconds 3
+          $pu = Start-Process -FilePath $u.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+          [void]$pu.WaitForExit(300000)
+          Start-Sleep -Seconds 8
           Remove-Item -Recurse -Force $DADOS -ErrorAction SilentlyContinue
           Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\AnalisadorCS2" -ErrorAction SilentlyContinue
 
