@@ -1,5 +1,22 @@
 # IGL — resultados de testes
 
+## Consolidação final da 0.1.46 (compilação final, não publicada)
+- **Navegador**: `test_academy_tempo` 7/7 (novo: killfeed acumulado por quadro), `test_validacao` 2/2 (novo),
+  `test_espacial_nav` 4/4, `test_academy` 3/3, `test_fase4` 16/16, `test_igl`, `test_igl_validacao`: 51 testes ok.
+  `test_academy_tela` (preparação sem a situação; killfeed no início, fim, retrocesso, troca de perspectiva, período e
+  reinício da continuação; 1920/1366/1400/420/360): ok. `test_academy_tempo_tela`, `test_cs_jogador`,
+  `test_backup.mjs` (8), `test_painel` (33 dados, 0 falhas): ok.
+- **Visual** (`visual.py`, 14 tamanhos incluindo 412 e Galaxy S23 360×780): nenhum problema.
+- **Celular** (`scripts/mob.py`, exercício de 10 s): preparação sem nada da situação em todos os tamanhos; alternativas
+  visíveis 360×740 5/6 · 390 6/6 · 412 6/6 · S23 5/6 · S23 paisagem 4/6 · 844×390 5/6; todas alcançáveis acima do botão,
+  mesma altura, nenhuma desativada; abas das 4 áreas sem corte.
+- **CI** (execução 49058049683) e **compilação** 0.1.46 (49058053465): ok; autoteste do executável `TESTE OK`.
+- **Migração** (49058711506, Windows descartável): instalação limpa ok; 0.1.44 → 0.1.45 → 0.1.46 com os arquivos do
+  usuário idênticos; Replay (`rp_901`), Playbook, Academy, histórico, configurações e validação assistida respondendo;
+  restauração do backup atual e do backup da rc2 ok (`TESTE RESTAURACAO OK`, inclui as novas listas de validação);
+  84 arquivos de `web/` do instalador idênticos ao commit 67d35f1.
+- SHA-256 do instalador: `82b83ff94eb68b45596925bf64cfbb8d6aecff9267f91293a45c078474183043` (execução 49058744465).
+
 ## Rodada de 12/12/2026 — consolidação do Academy (não publicado; candidata 0.1.46-rc3)
 Tipos de teste separados: **navegador** (Linux, servidor local com dados sintéticos ou cópia do perfil de teste),
 **CI** (GitHub, Linux), **executável** (autoteste no Windows do GitHub), **migração** (Windows descartável do GitHub).
