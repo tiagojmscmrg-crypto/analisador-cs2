@@ -19,7 +19,7 @@ import sys
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IGNORAR = ('registro.txt', 'teste_backup_igl.json')
-PASTAS_CACHE = ('igl/navegavel', 'cache', '__pycache__', 'backups_antes_de_restaurar')
+PASTAS_CACHE = ('igl/navegavel', 'cache', '__pycache__', 'backups_antes_de_restaurar', 'janela')   # janela = perfil do WebView2 (cache do navegador embutido)
 
 
 def _isolado():
