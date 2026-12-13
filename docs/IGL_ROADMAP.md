@@ -1,6 +1,6 @@
 # IGL — Central estratégica: roteiro
 
-Estado em 12/12/2026: versão publicada 0.1.45; código seguinte (Academy, backup do IGL, correções de dados) ainda **não publicado**.
+Estado em 12/12/2026: versão publicada 0.1.45; código seguinte ainda **não publicado** (candidata 0.1.46-rc3). Quadro por seção: `IGL_REQUISITOS.md`.
 Especificação: índice em `IGL_ESPECIFICACAO.md`; seção 34 em `IGL_ACADEMY_34.md`.
 
 | Fase | Conteúdo | Estado |
@@ -46,6 +46,18 @@ Regiões e editor, controle de mapa, mapas de calor, padrões, previsibilidade, 
 Execs/Replay. Próximo: validar as regiões da Mirage com você; gravar Z/tick/SteamID nas demos novas; linha de visão
 com geometria do mapa; regiões de Overpass e Train.
 
-## Próximo passo sugerido
+## Consolidação do Academy — feito nesta rodada
+Temporizador auditado, revelação em 4 áreas com tabela comparativa e player da continuação, alternativas contextuais,
+celular compacto, perfis do componente de jogador e Replay migrado, motor espacial (altura, andares, células
+observadas, confiabilidade, editor assistido), IGL Coach determinístico, teste de migração em Windows descartável.
+
+## Ordem sugerida a seguir
+1. Você valida as alternativas contextuais e as regiões da Mirage (editor assistido) com uso real.
+2. Rodar `migracao.yml` em cada candidata e, com a sua autorização, publicar a 0.1.46.
+3. Usar a altura nas distâncias (retake, plano × execução) quando houver demos reprocessadas; linha de visão.
+4. Editor tático do Playbook com os cartões de `cs_jogador.js`.
+5. 34.13 (desafio diário/objetivos) e 34.7 (adaptativo); relatórios (26).
+
+## Próximo passo sugerido (rodada anterior)
 Avaliar a Decisão rápida com uso real (capturas na entrega) e rodar o kit do Windows isolado; depois, 34.13 (desafio
 diário e sessões) e 34.8 (repetição espaçada), que reaproveitam o histórico já gravado, ou a Fase 4.

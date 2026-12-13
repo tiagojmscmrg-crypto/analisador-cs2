@@ -157,6 +157,9 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
             print('coach: falhou', e)
     for c in ['r', 'p', 'tm', 'x', 'y', 'yaw', 'hp']:
         fr[c] = pd.to_numeric(fr[c]).round().astype(int)
+    tem_z = 'z' in fr.columns   # demos novas: altura opcional no índice 9 dos quadros (None quando morto/indisponível)
+    if tem_z:
+        fr['z'] = pd.to_numeric(fr['z'], errors='coerce')
     quadros = []
     for (r, pp), g in fr.sort_values(['r', 'p', 't']).groupby(['r', 'p'], sort=False):
         ts = g.t.values
@@ -164,8 +167,11 @@ def analisa(dem, k, sid=None, pro=False, evento=''):
         for i in range(1, len(ts) + 1):
             if i == len(ts) or abs(ts[i] - ts[i - 1] - 0.25) > 1e-6 or g.tm.values[i] != g.tm.values[ini]:
                 s = g.iloc[ini:i]
-                quadros.append([int(r), int(pp), int(s.tm.iloc[0]), round(float(s.t.iloc[0]), 2), 0.25,
-                                s.x.tolist(), s.y.tolist(), s.yaw.tolist(), s.hp.tolist()])
+                q = [int(r), int(pp), int(s.tm.iloc[0]), round(float(s.t.iloc[0]), 2), 0.25,
+                     s.x.tolist(), s.y.tolist(), s.yaw.tolist(), s.hp.tolist()]
+                if tem_z:
+                    q.append([None if pd.isna(z) else int(z) for z in s.z.tolist()])
+                quadros.append(q)
                 ini = i
     es = T['replay_estado']
     cols = [c for c in es.columns if c != 't']

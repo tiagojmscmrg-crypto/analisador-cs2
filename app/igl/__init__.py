@@ -69,6 +69,9 @@ def api(metodo, rota, q, corpo, partidas, pasta):
     if rota.startswith('regioes'):
         from . import regioes
         return regioes.api(metodo, rota, q, corpo, pasta)
+    if rota.startswith('navegavel/'):
+        from . import navegavel
+        return navegavel.api(metodo, rota, q, corpo, partidas, pasta)
     if rota.startswith('mapa/'):
         from . import mapa_api
         return mapa_api.api(metodo, rota, q, corpo, partidas, pasta)

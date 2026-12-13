@@ -18,6 +18,13 @@ Medido (viewport exato): radar de 906 px em 1920×1080; tudo o que é essencial 
 1600×900, 2560×1440, 3440×1440 e com escala do Windows de 125% (1536×864 CSS) e 150% (1280×720 CSS).
 
 ## 3. Componentes compartilhados de jogador (`web/cs_jogador.js`)
+**Perfis explícitos** (`CSJogador.PERFIS`): replay, academy_antes, academy_depois, playbook, compacta, mobile — cada um
+diz se mostra equipamento, vida/posição do adversário e se é compacto. O componente não busca nada (sem fetch, sem
+estado do Replay, sem armazenamento; conferido por `test_cs_jogador.py`). O **Replay 2D** passou a usar o bloco de
+equipamento compartilhado (`CSJogador.equipamento`, mesmas classes `rp15-*`, mesma ordem de granadas do Replay):
+conferido ícone a ícone nas 10 fichas da partida #10 R9 antes × depois (iguais). Playbook: cartão de função
+(`CSJogador.funcao`); o editor tático ainda desenha os próprios marcadores no radar.
+
 `CSJogador.aliado()` e `CSJogador.adversario()`: nome/rótulo, barra de vida, HP, armas (a que está em mãos acesa),
 proteção, utilitárias, C4, kit, eliminado e destaque de "você", com os **ícones vetoriais do Replay** (`rpIcone`,
 SVG oficiais; silhuetas enquanto carregam). Recebem só o que a tela pode mostrar: no Academy, rótulos anônimos e, do
@@ -57,6 +64,31 @@ Testes: `test_consistencia_temporal_relogio_e_revisao` (regra do relógio, 10 qu
 quadro, quadros idênticos com futuros diferentes) e a verificação automática da tela (cabeçalho, idade e killfeed
 acompanham o quadro).
 
+## 6b. Auditoria do temporizador (5 s × 8 s × 8,1 s × 8,2 s)
+**De onde vinham os números.** O cartão "Decisão rápida" da central oferece 5 s. As capturas da rodada anterior foram
+feitas por um script que criava o exercício pela API com `tempo_limite: 10`, esperava a revisão e apertava uma tecla
+cerca de 8 s depois: daí "8 s restantes" na captura e "decidido em 8,1 s / 8,2 s" nos relatórios. Era configuração do
+teste, não erro de conta.
+**Problemas reais encontrados e corrigidos.** (1) O relógio começava ao montar a tela, antes de o radar carregar:
+tempo de carregamento entrava no tempo de decisão. (2) Recarregar a página zerava o tempo. (3) Depois do limite ainda dava
+para trocar a escolha.
+**Regra agora.** O relógio começa quando dados, radar e alternativas estão prontos (a imagem do radar carregou, ou 4 s
+no máximo): a tela avisa o servidor (`academy/pronto`), que guarda o instante e devolve o tempo já decorrido em
+reaberturas. Até lá as alternativas e o confirmar ficam desativados e o relógio mostra "Preparando". A contagem na tela
+usa `performance.now()` (monotônico); o servidor usa o relógio do sistema só para sobreviver a recarregar/fechar.
+Cada escolha vai ao servidor (`academy/escolha`). No modo cronometrado: a escolha existente no limite fica **travada**;
+sem escolha até o limite, a primeira depois dele vale e trava (marcada "fora do tempo"). A justificativa pode ser
+terminada depois. Sem limite, nada trava.
+**Gravado separadamente** (`tempos` da tentativa; aparece em Decisão › Confiança): carregamento até ficar utilizável,
+limite configurado, primeira escolha, última alteração, decisão definitiva (confirmar), tempo de justificativa,
+número de alterações, alterações bloqueadas depois do limite, tempo com a janela fora de foco, maior travamento da
+tela, aberturas (recarregar/voltar).
+**Testes.** `test_academy_tempo.py` (relógio simulado): carregamento lento não conta; recarregar continua; mudar antes
+do limite, no limite exato e depois (bloqueada); sem escolha → primeira depois do limite; sem limite. 
+`test_academy_tempo_tela.py` (navegador): escolher, mudar, Esc, voltar, passar do limite, tentar mudar, recarregar,
+justificar depois do limite, conferir os tempos gravados. Janela minimizada/troca de aba: o tempo continua e o período
+oculto fica registrado; travamento: maior intervalo entre ticks registrado (não pausa a contagem).
+
 ## 7. Painel de decisão
 Pergunta (18 px), alternativas com atalho numérico, "Outra decisão", justificativa, confiança (20–100% ou pular),
 confirmar e pular. **Tempo de decisão = até a primeira escolha**: no modo cronometrado o limite vale só para escolher;
@@ -64,7 +96,25 @@ a justificativa digitada depois não conta. Também ficam gravados o instante da
 mudou. Explicações longas foram para os ⓘ.
 
 ## 8. Revelação
-Abas: Minha decisão · O que eu sabia · Consequências imediatas (10 s: eventos, vivos e deslocamento de cada aliado com
+**Desde a rodada de consolidação: quatro áreas**, cada uma com as suas seções (o conteúdo anterior foi mantido e
+redistribuído; Favoritar continua à parte):
+- **Decisão**: Minha decisão · Informações disponíveis · Confiança (com todos os tempos) · Justificativa (+ Linha do
+  tempo no round guiado).
+- **Execução real**: Consequências imediatas (tabela instante da decisão × fim de 5/10/20/40 s ou resultado histórico:
+  relógio, vivos, situação numérica, C4, posições do time por zona, vida somada, utilitárias, adversários já vistos,
+  eventos; lista de eventos do período; deslocamentos em 10 s) · Novas informações · Sequência histórica · Resultado.
+- **Análise**: Evidências (▶ leva o player até o momento) · Alternativas (apresentadas e as não apresentadas, com o
+  motivo) · Limitações · Comparações objetivas · Coach.
+- **Aprendizado**: Reflexão estruturada · Anotações (texto livre) · Revisões (revisão espaçada) · Histórico de
+  aprendizagem (reflexões anteriores e outras tentativas no mesmo round).
+Nada na tabela atribui causa à sua escolha: a sequência é histórica e aconteceu igual qualquer que fosse a resposta.
+
+**Player da continuação (só depois da resposta).** "Assistir a continuação" carrega `academy2/continuacao`, que o
+servidor recusa para tentativa aberta. Reproduzir/pausar, 0,25/0,5/1/2x, quadro a quadro, período (0–5, 5–10, 10–20,
+20–40, 40+), repetir o período, voltar ao instante da decisão, marcas de abates/plant/informação na linha do tempo, e
+visão do time (adversário só quando visto, última posição ou desconhecido) × visão do espectador (todas as posições).
+
+Texto da rodada anterior, mantido como referência: Abas: Minha decisão · O que eu sabia · Consequências imediatas (10 s: eventos, vivos e deslocamento de cada aliado com
 região/zona de origem e destino) · Novas informações (adversários vistos pela primeira vez depois do corte) · Sequência
 histórica (Primeiros 5 s · 5–10 s · 10–20 s · 20–40 s · depois de 40 s · resultado, com vivos ao fim de cada período) ·
 Alternativas · Evidências · Aprendizado (+ Linha do tempo no round completo). Fatos da demo marcados como **fato**.
@@ -85,7 +135,20 @@ semelhantes (vantagem, desvantagem ou igualdade) e adicionar aos favoritos. Conq
 separados (filtro `origem_situacao` na seleção). Aviso: em situações extremas, a taxa de vitória da célula já sugere o
 desfecho provável.
 
+## 10b. Alternativas contextuais
+As alternativas vêm só do estado no corte: lado, C4 (plantada, com aliado vivo), vivos, relógio, compra, utilitárias,
+modalidade e estratégia registrada para o round no Playbook. Regras em `academy.alternativas` (TR antes/depois do plant,
+CT antes/depois do plant). "Manter as posições" e "Seguir a estratégia registrada (nome)" não aparecem juntas: a segunda só
+existe quando há estratégia associada. Ordem fixa por família; nenhuma é destacada; "Outra decisão" sempre. As não
+apresentadas ficam gravadas com o motivo e só aparecem depois da resposta (Análise › Alternativas).
+
 ## 11. Telas estreitas
+**Celular (rodada de consolidação):** mapa compacto por padrão antes da resposta (≈ 58% da largura), com botões
+Compacto / Grande / Recolher (guardado neste aparelho); alternativas e pergunta compactas; revisão em uma linha. Contagem
+real a 360×740: 4 alternativas inteiras e a 5ª parcial acima do botão fixo; 390×844: 6 de 6. Rolando até o fim, nenhuma
+alternativa, justificativa ou confiança fica coberta pelo botão fixo. O relógio só começa quando as alternativas estão
+utilizáveis. Paisagem continua em duas colunas.
+
 Menu hambúrguer (a barra lateral vira gaveta, com as demos recentes dentro dela), telas do IGL e filtros recolhidos em
 dois botões, barra superior sem ficar por cima do conteúdo. No exercício: cabeçalho compacto, radar na largura toda,
 controles da revisão logo abaixo, alternativas em seguida, painel do time recolhível e barra de confirmação fixa no

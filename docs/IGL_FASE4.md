@@ -88,7 +88,7 @@ quantis configuráveis (10/35/65/90 por padrão); menos de 10 rounds = "amostra 
   fica marcada e o painel conta essas tentativas à parte.
 - **Seleção**: ALEATÓRIO (qualquer segundo elegível pelo passado; padrão), EVENTO (2,5 s antes de pontos de decisão,
   com variação), MISTO (sorteia a cada escolha). O método fica gravado e só aparece depois da resposta. Primeiro sorteia o
-  round, depois o corte. A alternativa "Manter o plano atual" existe em todas as situações.
+  round, depois o corte. Alternativas contextuais desde a consolidação (ver IGL_ACADEMY_UI.md §10b).
   Medição nas 10 partidas reais (201 rounds): probabilidade de haver abate nos 5 s seguintes ao corte = 0,407 em qualquer
   segundo elegível; **0,407 no aleatório** (sem pista); 0,430 no misto; 0,692 no evento (o evento por si só sugere que algo
   vai acontecer — por isso o aleatório é o padrão).
@@ -128,7 +128,7 @@ Uma biblioteca só (o Playbook da Central estratégica):
 |---|---|---|
 | Tick | usado na análise (64/s) e descartado; eventos gravados em segundos com 0,01 s; posições a cada 0,25 s | os efeitos de granada já calculam em ticks |
 | Tempo abaixo de 1 s | eventos 0,01 s; posição/mira/vida 0,25 s; estado do jogador só quando muda | a tela nunca mostra mais precisão que isso |
-| Z (altura) | existe na leitura da demo (ex.: `dz` nas trocas) mas não é gravado nos quadros | regiões ficam 2D; andares só por radar `_lower` |
+| Z (altura) | **gravado nas demos processadas a partir da 0.1.46** (índice 9 opcional dos quadros, unidades do jogo); demos antigas continuam sem | andares pela separação oficial do radar (Nuke −495, Train −50, Vertigo 11700); ver §11 |
 | ID permanente nos eventos | eventos e quadros por nome/índice do replay; identidade resolvida pelo elenco (SteamID) | migração do núcleo para SteamID segue pendente |
 | Visibilidade | intervalos em que cada adversário era visto pelo time (neblina) | sem linha de visão por geometria |
 
@@ -149,3 +149,18 @@ reprocessado); a reanálise seletiva de uma partida já existe pelo Início e pa
 - Regiões propostas são geométricas: corrija no editor. Nuke/Vertigo/Train: andares se sobrepõem no mapa de calor.
 - Padrões de adversário com 1 partida por equipe (matchmaking) ficam quase sempre em "amostra pequena".
 - Decisões continuam sem avaliação de qualidade (sem rubrica validada): só a memória tem indicadores objetivos.
+
+## 11. Motor espacial — rodada de consolidação (`app/igl/navegavel.py`)
+- **Dados reais disponíveis offline**: separação oficial de andares nos metadados de radar do jogo (`verticalsections`:
+  Nuke, Train, Vertigo); altura gravada nas demos novas; posições observadas nas suas demos.
+- **Não disponível**: a malha de navegação do jogo (.nav) não está nos dados do programa e não é baixada.
+- **Células observadas** (grade de 8 px, por andar quando há altura; sem altura contam nos dois andares e ficam
+  marcadas): evidência de onde jogadores estiveram — não é a malha de navegação.
+- **Confiabilidade por região**: Validada (você) › Editada (você) › Proposta com evidência observada (≥ 20 posições e
+  ≥ 15% da área) › Proposta com pouca evidência › Proposta sem evidência. Mirage (3 partidas): 41 com evidência, 11 com
+  pouca. Nenhuma proposta automática vira base de avaliação definitiva.
+- **Editor assistido** (Mapa › Regiões, painel da região): confiabilidade, andares, "Sugerir contorno pelas posições
+  observadas" (envoltória das células, tracejado verde) e "Aplicar sugestão" (vai para o rascunho; você confere e salva;
+  o nome personalizado é mantido). Rotas `navegavel/relatorio`, `navegavel/sugestao`, `navegavel/andares`.
+- Testes: `test_espacial_nav.py` (andares oficiais, z opcional e demo antiga sem z, classificação respeita o usuário,
+  relatório e sugestão não gravam regiões).

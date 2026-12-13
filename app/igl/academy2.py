@@ -654,6 +654,81 @@ def memoria_responder(pasta, corpo):
     return dict(resultado=res, verdade={kk: vv for kk, vv in v.items() if kk not in ('m_por_px', 'regioes_opcoes')}, partida=ac._k_atual(x), r=x['r'], t=x['t'])
 
 
+# ---------------------------------------------------------------- continuação histórica (só depois da resposta)
+def continuacao(pasta, partidas, tid, perspectiva='time', passo=0.5):
+    """Quadros do corte até o fim do round para o player da revelação. Só existe para tentativa já respondida (e, no round
+    completo, já revelado): antes disso o exercício não recebe nada posterior ao corte."""
+    t = next((x for x in ac._le(pasta) if x['id'] == tid), None)
+    if not t:
+        return dict(erro='Tentativa não encontrada.')
+    if t['estado'] != 'respondida' or (t.get('grupo') and not t.get('grupo_revelado')):
+        return dict(erro='A continuação só fica disponível depois da resposta.')
+    k = ac._k_atual(t)
+    if k is None:
+        return dict(erro='A demo desta tentativa não está mais neste PC.')
+    m = ac._modelo(partidas, pasta, k)
+    rp = replaydata.carrega(pasta, k)
+    rd = next((x for x in (m or {}).get('rounds', []) if x['r'] == t['r']), None)
+    if not rd or not rp:
+        return dict(erro='Replay indisponível.')
+    rot = {v: kk for kk, v in (t.get('rotulos') or {}).items()}
+    el = {x['nome']: x['time'] for x in m['elenco']}
+    neb = ac._neblina(pasta, k)
+    ps = sorted(p for (rr, p) in rp['quadros'] if rr == rd['r'])
+    nome = {p: rp['nomes'].get(p, '') for p in ps}
+    mortes = {x['vitima']: x['t'] for x in rd['mortes']}
+    t0, fim = t['t'], (rd['t_fim'] if rd['t_fim'] is not None else t['t'] + 40)
+    esp = perspectiva == 'espectador'
+    quadros = []
+    tt = t0
+    while tt <= fim + 1e-6:
+        al, ad = [], []
+        for p in ps:
+            n = nome[p]
+            vivo = not (n in mortes and mortes[n] < tt)
+            pos = replaydata.posicao_antes(rp, rd['r'], p, tt + 1e-3) if vivo else None
+            r0 = rot.get(n, n)
+            if el.get(n) == 'meu':
+                al.append([r0, round(pos[0], 1) if pos else None, round(pos[1], 1) if pos else None, (pos[3] if pos else 0) if vivo else 0, vivo,
+                           replaydata.yaw_antes(rp, rd['r'], p, tt + 1e-3) if vivo else None])
+            else:
+                if not vivo:
+                    ad.append([r0, None, None, 0, False, 'eliminado', None])
+                    continue
+                if esp:
+                    ad.append([r0, round(pos[0], 1) if pos else None, round(pos[1], 1) if pos else None, pos[3] if pos else None, True, 'espectador', None])
+                    continue
+                ivs = [(a, min(b, tt)) for a, b in neb.get((rd['r'], n), []) if a < tt]
+                agora = any(a < tt <= b + 0.26 for a, b in neb.get((rd['r'], n), []))
+                if agora and pos:
+                    ad.append([r0, round(pos[0], 1), round(pos[1], 1), None, True, 'visto agora', None])
+                elif ivs:
+                    tv = max(b for a, b in ivs)
+                    pv = replaydata.posicao_antes(rp, rd['r'], p, tv + 1e-3)
+                    ad.append([r0, round(pv[0], 1) if pv else None, round(pv[1], 1) if pv else None, None, True, 'última posição vista', round(tt - tv, 1)])
+                else:
+                    ad.append([r0, None, None, None, True, 'desconhecido', None])
+        rest, txt, tipo = ac.relogio_em(rd, tt)
+        quadros.append(dict(t_rel=round(tt - t0, 2), relogio_txt=txt, relogio_tipo=tipo, vivos=list(ac._vivos_antes(rd, tt)), al=al, ad=ad))
+        tt = round(tt + passo, 3)
+    marcas = []
+    for x in rd['mortes']:
+        if x['t'] >= t0:
+            marcas.append(dict(t_rel=round(x['t'] - t0, 2), tipo='abate', lado=x['time_vitima'], texto=f"{rot.get(x['matador'], x['matador'] or 'mundo')} eliminou {rot.get(x['vitima'], x['vitima'])}"))
+    if rd['plant_t'] is not None and rd['plant_t'] >= t0:
+        marcas.append(dict(t_rel=round(rd['plant_t'] - t0, 2), tipo='plant', texto='C4 plantada' + (f" no {rd['site']}" if rd['site'] else ''), x=(rd.get('plant_xy') or [None, None])[0], y=(rd.get('plant_xy') or [None, None])[1]))
+    if not esp:
+        for n in nome.values():
+            if el.get(n) != 'meu':
+                a = sorted(a for a, b in neb.get((rd['r'], n), []) if a >= t0 and a < mortes.get(n, 1e9))
+                if a:
+                    marcas.append(dict(t_rel=round(a[0] - t0, 2), tipo='info', texto=f"{rot.get(n, n)} visto"))
+    marcas.sort(key=lambda x: x['t_rel'])
+    return dict(id=tid, perspectiva='espectador' if esp else 'time', radar=rp.get('radar'), lado=rd['lado'], passo=passo, duracao=round(fim - t0, 2), quadros=quadros, marcas=marcas,
+                periodos=[dict(nome=n, de=a, ate=b) for a, b, n in ac.PERIODOS], rotulos=t.get('rotulos') or {},
+                aviso='Continuação histórica da demo. Na visão do time, adversários aparecem só quando o time os via; na visão do espectador, todas as posições.')
+
+
 # ---------------------------------------------------------------- painel de evolução
 def evolucao(pasta):
     xs = ac._le(pasta)
@@ -748,6 +823,13 @@ def api(metodo, rota, q, corpo, partidas, pasta):
         return memoria_iniciar(pasta, partidas, corpo)
     if rota == 'academy2/memoria/responder' and metodo == 'POST':
         return memoria_responder(pasta, corpo)
+    if rota == 'academy2/continuacao':
+        g = lambda n: ((q.get(n) or [''])[0] if isinstance(q.get(n), list) else q.get(n)) or ''  # noqa: E731
+        return continuacao(pasta, partidas, g('id'), g('perspectiva') or 'time')
+    if rota == 'academy2/coach':
+        from . import coach
+        g = lambda n: ((q.get(n) or [''])[0] if isinstance(q.get(n), list) else q.get(n)) or ''  # noqa: E731
+        return coach.analisar(pasta, partidas, g('id'))
     if rota == 'academy2/evolucao':
         return evolucao(pasta)
     if rota == 'academy2/de_replay' and metodo == 'POST':   # salvar um instante do Replay como exercício

@@ -37,6 +37,14 @@ jobs:
         run: python tests/test_academy.py
       - name: Academy na tela (mesmo começo e futuros diferentes; 1920/1400/420)
         run: python tests/test_academy_tela.py
+      - name: Academy — temporizador, alternativas contextuais, continuação e Coach
+        run: python tests/test_academy_tempo.py
+      - name: Academy — temporizador na tela (travamento, Esc, recarregar)
+        run: python tests/test_academy_tempo_tela.py
+      - name: Componente de jogador compartilhado (perfis, sem busca de dados)
+        run: python tests/test_cs_jogador.py
+      - name: Motor espacial (altura, andares, células observadas)
+        run: python tests/test_espacial_nav.py
       - name: Fase 4 e Academy 2.0 (regiões, controle, calor, padrões, ritmo, seleção sem pistas, memória, guiado, backup)
         run: python tests/test_fase4.py
       - name: Validação com partidas reais (só roda no PC com os dados)

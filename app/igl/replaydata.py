@@ -3,7 +3,8 @@
 - quadros: posição de cada jogador a cada 0,25 s (x, y em pixels do radar), time no round (2 = TR, 3 = CT) e vida;
 - tiros: disparos e acertos (quem acertou quem, dano);
 - eventos: kill, plant, defuse, explode e granadas, com posição.
-Não há altura (z) nos quadros: em mapas de vários andares (Nuke, Vertigo) distâncias no plano podem juntar pisos.
+Altura (z): só demos processadas a partir da 0.1.46 trazem o índice 9 opcional dos quadros (unidades do jogo); nas antigas
+não há altura e, em mapas de vários andares (Nuke, Vertigo), distâncias no plano podem juntar pisos.
 """
 import json
 import os
@@ -43,8 +44,10 @@ def carrega(pasta, k):
     t = d.get('tabelas') or {}
     ixj, vj = _tab(t, 'replay_jogadores')
     nomes = {int(v[ixj['p']]): str(v[ixj['nome']]).strip() for v in vj} if ixj else {}
-    quadros, yaw = {}, {}
+    quadros, yaw, alt = {}, {}, {}
     for q in d.get('quadros') or []:
+        if len(q) > 9 and q[9]:
+            alt.setdefault((int(q[0]), int(q[1])), []).append((float(q[3]), float(q[4]), q[9]))
         r, p, tm, t0, dt, xs, ys = q[0], q[1], q[2], q[3], q[4], q[5], q[6]
         hs = q[8] if len(q) > 8 else None
         quadros.setdefault((int(r), int(p)), []).append((int(tm), float(t0), float(dt), xs, ys, hs))
@@ -77,7 +80,7 @@ def carrega(pasta, k):
         for v in vu:
             util.append(dict(r=int(v[ixu['r']]), t=_f(v[ixu['t']]), tipo=v[ixu['tipo']], x=_f(v[ixu['x']]), y=_f(v[ixu['y']]), dur=_f(v[ixu['dur']]) or 0,
                              p=int(_f(v[ixu['p']]) or -1) if str(v[ixu['p']]) != '' else -1))
-    out = dict(partida=int(k), mapa=d.get('mapa'), estado=estado, yaw=yaw, util=util, radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
+    out = dict(partida=int(k), mapa=d.get('mapa'), estado=estado, yaw=yaw, z=alt, util=util, radar=d.get('radar'), escala=_f(d.get('escala')) or 5.0,
                nomes=nomes, quadros=quadros, acertos=acertos, eventos=eventos)
     _C[int(k)] = (mt, out)
     return out
@@ -117,6 +120,15 @@ def yaw_antes(rp, r, p, t):
         i = int((t - t0 - 1e-6) // dt) if dt else -1
         if 0 <= i < len(ws) and ws[i] is not None:
             return float(ws[i])
+    return None
+
+
+def z_antes(rp, r, p, t):
+    """Altura (unidades do jogo) no último quadro até t, ou None (demo antiga, morto ou sem dado)."""
+    for t0, dt, zs in (rp.get('z') or {}).get((r, p), []):
+        i = int((t - t0 - 1e-6) // dt) if dt else -1
+        if 0 <= i < len(zs) and zs[i] is not None:
+            return zs[i]
     return None
 
 

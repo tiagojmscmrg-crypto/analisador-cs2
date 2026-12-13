@@ -1,0 +1,158 @@
+# Teste de migração e restauração num Windows DESCARTÁVEL do GitHub (nunca no PC de uso diário).
+# Instalação limpa da candidata; 0.1.44 → 0.1.45 → candidata com dados sintéticos; restauração de backup atual e antigo;
+# confere que o instalador tem os arquivos deste commit. Não publica nada.
+name: Migração (ambiente isolado)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_candidata:
+        description: 'ID da execução do "Montar e publicar" que gerou a candidata'
+        required: true
+      versao_candidata:
+        description: 'Versão da candidata (ex.: 0.1.46-rc3)'
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  migracao:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      ANALISADOR_TESTE_ISOLADO: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Dependências (só para semear dados sintéticos)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Código das versões anteriores (para gerar dados e backups como elas gravavam)
+        shell: bash
+        run: |
+          git worktree add ../v045 v0.1.45
+          git worktree add ../rc2 3670233
+          mkdir -p inst saida
+
+      - name: Baixar instaladores 0.1.44 e 0.1.45
+        shell: bash
+        run: |
+          gh release download v0.1.44 -p 'AnalisadorCS2-Setup-0.1.44.exe' -D inst
+          gh release download v0.1.45 -p 'AnalisadorCS2-Setup-0.1.45.exe' -D inst
+
+      - name: Baixar a candidata
+        uses: actions/download-artifact@v4
+        with:
+          name: instalador-${{ github.event.inputs.versao_candidata }}
+          run-id: ${{ github.event.inputs.run_candidata }}
+          github-token: ${{ github.token }}
+          path: inst/cand
+
+      - name: Ferramentas do teste
+        shell: pwsh
+        run: |
+          @'
+          $ErrorActionPreference = 'Stop'
+          $global:DADOS = "$env:LOCALAPPDATA\AnalisadorCS2"
+          $global:EXE = "$env:LOCALAPPDATA\Programs\AnalisadorCS2\AnalisadorCS2.exe"
+          function Instala($arq) {
+            $p = Start-Process -FilePath $arq -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -PassThru -Wait
+            Start-Sleep -Seconds 4
+            Get-Process AnalisadorCS2 -ErrorAction SilentlyContinue | Stop-Process -Force
+            if ($p.ExitCode -ne 0) { throw "instalador falhou: $arq ($($p.ExitCode))" }
+            Write-Host "instalado: $arq"
+          }
+          function Autoteste($nome, $arg = '--teste', $padrao = 'TESTE OK') {
+            Remove-Item "$DADOS\registro.txt" -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $EXE -ArgumentList $arg -PassThru -Wait
+            $log = Get-Content "$DADOS\registro.txt" -ErrorAction SilentlyContinue
+            $log | Out-File -Encoding utf8 "saida\$nome.txt"
+            $log | Write-Host
+            if (-not ($log -match $padrao)) { throw "autoteste falhou: $nome" }
+          }
+          '@ | Out-File -Encoding utf8 ferramentas.ps1
+
+      - name: 1. Instalação limpa da candidata
+        shell: pwsh
+        run: |
+          . .\ferramentas.ps1
+          $c = Get-ChildItem inst\cand -Filter 'AnalisadorCS2-Setup-*.exe' | Select-Object -First 1
+          Instala $c.FullName
+          Autoteste 'limpa-candidata'
+          $u = Get-ChildItem "$env:LOCALAPPDATA\Programs\AnalisadorCS2" -Filter 'unins*.exe' | Select-Object -First 1
+          Start-Process -FilePath $u.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+          Start-Sleep -Seconds 3
+          Remove-Item -Recurse -Force $DADOS -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\AnalisadorCS2" -ErrorAction SilentlyContinue
+
+      - name: 2. 0.1.44 com dados sintéticos
+        shell: pwsh
+        run: |
+          . .\ferramentas.ps1
+          Instala inst\AnalisadorCS2-Setup-0.1.44.exe
+          python build\teste_migracao.py semeia_base $DADOS
+          python build\teste_migracao.py foto $DADOS saida\foto-044.json
+          Autoteste '0.1.44'
+          python build\teste_migracao.py confere $DADOS saida\foto-044.json
+
+      - name: 3. Atualizar para 0.1.45 e criar Playbook com o código da 0.1.45
+        shell: pwsh
+        run: |
+          . .\ferramentas.ps1
+          Instala inst\AnalisadorCS2-Setup-0.1.45.exe
+          Autoteste '0.1.45'
+          python build\teste_migracao.py confere $DADOS saida\foto-044.json
+          python build\teste_migracao.py semeia_playbook $DADOS ..\v045
+          python build\teste_migracao.py foto $DADOS saida\foto-045.json
+
+      - name: 4. Atualizar para a candidata (dados de 0.1.44 e 0.1.45 preservados)
+        shell: pwsh
+        run: |
+          . .\ferramentas.ps1
+          $c = Get-ChildItem inst\cand -Filter 'AnalisadorCS2-Setup-*.exe' | Select-Object -First 1
+          Instala $c.FullName
+          Autoteste 'candidata-sobre-045'
+          python build\teste_migracao.py confere $DADOS saida\foto-045.json
+
+      - name: 5. Academy na candidata e restauração de backup atual e antigo (0.1.46-rc2)
+        shell: pwsh
+        run: |
+          . .\ferramentas.ps1
+          python build\teste_migracao.py semeia_academy $DADOS
+          python build\teste_migracao.py backup $DADOS ..\rc2 saida\backup-rc2.json
+          $env:ANALISADOR_BACKUP_ANTIGO = (Resolve-Path saida\backup-rc2.json).Path
+          Autoteste 'restauracao' '--teste-restauracao' 'TESTE RESTAURACAO OK'
+          Autoteste 'candidata-depois-de-restaurar'
+
+      - name: 6. O instalador tem os arquivos deste commit
+        shell: bash
+        run: |
+          base="$LOCALAPPDATA/Programs/AnalisadorCS2/_internal"
+          [[ -d "$base/web" ]] || base="$LOCALAPPDATA/Programs/AnalisadorCS2"
+          dif=0; n=0
+          while IFS= read -r f; do
+            n=$((n+1))
+            if ! cmp -s "$f" "$base/$f"; then echo "DIFERENTE ou ausente: $f"; dif=$((dif+1)); fi
+          done < <(git ls-files web)
+          echo "web/: $n arquivos conferidos, $dif diferentes" | tee saida/conteudo-do-instalador.txt
+          grep -h "commit:" inst/cand/manifesto.txt | tee -a saida/conteudo-do-instalador.txt
+          echo "este commit: $GITHUB_SHA" | tee -a saida/conteudo-do-instalador.txt
+          [[ $dif -eq 0 ]]
+
+      - name: Guardar relatórios
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migracao-${{ github.event.inputs.versao_candidata }}
+          path: saida/

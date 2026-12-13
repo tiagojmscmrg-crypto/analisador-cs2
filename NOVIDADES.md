@@ -9,6 +9,12 @@ IGL Academy (Decisão rápida), backup do Playbook e números mais precisos.
 - Compra do time classificada no fim do tempo de compra (20 s depois do freeze), e não mais aos 0,5 s, quando muita gente ainda está comprando. Em 47 de 402 casos a classe mudou (a maioria de half buy para full buy). Quando as duas leituras discordam, a compra fica marcada como incerta.
 - Indicadores como "Conversão de 5x4" deixam claro quando somam rounds que já começaram 5x4 (jogador que saiu) e abrem os dois grupos separados.
 - Conferência das trocas evento a evento: todas as 237 trocas batem com uma implementação independente.
+- IGL Academy no modo imersivo: tela cheia com placar, radar grande e os cartões do Replay. O tempo só começa quando o radar e as alternativas estão prontos; no modo com tempo, a escolha fica travada no limite (a justificativa pode ser terminada depois) e recarregar não zera o relógio.
+- Depois de responder, a revelação fica em quatro áreas: Decisão, Execução real, Análise e Aprendizado. Uma tabela compara o instante da decisão com 5, 10, 20 e 40 s depois, e dá para assistir à continuação ali mesmo (velocidades, quadro a quadro, períodos, visão do time ou do espectador).
+- Alternativas escolhidas pela situação (lado, C4, vivos, relógio, compra e estratégia ligada ao round), sem opções repetidas.
+- Coach: um resumo que separa fatos, cálculos, interpretações e hipóteses, sempre dizendo de onde veio cada item. Sem nota.
+- Regiões do mapa: confiabilidade de cada região, contorno sugerido pelas posições das suas demos e separação de andares em Nuke, Train e Vertigo. Demos novas passam a guardar a altura dos jogadores.
+- No celular, o mapa do treino fica compacto (ou grande, ou recolhido) para as alternativas caberem na tela.
 
 Versão 0.1.45 — IGL: números mais confiáveis em todas as telas e o Playbook visual.
 

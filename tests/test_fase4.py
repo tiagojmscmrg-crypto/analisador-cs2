@@ -206,17 +206,17 @@ def test_confianca_gravada_antes_da_revelacao():
     with tempfile.TemporaryDirectory() as d:
         P = _perfil(d)
         e = a2.nova(d, P, dict(modalidade='decisao_rapida'))
-        r = a2.api('POST', 'academy2/responder', {}, {'id': e['id'], 'opcao': 'manter', 'confianca': 60}, P, d)
+        r = a2.api('POST', 'academy2/responder', {}, {'id': e['id'], 'opcao': e['opcoes'][0]['id'], 'confianca': 60}, P, d)
         assert r['revelacao']['disponivel']
         x = next(t for t in ac._le(d) if t['id'] == e['id'])
-        assert x['resposta']['confianca'] == 60 and x['resposta']['opcao'] == 'manter'
+        assert x['resposta']['confianca'] == 60 and x['resposta']['opcao'] == e['opcoes'][0]['id']
         e2 = a2.nova(d, P, dict(modalidade='decisao_rapida'))
         a2.api('POST', 'academy2/responder', {}, {'id': e2['id'], 'opcao': 'outra', 'confianca': 55}, P, d)
         assert next(t for t in ac._le(d) if t['id'] == e2['id'])['resposta']['confianca'] is None, 'só 20/40/60/80/100 ou pular'
         # segunda resposta não muda a original
         a2.api('POST', 'academy2/responder', {}, {'id': e['id'], 'opcao': 'save', 'confianca': 20}, P, d)
         x = next(t for t in ac._le(d) if t['id'] == e['id'])
-        assert x['resposta']['opcao'] == 'manter' and x['resposta']['confianca'] == 60
+        assert x['resposta']['opcao'] == e['opcoes'][0]['id'] and x['resposta']['confianca'] == 60
 
 
 def test_reflexao_biblioteca_e_revisao_espacada():
@@ -224,7 +224,7 @@ def test_reflexao_biblioteca_e_revisao_espacada():
     with tempfile.TemporaryDirectory() as d:
         P = _perfil(d)
         e = a2.nova(d, P, dict(modalidade='analise_profunda'))
-        a2.api('POST', 'academy2/responder', {}, {'id': e['id'], 'opcao': 'manter', 'justificativa': 'original'}, P, d)
+        a2.api('POST', 'academy2/responder', {}, {'id': e['id'], 'opcao': e['opcoes'][0]['id'], 'justificativa': 'original'}, P, d)
         assert 'erro' in a2.refletir(d, {'id': e['id'], 'decisao': 'talvez'})
         assert a2.api('POST', 'academy2/refletir', {}, {'id': e['id'], 'decisao': 'estudar', 'aprendi': 'x'}, P, d)['ok']
         x = next(t for t in ac._le(d) if t['id'] == e['id'])
@@ -238,7 +238,7 @@ def test_reflexao_biblioteca_e_revisao_espacada():
         a2._grava(d, 'revisoes.json', L)
         rr = a2.api('POST', 'academy2/revisao/iniciar', {}, {}, P, d)
         assert rr.get('tipo') == 'revisao', rr
-        a2.api('POST', 'academy2/responder', {}, {'id': rr['id'], 'opcao': 'manter'}, P, d)
+        a2.api('POST', 'academy2/responder', {}, {'id': rr['id'], 'opcao': rr['opcoes'][0]['id']}, P, d)
         L = a2._le(d, 'revisoes.json', [])
         assert L[0]['nivel'] == 1 and L[0]['proxima'] == str(datetime.date.today() + datetime.timedelta(days=3))
         a2.api('POST', 'academy2/refletir', {}, {'id': rr['id'], 'decisao': 'mudaria_total'}, P, d)
@@ -324,7 +324,7 @@ def test_backup_compativel_para_tras_e_com_os_dados_novos():
         P = _perfil(d)
         _duas_regioes(d)
         t = a2.nova(d, P, dict(modalidade='decisao_rapida'))
-        a2.api('POST', 'academy2/responder', {}, {'id': t['id'], 'opcao': 'manter'}, P, d)
+        a2.api('POST', 'academy2/responder', {}, {'id': t['id'], 'opcao': t['opcoes'][0]['id']}, P, d)
         a2.incluir_revisao(d, t['id'])
         a2.memoria_iniciar(d, P, dict(exposicao=5, partida=1, r=1))
         padroes.api('POST', 'mapa/padroes/classificar', {}, {'chave': 'k1', 'status': 'descartado'}, P, d)

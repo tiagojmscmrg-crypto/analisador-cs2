@@ -213,31 +213,12 @@
       F.hp.textContent = V.hp; F.hp.classList.toggle('baixo', V.hp <= 30); F.bi.style.width = V.hp + '%';
       if (!e) { F.b.append(el('span', 'rp15-morto rp15-ind', 'Inventário indisponível')); continue; }
       try {
-      const cls = rpClasse(e.arma);
-      const itens = String(e.inv || '').split('|').filter(Boolean);
-      // todas as armas que ele carrega (principal, pistola, zeus); a que está em mãos fica acesa
-      const ordem = (n) => { const c = rpClasse(n); return RP_PRIM.includes(c) ? 0 : c === 'pistol' ? 1 : c === 'zeus' ? 2 : 9; };
-      const armas = [...new Set(itens.filter((n) => ordem(n) < 9))].sort((a, b) => ordem(a) - ordem(b));
-      if (!armas.length) armas.push(itens.find((n) => rpClasse(n) === 'knife') || 'knife');
-      const igual = (a, b) => String(a).toLowerCase().replace(/[^a-z0-9]/g, '') === String(b).toLowerCase().replace(/[^a-z0-9]/g, '');
-      const at = el('span', 'rp15-at'); at.title = `Em mãos: ${nomeArma(e.arma)}`;
-      for (const n of armas) {
-        const on = igual(n, e.arma) || (rpClasse(n) === 'knife' && cls === 'knife');
-        const ic = rpIcone(n, rpClasse(n) || 'rifle', 15, 'rp15-ic' + (on ? ' on' : ''));
-        if (!ic) continue;
-        const w = el('span', 'rp15-it'); w.title = nomeArma(n) + (on ? ' (em mãos)' : ''); w.style.opacity = on ? '1' : '.45'; w.append(ic); at.append(w);
-      }
-      if (!at.childElementCount) at.append(el('span', 'rp15-an', nomeArma(e.arma)));
-      F.b.append(at);
-      const eq = el('span', 'rp15-eq');
-      if (+e.ar > 0) { const a = rpIcone(+e.hl ? 'assaultsuit' : 'kevlar', +e.hl ? 'capacete' : 'colete', 14, 'rp15-ic'); if (a) { const w = el('span', 'rp15-it'); w.title = +e.hl ? 'Colete e capacete' : 'Colete'; w.append(a); eq.append(w); } }
-      const gr = new Map();
-      for (const n of itens) { const c = rpClasse(n); if (RP_GRAN.includes(c)) gr.set(c, { n, q: ((gr.get(c) || {}).q || 0) + 1 }); }
-      for (const c of RP_GRAN) if (gr.has(c)) { const g = gr.get(c); const s = rpIcone(g.n, c, 14, 'rp15-ic' + (c === cls ? ' on' : '')); if (s) { const w = el('span', 'rp15-it'); w.title = g.n + (g.q > 1 ? ` ×${g.q}` : ''); w.append(s); if (g.q > 1) w.append(el('span', 'rp15-x', `×${g.q}`)); eq.append(w); } }
-      if (+e.c4 === 1) { const s = rpIcone('c4_vermelho', 'c4', 14, 'rp15-ic'); if (s) { const w = el('span', 'rp15-it'); w.title = 'Está com a C4'; w.append(s); eq.append(w); } }
-      if (+e.kit === 1) { const s = rpIcone('defuser_azul', 'kit', 14, 'rp15-ic'); if (s) { const w = el('span', 'rp15-it'); w.title = 'Kit de desarme'; w.append(s); eq.append(w); } }
-      if (!gr.size) { F.b.title = 'Sem granadas'; eq.setAttribute('aria-label', 'Sem granadas'); }
-      if (eq.childElementCount) F.b.append(eq);
+      // bloco compartilhado com o Academy e as próximas áreas (web/cs_jogador.js, perfil "replay")
+      const E = window.CSJogador.equipamento({ arma: e.arma, itens: String(e.inv || '').split('|').filter(Boolean), colete: +e.ar > 0, capacete: !!+e.hl, c4: +e.c4 === 1, kit: +e.kit === 1 },
+        { prefixo: 'rp15', nome: nomeArma, apagadas: true, facaPadrao: true, incluiArma: false, h: 15 });
+      F.b.append(E.armas);
+      if (E.semGranadas) F.b.title = 'Sem granadas';
+      if (E.equip) F.b.append(E.equip);
       } catch (err) { F.key = ''; F.b.replaceChildren(el('span', 'rp15-an', nomeArma(e.arma))); if (window.console) console.warn('ficha', err); }
     }
   }

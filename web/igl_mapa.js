@@ -57,11 +57,15 @@
     leg.textContent = `${R.regioes.length} regiões · tracejado = proposta automática (não validada) · contínuo = editada ou validada · shift+clique seleciona várias` + (R.sobreposicoes && R.sobreposicoes.length ? ` · ⚠ ${R.sobreposicoes.length} sobreposição(ões)` : ' · sem sobreposições');
     raiz.append(leg);
     if (R.sobreposicoes && R.sobreposicoes.length) raiz.append(el('p', 'mp-av', 'Sobreposições: ' + R.sobreposicoes.map((o) => `${nomeR(o.a)} × ${nomeR(o.b)} (${o.area_px2} px²)`).join(' · ') + '. Num ponto que está nas duas, vale a região menor.'));
-    desenhaRegioes(svg);
+    desenhaRegioes(svg); desenhaSugestao(svg);
   }
   const nomeR = (id) => { const r = (S.R.regioes || []).find((x) => x.id === id); return r ? nomeVis(S.radar, r.nome) : id; };
   const msg = (t) => { const m = document.getElementById('mp-msg'); if (m) m.textContent = t; };
-  const fim = (j) => { if (j && j.erro) { msg(j.erro); return; } S.R = null; S.modo = null; S.rasc = []; S.multi = []; redesenha(); };
+  const fim = (j) => { if (j && j.erro) { msg(j.erro); return; } S.R = null; S.NV = null; S.modo = null; S.rasc = []; S.multi = []; redesenha(); };
+  function desenhaSugestao(svg) {
+    if (!S.sug || !S.sug.poligono) return;
+    svg.append(svgEl('polygon', { points: S.sug.poligono.map((q) => q.join(',')).join(' '), class: 'mp-sug', fill: 'none', stroke: '#7FD26B', 'stroke-dasharray': '5 4', 'stroke-width': 2, 'pointer-events': 'none' }));
+  }
   function desenhaRegioes(svg) {
     svg.replaceChildren();
     const R = S.R; const COR_CAT = { bombsite: '#E6DF45', base: '#9FC7F0', meio: '#C3A6F2', conector: '#F39C34', rota: '#7FD26B', 'área': '#C9CED4' };
@@ -111,7 +115,21 @@
     w.append(sel('Categoria', cat, S.R.categorias.map((c) => [c, c]), (v) => { cat = v; }), sel('Status', stt, [['proposta', 'Proposta (não validada)'], ['editada', 'Editada'], ['validada', 'Validada por você']], (v) => { stt = v; }));
     w.append(el('p', 'igl-nota', `Andar: ${r.andar || '—'} · Altura: ${r.altura ? r.altura : 'indisponível (os dados gravados não têm Z)'}`));
     w.append(el('p', 'igl-nota', 'Vizinhas: ' + ((r.vizinhas || []).map(nomeR).join(', ') || '—')));
+    // confiabilidade e evidência observada (motor espacial): nunca altera a região sozinha
+    const cf = el('p', 'igl-nota mp-conf'); w.append(cf);
+    const nv = S.NV && S.NV.radar === S.radar ? S.NV : null;
+    if (!nv) { cf.textContent = 'Confiabilidade: calculando…'; get('navegavel/relatorio', { radar: S.radar }).then((j) => { S.NV = j; S.NV.radar = S.radar; if (S.selId === r.id) redesenha(); }); }
+    else {
+      const x = (nv.regioes || []).find((y) => y.id === r.id);
+      cf.textContent = x ? `Confiabilidade: ${x.rotulo} · ${x.motivo} (${x.observadas}/${x.celulas} células de ${8} px com posições observadas, ${x.amostras} amostras)` : 'Confiabilidade: indisponível.';
+      if (nv.andares && nv.andares.limite != null) w.append(el('p', 'igl-nota', `Andares: separação oficial em z = ${nv.andares.limite} (${nv.andares.origem}). ${nv.andares.posicoes_com_z ? nv.andares.posicoes_com_z + ' posições com altura.' : 'As demos atuais não têm altura: processe de novo para separar os andares.'}`));
+    }
+    if (S.sug && S.sug.id === r.id) {
+      const sg = el('p', 'mp-av', S.sug.erro || `Contorno sugerido (${S.sug.poligono.length} vértices, tracejado verde no radar): ${S.sug.aviso}`); w.append(sg);
+    }
     const ac = el('div', 'mp-fer');
+    ac.append(btn('Sugerir contorno pelas posições observadas', '', () => post('navegavel/sugestao', { radar: S.radar, id: r.id }).then((j) => { S.sug = Object.assign({ id: r.id }, j); redesenha(); })));
+    if (S.sug && S.sug.id === r.id && S.sug.poligono) ac.append(btn('Aplicar sugestão (fica como editada; nome mantido)', '', () => { r.poligono = S.sug.poligono; S.sug = null; S.editVert = true; msg('Sugestão aplicada no rascunho. Confira os vértices e clique em Salvar.'); redesenha(); }));
     ac.append(btn(S.editVert ? 'Parar de mover vértices' : 'Editar polígono', S.editVert ? 'on' : '', () => { S.editVert = !S.editVert; redesenha(); }),
       btn('Salvar', 'forte', () => post('regioes/salvar', { radar: S.radar, regiao: { id: r.id, nome: nm.value, aliases: al.value.split(',').map((x) => x.trim()).filter(Boolean), categoria: cat, status: stt, zona: zn.value.trim(), poligono: r.poligono } }).then((j) => { if (j.erro) return msg(j.erro); fim(j); S.selId = r.id; })),
       btn('Excluir', 'perigo', () => { if (confirm(`Excluir a região ${r.nome}?`)) post('regioes/excluir', { radar: S.radar, id: r.id }).then(fim); }));

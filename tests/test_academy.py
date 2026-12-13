@@ -146,7 +146,10 @@ def test_momento_inelegivel_e_alternativas_fixas():
         assert 'erro' in academy.api('POST', 'academy/iniciar', {}, {'partida': 1, 'r': 1, 'relogio': '0:10'}, P, d), 'depois do fim do round'
         e = academy.api('POST', 'academy/iniciar', {}, {'partida': 1, 'r': 1, 'relogio': '0:40'}, P, d)
         assert e['situacao']['c4']['plantada'] and [o['id'] for o in e['opcoes']][-1] == 'outra'
-        assert [o['id'] for o in e['opcoes']] == [a for a, _ in academy.OPCOES[('TR', True)]] + ['outra'], 'alternativas só dependem do lado e da C4'
+        ids = [o['id'] for o in e['opcoes']]
+        assert ids[:2] == ['segurar', 'cobrir'] and 'manter' not in ids, 'pós-plant TR; sem estratégia registrada não há "manter o plano" duplicado'
+        textos = [o['texto'] for o in e['opcoes']]
+        assert len(set(textos)) == len(textos)
 
 
 if __name__ == '__main__':

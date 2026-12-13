@@ -56,8 +56,9 @@ def main(path, out_prefix):
         x, y = px(rec.X, rec.Y)
         lw = 1 if (lower is not None and rec.Z < lower) else 0
         rows.append((r + 1, round((rec.tick - t0) / TR, 2), pid[rec.steamid], int(rec.team_num), int(round(x)), int(round(y)),
-                     int(round(rec.yaw)) if alive else 0, int(rec.health) if alive else 0, lw))
-    fr = pd.DataFrame(rows, columns=["r", "t", "p", "tm", "x", "y", "yaw", "hp", "lw"])
+                     int(round(rec.yaw)) if alive else 0, int(rec.health) if alive else 0, lw,
+                     int(round(rec.Z)) if alive and pd.notna(rec.Z) else ''))   # altura no mundo (unidades do jogo); opcional
+    fr = pd.DataFrame(rows, columns=["r", "t", "p", "tm", "x", "y", "yaw", "hp", "lw", "z"])
     fr.to_csv(out_prefix + "_frames.csv", index=False)
 
     t0_of = {r: t0 for r, t0, t1 in rounds}

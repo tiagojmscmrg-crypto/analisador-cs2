@@ -1,5 +1,21 @@
 # IGL — estado da implementação (0.1.45 publicada + código não publicado)
 
+Quadro completo por seção (1–34) com estado, arquivos e testes: [`IGL_REQUISITOS.md`](IGL_REQUISITOS.md).
+
+## Novo (não publicado) — consolidação do Academy (candidata 0.1.46-rc3)
+- Temporizador auditado: começa quando o exercício está utilizável; escolha travada no limite; recarregar/voltar
+  continua o tempo; tempos gravados separadamente (IGL_ACADEMY_UI.md §6b).
+- Revelação em 4 áreas (Decisão, Execução real, Análise, Aprendizado) com tabela comparativa por período e player da
+  continuação dentro do Academy (visão do time × espectador, só depois da resposta).
+- Alternativas contextuais sem redundância, com as omitidas e o motivo depois da resposta.
+- Celular: mapa compacto/grande/recolhido, alternativas compactas.
+- `web/cs_jogador.js` com perfis explícitos; Replay 2D usa o bloco de equipamento compartilhado.
+- Motor espacial: altura opcional nas demos novas, andares oficiais, células observadas, confiabilidade e editor
+  assistido (IGL_FASE4.md §11).
+- IGL Coach determinístico (`app/igl/coach.py`) com origem de cada item e interface para modelo de linguagem desligada.
+- Teste de migração 0.1.44 → 0.1.45 → candidata e restauração de backup atual/antigo num Windows descartável
+  (`.github/workflows/migracao.yml`).
+
 ## Novo (não publicado) — refinamento do Academy (detalhes em IGL_ACADEMY_UI.md)
 - Modo imersivo, layout em grade que cabe na janela (radar de ~900 px em 1920×1080), cabeçalho em forma de placar,
   cartões com os ícones do Replay (componente compartilhado `web/cs_jogador.js`), radar configurável, revisão anterior
@@ -58,5 +74,5 @@
 
 ## Pendente
 - Loss bonus e projeção econômica.
-- Fase 4: Z/tick/SteamID nas demos novas (proposta em IGL_FASE4.md §8); linha de visão. Fases 5 (restante), 6 e 7.
+- Fase 4: tick/SteamID nas demos novas; linha de visão; malha de navegação oficial. Fases 5 (restante), 6 e 7.
 - Todos os testes no Windows instalado (ver IGL_TEST_RESULTS.md).

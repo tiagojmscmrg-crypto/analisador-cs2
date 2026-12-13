@@ -50,5 +50,23 @@ def restauracao(base):
         print('TESTE RESTAURACAO FALHA', f)
     if r.get('copia') and os.path.isdir(r['copia']):
         shutil.rmtree(r['copia'], ignore_errors=True)
+    # backup de uma versão anterior (ANALISADOR_BACKUP_ANTIGO=arquivo): perfil apagado, restaura o antigo e confere
+    antigo = os.environ.get('ANALISADOR_BACKUP_ANTIGO')
+    if antigo:
+        b_old = json.load(open(antigo, encoding='utf-8'))
+        for rel in ARQS.values():
+            f = os.path.join(pasta, rel)
+            if os.path.exists(f):
+                os.remove(f)
+        r2 = _post(base + 'api/igl/backup/restaurar', {'igl': b_old})
+        dep2 = _get(base + 'api/igl/backup')
+        if not r2.get('ok'):
+            falhas.append(f"restaurar backup antigo: {r2.get('erro')}")
+        for k in ('estrategias', 'excluidas', 'rounds', 'funcoes', 'tentativas', 'exercicios'):
+            if _canon(b_old.get(k)) != _canon(dep2.get(k)):
+                falhas.append(f'backup antigo, {k}: diferente depois de restaurar')
+        print(f"TESTE RESTAURACAO backup antigo ({os.path.basename(antigo)}): estrategias={len(dep2.get('estrategias') or [])} "
+              f"vinculos={len(dep2.get('rounds') or {})} tentativas={len(dep2.get('tentativas') or [])}")
+        _post(base + 'api/igl/backup/restaurar', {'igl': antes})   # volta ao estado atual
     print('TESTE RESTAURACAO OK' if not falhas else 'TESTE RESTAURACAO FALHOU')
     return not falhas

@@ -27,10 +27,16 @@
 - Revelação comparava a decisão com um plant 85 s depois.
 - A 420 px a barra superior ficava por cima do conteúdo ao rolar; matriz numérica passava da largura a 360–390 px.
 
+## Corrigidos na consolidação do Academy (não publicado)
+- Relógio do exercício começava antes de o radar carregar; recarregar zerava o tempo; dava para mudar a escolha depois
+  do limite. "8 s / 8,1 s / 8,2 s" das capturas anteriores eram do script de teste (limite 10 s), não erro.
+- Alternativas redundantes ("Manter as posições" × "Manter o plano atual").
+- Tabela da revelação estourava a coluna a 1920 px (corrigido antes da entrega).
+
 ## Ainda abertos
 1. **Placar de análises antigas**: em partidas analisadas antes da 0.1.34, quando o mesmo inimigo matou dois colegas, o "foi trocado" do placar pode estar no colega errado (o total está certo; o IGL e as listas usam a regra correta). Reanalisar o placar dessas partidas corrige (precisa da demo).
 2. **Identidade por nome nos eventos** (ver roadmap). Nenhuma partida do perfil de teste tem nome ambíguo.
-3. **Sem altura nos quadros**: em Nuke, Vertigo e Train distâncias (retake, lurker, plano × execução) são no plano.
+3. **Sem altura nas demos antigas**: em Nuke, Vertigo e Train distâncias (retake, lurker, plano × execução) são no plano. Demos processadas a partir da 0.1.46 gravam a altura; as telas ainda não usam a altura nas distâncias (só no motor espacial).
 4. **Retake por aproximação**: um CT que já estava perto do bomb no plant conta como tentativa.
 5. **Caixa lido 0,5 s depois do freeze**: compras feitas depois disso não entram (6% dos times-round diferem do estado do replay em mais de 150).
 6. **KAST** com regra própria de troca.
@@ -41,4 +47,7 @@
 10. Não testado no aplicativo instalado no Windows (kit pronto em build/windows_teste_isolado/).
 - Regiões propostas são geométricas e alguns nomes do radar se repetem (ex.: dois "Banco" na Mirage): valide no editor.
 - Modo EVENTO do Academy tem pista intrínseca (corte antes de um ponto de decisão); o padrão é o ALEATÓRIO.
-- O Replay 2D e o Playbook ainda usam os próprios cartões de jogador (mesmos ícones); a migração para `web/cs_jogador.js` fica para a próxima fase visual.
+- Replay 2D migrado para o bloco de equipamento de `web/cs_jogador.js`; o editor tático do Playbook ainda desenha os próprios marcadores.
+- Celular a 360×740: a 5ª e 6ª alternativas ficam abaixo da dobra (4 inteiras visíveis); com "Recolher" o mapa some e todas cabem.
+- Player da continuação: passo de 0,5 s (resolução das posições é 0,25 s); sem interpolação.
+- Coach: só regras determinísticas; sem rubrica, nenhuma conclusão sobre qual decisão era melhor.

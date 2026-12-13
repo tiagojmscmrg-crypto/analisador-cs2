@@ -1,6 +1,7 @@
 # IGL — especificação: índice
 
-A especificação principal do módulo (seções 1–33) foi entregue fora do repositório. Este índice registra as seções e onde cada uma está no roteiro. O adendo da **seção 34 — IGL Academy** está em [`IGL_ACADEMY_34.md`](IGL_ACADEMY_34.md), com a lista de implementação e testes por subseção.
+A especificação principal do módulo (seções 1–33) foi entregue fora do repositório. Este índice registra as seções e onde cada uma está no roteiro. O adendo da **seção 34 — IGL Academy** está em [`IGL_ACADEMY_34.md`](IGL_ACADEMY_34.md), com a lista de implementação e testes por subseção. **Quadro consolidado de todas as seções com estado, arquivos e
+testes: [`IGL_REQUISITOS.md`](IGL_REQUISITOS.md).**
 
 - 1. Diretrizes Obrigatórias De Desenvolvimento
 - 2. Identidade Visual E Experiência Do Usuário

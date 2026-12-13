@@ -36,13 +36,14 @@
     if (aba === 'academy_mem' && window.IGLAcademy2) { raiz.append(window.IGLAcademy2.memoria(api)); return raiz; }
     if (aba === 'academy_bib' && window.IGLAcademy2) { raiz.append(window.IGLAcademy2.biblioteca(api)); return raiz; }
     if (aba === 'academy_evol' && window.IGLAcademy2) { raiz.append(window.IGLAcademy2.evolucao(api)); return raiz; }
-    if (!S.ex && st.atual && !S.carregando) { S.carregando = true; S.fora = false; get('academy/abrir', { id: st.atual }).then(aplicaAbrir).catch(() => { S.carregando = false; st.atual = null; salva(); desenha(); }); }
+    if (!S.ex && st.atual && !S.carregando) { S.tPedido = performance.now(); S.carregando = true; S.fora = false; get('academy/abrir', { id: st.atual }).then(aplicaAbrir).catch(() => { S.carregando = false; st.atual = null; salva(); desenha(); }); }
     desenha(); return raiz;
   }
   function aplicaAbrir(j) {
     S.carregando = false;
     if (j.erro) { S.erro = j.erro; st.atual = null; salva(); desenha(); return; }
     if (j.tentativa) { S.ex = j.tentativa; S.rev = j.revelacao; S.aba = 'decisao'; S.revIdx = null; } else { novoEx(j); return; }
+    Object.assign(S, { pronto: false, travada: false, oculto: 0, maxGap: 0 });
     desenha();
   }
   function desenha() {
@@ -155,18 +156,20 @@
   // ---------------------------------------------------------------- iniciar
   function fimInicio(j) { S.carregando = false; if (j.erro) { S.erro = j.erro; desenha(); return; } novoEx(j); }
   function inicia(corpo) {
+    S.tPedido = performance.now();
     S.erro = ''; S.carregando = true; desenha(); S.ultimoPedido = { extra: {} };
     post('academy/iniciar', Object.assign({ tempo_limite: st.tempo }, corpo)).then(fimInicio).catch((e) => { S.carregando = false; S.erro = 'Não foi possível falar com o programa: ' + e; desenha(); });
   }
   function inicia2(extra) {
+    S.tPedido = performance.now();
     const c = Object.assign({}, S.cfg); if (c.situacao === '5x4c') { c.situacao = '5x4'; c.conquistada = true; }
     S.erro = ''; S.carregando = true; desenha(); S.ultimoPedido = { extra: extra || {} };
     post('academy2/nova', Object.assign(c, { tempo_limite: st.tempo }, extra || {})).then(fimInicio).catch((e) => { S.carregando = false; S.erro = 'Não foi possível falar com o programa: ' + e; desenha(); });
   }
-  function iniciaGuiado(extra) { S.erro = ''; S.carregando = true; desenha(); S.ultimoPedido = { guiado: true }; post('academy2/guiado/iniciar', Object.assign({ tempo_limite: st.tempo }, extra)).then(fimInicio); }
+  function iniciaGuiado(extra) { S.tPedido = performance.now(); S.erro = ''; S.carregando = true; desenha(); S.ultimoPedido = { guiado: true }; post('academy2/guiado/iniciar', Object.assign({ tempo_limite: st.tempo }, extra)).then(fimInicio); }
   function novoEx(j) {
     Object.assign(S, { conf: null, linha: null, nota: j.nota_continuidade || '', ex: j, rev: null, escolha: null, outra: '', just: '', t0: performance.now(), tEscolha: null, tUltima: null, mudancas: 0,
-      expirou: false, restante: j.tempo_limite || null, revIdx: null, aba: 'decisao', fora: false });
+      expirou: false, restante: j.tempo_limite || null, revIdx: null, aba: 'decisao', fora: false, pronto: false, travada: false, oculto: 0, maxGap: 0 });
     if (!j.grupo || j.ponto === 1) S.contSessao += 1;
     st.atual = j.id; salva(); desenha();
   }

@@ -1,5 +1,32 @@
 # IGL — resultados de testes
 
+## Rodada de 12/12/2026 — consolidação do Academy (não publicado; candidata 0.1.46-rc3)
+Tipos de teste separados: **navegador** (Linux, servidor local com dados sintéticos ou cópia do perfil de teste),
+**CI** (GitHub, Linux), **executável** (autoteste no Windows do GitHub), **migração** (Windows descartável do GitHub).
+Nenhum teste tocou o Windows de uso diário.
+- `test_academy_tempo.py` (novo, 6 testes): relógio simulado — carregamento não conta, recarregar continua, mudanças
+  antes/no/depois do limite, primeira escolha fora do tempo, sem limite; alternativas contextuais sem redundância e com
+  motivo das omitidas só depois da resposta; continuação recusada antes da resposta, visão do time × espectador; Coach
+  com origem em todos os itens, sem nota, prompt citável e provedor desligado. **6/6 ok.**
+- `test_academy_tempo_tela.py` (novo, navegador): escolher, mudar, Esc, voltar, passar de 5 s, tentativa de mudança
+  bloqueada, aviso de escolha travada, recarregar (escolha travada volta), justificativa depois do limite, tempos
+  gravados coerentes e exibidos. **ok.**
+- `test_academy_tela.py` (atualizado): quatro áreas × 17 seções sem conteúdo vazio, tabela comparativa, player da
+  continuação (quadro, perspectiva espectador), rede antes da resposta inclui só `academy/pronto` além das rotas já
+  permitidas e é idêntica com futuros diferentes; 1920/1366/1400/420/360. **ok.**
+- `test_cs_jogador.py` (novo): sem fetch/estado global; seis perfis; adversário no Academy sem vida; Replay usa
+  `CSJogador.equipamento`. **ok.** Fichas do Replay antes × depois na partida #10 R9: 10 fichas, ícone a ícone iguais.
+- `test_espacial_nav.py` (novo, 4 testes): andares oficiais, altura opcional e demo antiga sem altura, classificação
+  respeita o usuário, relatório/sugestão não gravam regiões. **4/4 ok.** Real: Mirage 41 regiões com evidência e 11 com
+  pouca; Nuke sem altura (demos antigas) contadas nos dois andares.
+- `test_academy.py` 3/3, `test_fase4.py` 16/16, `test_igl.py`, `test_igl_validacao.py`: ok. `test_painel.py`: 33 dados
+  conferidos, 0 falhas. `test_versoes.py`: ok.
+- Verificação visual (`visual.py`, 12 tamanhos, inclusive 125%/150%, 390, 360 e paisagem): **nenhum problema**.
+  Celular: 360×740 → 4 alternativas inteiras visíveis (+1 parcial); 390×844 → 6/6; nada coberto pelo botão fixo.
+- Caso real reproduzível: partida #10, Mirage, R9, CT, corte 1:28 (t = 27,4 s): 5x4 → 4x3 (+5 s) → 2x1 (+10 s) →
+  1x0, C4 desarmada; plant 85 s depois fica fora do horizonte de comparação.
+- Migração (Windows descartável): ver o resultado logo abaixo.
+
 ## Rodada de 12/12/2026 — refinamento do Academy (modo imersivo; não publicado)
 - Verificação visual automática (viewport exato, capturas do que cabe na janela) em 1920×1080, 1366×768, 1440×900,
   1600×900, 2560×1440, 3440×1440, 1920×1080 a 125% e 150%, 768, 390, 360 e 844×390 (paisagem): **nenhum problema**

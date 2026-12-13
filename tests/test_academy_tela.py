@@ -69,7 +69,9 @@ def abre_exercicio(pg, base_url):
     pg.fill('#ac-sel-rel', '1:25')
     pg.click('.ac-b:has-text("Começar neste relógio")')
     pg.wait_for_selector('#ac-im .ac-ops', timeout=10000)
-    pg.wait_for_timeout(400)
+    # o relógio só começa quando radar, dados e alternativas estão prontos; até lá as opções ficam desativadas
+    pg.wait_for_function("()=>{const r=document.querySelector('#ac-im input[name=\"ac-op\"]'); return r && !r.disabled}", timeout=10000)
+    pg.wait_for_timeout(300)
 
 
 def captura(pg):
@@ -107,7 +109,7 @@ def main():
                         except Exception:
                             j = None
                         if isinstance(j, dict):
-                            for k in ('id', 'criada'):
+                            for k in ('id', 'criada', 'decorrido_s', 'carregamento_ms'):
                                 j.pop(k, None)
                         corpo.setdefault(rota, []).append(j)
                     redes.append(corpo)
@@ -120,7 +122,7 @@ def main():
                 for rota in sorted(set(redes[0]) | set(redes[1])):
                     if json.dumps(redes[0].get(rota), sort_keys=True) != json.dumps(redes[1].get(rota), sort_keys=True):
                         falhas.append(f'antes da resposta, os dados de {rota} dependem do futuro')
-                if set(redes[0]) - {'academy/partidas', 'academy/iniciar', 'academy2/opcoes', 'academy2/evolucao'}:
+                if set(redes[0]) - {'academy/partidas', 'academy/iniciar', 'academy2/opcoes', 'academy2/evolucao', 'academy/pronto'}:
                     falhas.append(f'chamadas inesperadas antes da resposta: {sorted(redes[0])}')
                 for proibido in ('m1', 'a3', '13-9', 'Vitória'):
                     if proibido in caps[0]['texto']:
@@ -159,9 +161,36 @@ def main():
                     pg.fill('#ac-im .ac-just textarea', 'justificativa de teste')
                     pg.keyboard.press('Control+Enter')
                     pg.wait_for_selector('#ac-im .ac-abas', timeout=8000)
-                    for aba in ('Sequência histórica', 'Consequências imediatas', 'Novas informações', 'O que eu sabia', 'Alternativas', 'Evidências', 'Aprendizado', 'Minha decisão'):
-                        pg.click(f'#ac-im .ac-abas .ac-b:has-text("{aba}")')
-                        pg.wait_for_timeout(150)
+                    # revelação em 4 áreas, cada uma com as suas seções
+                    AREAS = {'Decisão': ('Minha decisão', 'Informações disponíveis', 'Confiança', 'Justificativa'),
+                             'Execução real': ('Consequências imediatas', 'Novas informações', 'Sequência histórica', 'Resultado'),
+                             'Análise': ('Evidências', 'Alternativas', 'Limitações', 'Comparações objetivas', 'Coach'),
+                             'Aprendizado': ('Reflexão', 'Anotações', 'Revisões', 'Histórico de aprendizagem')}
+                    for area, subs in AREAS.items():
+                        pg.click(f'#ac-im .ac-abas .ac-b:has-text("{area}")')
+                        pg.wait_for_timeout(120)
+                        for secao in subs:
+                            pg.click(f'#ac-im .aci-sub .aci-sb:text-is("{secao}")')
+                            pg.wait_for_timeout(200)
+                            if pg.evaluate("()=>!document.querySelector('#ac-im .aci-revc') || document.querySelector('#ac-im .aci-revc').innerText.trim().length<5"):
+                                falhas.append(f'[{larg}] seção vazia: {area} › {secao}')
+                    # tabela comparativa com períodos
+                    pg.click('#ac-im .ac-abas .ac-b:has-text("Execução real")')
+                    pg.click('#ac-im .aci-sub .aci-sb:text-is("Consequências imediatas")')
+                    pg.wait_for_timeout(150)
+                    if pg.evaluate("()=>document.querySelectorAll('#ac-im .aci-revc .aci-tab tr').length") < 8:
+                        falhas.append(f'[{larg}] tabela comparativa incompleta')
+                    # continuação histórica dentro do Academy: carrega, toca, passa quadro e troca a perspectiva
+                    pg.click('#ac-im .aci-b:has-text("Assistir a continuação")')
+                    pg.wait_for_selector('#ac-im .aci-sl2', timeout=8000)
+                    pg.click('#ac-im .aci-b[aria-label="Próximo quadro"]')
+                    pg.wait_for_timeout(150)
+                    if 'continuação +' not in pg.evaluate("()=>document.querySelector('#ac-im').innerText"):
+                        falhas.append(f'[{larg}] o quadro da continuação não apareceu')
+                    pg.select_option('#ac-im select[aria-label="Perspectiva"]', 'espectador')
+                    pg.wait_for_timeout(500)
+                    if 'visão do espectador' not in pg.evaluate("()=>document.querySelector('#ac-im').innerText").lower():
+                        falhas.append(f'[{larg}] a visão do espectador não trocou')
                     pg.click('#ac-im .ac-abas .ac-b.fav')
                     pg.wait_for_timeout(300)
                     pg.reload()
