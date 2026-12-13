@@ -42,7 +42,7 @@
   function aplicaAbrir(j) {
     S.carregando = false;
     if (j.erro) { S.erro = j.erro; st.atual = null; salva(); desenha(); return; }
-    if (j.tentativa) { S.ex = j.tentativa; S.rev = j.revelacao; S.aba = 'decisao'; S.revIdx = null; } else { novoEx(j); return; }
+    if (j.tentativa) { S.prepOk = false; S.ex = j.tentativa; S.rev = j.revelacao; S.aba = 'decisao'; S.revIdx = null; } else { novoEx(j); return; }
     Object.assign(S, { pronto: false, travada: false, oculto: 0, maxGap: 0 });
     desenha();
   }
@@ -169,7 +169,7 @@
   function iniciaGuiado(extra) { S.tPedido = performance.now(); S.erro = ''; S.carregando = true; desenha(); S.ultimoPedido = { guiado: true }; post('academy2/guiado/iniciar', Object.assign({ tempo_limite: st.tempo }, extra)).then(fimInicio); }
   function novoEx(j) {
     Object.assign(S, { conf: null, linha: null, nota: j.nota_continuidade || '', ex: j, rev: null, escolha: null, outra: '', just: '', t0: performance.now(), tEscolha: null, tUltima: null, mudancas: 0,
-      expirou: false, restante: j.tempo_limite || null, revIdx: null, aba: 'decisao', fora: false, pronto: false, travada: false, oculto: 0, maxGap: 0 });
+      expirou: false, restante: j.tempo_limite || null, revIdx: null, aba: 'decisao', fora: false, pronto: false, travada: false, oculto: 0, maxGap: 0, prepOk: false });
     if (!j.grupo || j.ponto === 1) S.contSessao += 1;
     st.atual = j.id; salva(); desenha();
   }

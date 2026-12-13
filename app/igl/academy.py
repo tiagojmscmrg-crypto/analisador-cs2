@@ -473,6 +473,8 @@ def _publico(t, est=None):
                 grupo=t.get('grupo'), ponto=t.get('ponto'))
     if est is not None:
         base['situacao'] = est
+    if t['estado'] == 'aberta':   # o relógio já começou (recarregar/voltar): a tela não repete a preparação
+        base['iniciado'] = (t.get('tempos') or {}).get('utilizavel_srv') is not None
     if t['estado'] == 'respondida' and t.get('grupo') and not t.get('grupo_revelado'):
         base.update(resposta=t['resposta'], respondida=t.get('respondida'))   # round guiado em andamento: nada que identifique a partida
     elif t['estado'] == 'respondida':

@@ -68,6 +68,17 @@ def abre_exercicio(pg, base_url):
     pg.wait_for_timeout(800)
     pg.fill('#ac-sel-rel', '1:25')
     pg.click('.ac-b:has-text("Começar neste relógio")')
+    comecar(pg)
+
+
+def comecar(pg):
+    """Preparação (exercício com tempo ou celular): nada da situação aparece; "Começar" libera o exercício."""
+    pg.wait_for_selector('#ac-im .ac-ops, #ac-im .aci-prep', timeout=10000)
+    if pg.query_selector('#ac-im .aci-prep'):
+        vaz = pg.evaluate("()=>!document.querySelector('#ac-im .aci-radar, #ac-im .csj, #ac-im .ac-op, #ac-im .aci-relt')")
+        if not vaz:
+            raise AssertionError('a preparação mostra parte da situação')
+        pg.click('#aci-comecar')
     pg.wait_for_selector('#ac-im .ac-ops', timeout=10000)
     # o relógio só começa quando radar, dados e alternativas estão prontos; até lá as opções ficam desativadas
     pg.wait_for_function("()=>{const r=document.querySelector('#ac-im input[name=\"ac-op\"]'); return r && !r.disabled}", timeout=10000)
@@ -191,6 +202,32 @@ def main():
                     pg.wait_for_timeout(500)
                     if 'visão do espectador' not in pg.evaluate("()=>document.querySelector('#ac-im').innerText").lower():
                         falhas.append(f'[{larg}] a visão do espectador não trocou')
+                    # regressão: o killfeed do painel acompanha o quadro (antes + depois do corte), em avanço, fim, retrocesso,
+                    # reinício e troca de perspectiva — nunca "Nenhum abate" com jogadores já eliminados
+                    FEED = """()=>{const S=IGLAcademy.estado; const C=S.pl.cont[S.pl.persp]; const q=C.quadros[S.pl.i];
+                      const h=[...document.querySelectorAll('#ac-im .aci-feed b')].map(b=>b.textContent); const n=q.n_abates;
+                      const esperado = n ? `Abates até aqui (${n})` : 'Nenhum abate até aqui';
+                      return {ok: h.length>0 && h.every(t=>t===esperado), h, esperado, mortos: 10-q.vivos[0]-q.vivos[1], n}}"""
+                    def confere_feed(onde):
+                        r = pg.evaluate(FEED)
+                        if not r['ok'] or r['n'] != r['mortos']:
+                            falhas.append(f'[{larg}] killfeed errado ({onde}): {r}')
+                    confere_feed('início da continuação')
+                    pg.evaluate("()=>{const s=document.querySelector('#ac-im .aci-sl2'); s.value=s.max; s.dispatchEvent(new Event('input'))}")
+                    pg.wait_for_timeout(200)
+                    confere_feed('fim do round')
+                    pg.click('#ac-im .aci-b[aria-label="Quadro anterior"]')
+                    pg.wait_for_timeout(150)
+                    confere_feed('retrocesso')
+                    pg.select_option('#ac-im select[aria-label="Perspectiva"]', 'time')
+                    pg.wait_for_timeout(500)
+                    confere_feed('troca para visão do time')
+                    pg.select_option('#ac-im select[aria-label="Período"]', index=3)
+                    pg.wait_for_timeout(150)
+                    confere_feed('período escolhido')
+                    pg.click('#ac-im .aci-b[aria-label="Voltar ao instante da decisão"]')
+                    pg.wait_for_timeout(150)
+                    confere_feed('reinício')
                     pg.click('#ac-im .ac-abas .ac-b.fav')
                     pg.wait_for_timeout(300)
                     pg.reload()

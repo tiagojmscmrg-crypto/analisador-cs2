@@ -154,7 +154,7 @@ def classifica(reg, cob):
     return 'proposta_pouca_evidencia', f"Proposta geométrica; só {cob['amostras']} posição(ões) observada(s)."
 
 
-ROTULOS = dict(validada='Validada', editada='Editada', proposta_observada='Proposta com evidência observada',
+ROTULOS = dict(rejeitada='Rejeitada por você (continua em uso até ser corrigida ou excluída)', validada='Validada', editada='Editada', proposta_observada='Proposta com evidência observada',
                proposta_pouca_evidencia='Proposta com pouca evidência', proposta_sem_evidencia='Proposta sem evidência', sem_dados='Sem dados')
 
 
@@ -165,6 +165,14 @@ def relatorio(pasta, partidas, radar):
         return dict(erro='Sem regiões para este radar.')
     ob = observadas(pasta, partidas, radar)
     andar_radar = 'inferior' if str(radar).endswith('_lower') else 'superior'
+    try:
+        from . import validacao
+        rev = {}
+        for x in validacao._le(pasta, validacao.REG):
+            if x.get('radar') == radar:
+                rev[x['regiao']] = x['acao']
+    except Exception:
+        rev = {}
     out = []
     for r in d['regioes']:
         if len(r.get('poligono') or []) < 3:
@@ -178,6 +186,8 @@ def relatorio(pasta, partidas, radar):
         cob = dict(celulas=len(cel), observadas=len(usadas), cobertura=round(len(usadas) / len(cel), 3) if cel else 0.0,
                    amostras=sum(mapa[str(c)] for c in usadas))
         cls, motivo = classifica(r, cob)
+        if rev.get(r['id']) == 'rejeitar' and (r.get('status') or 'proposta') == 'proposta':
+            cls, motivo = 'rejeitada', 'Você rejeitou esta proposta na revisão assistida.'
         out.append(dict(id=r['id'], nome=r['nome'], andar=an, status=r.get('status') or 'proposta', confiabilidade=cls, rotulo=ROTULOS[cls], motivo=motivo, **cob))
     tot = {}
     for x in out:
@@ -207,6 +217,27 @@ def sugestao(pasta, partidas, radar, rid):
         return dict(erro='Poucas posições observadas nesta região para sugerir um contorno.', amostras=len(pts) // 4)
     return dict(id=rid, nome=r['nome'], poligono=[[float(x), float(y)] for x, y in h], status='proposta', origem='envoltória das células observadas',
                 aviso='Sugestão: confira no radar antes de aplicar. O nome personalizado da região é mantido.')
+
+
+def celulas_regiao(pasta, partidas, radar, rid):
+    """Centros das células com posições observadas dentro de uma região (para mostrar no radar da revisão)."""
+    from . import regioes
+    d = regioes.carrega(pasta, radar)
+    r = next((x for x in (d or {}).get('regioes', []) if x['id'] == rid), None)
+    if not r:
+        return dict(erro='Região não encontrada.')
+    ob = observadas(pasta, partidas, radar)
+    an = r.get('andar') or ('inferior' if str(radar).endswith('_lower') else 'superior')
+    mapa = dict(ob['celulas'].get(an) or {})
+    for c, n in (ob['celulas'].get('sem_andar') or {}).items():
+        mapa[c] = mapa.get(c, 0) + n
+    pts = []
+    for c in _celulas_da_regiao(r['poligono']):
+        n = mapa.get(str(c))
+        if n:
+            pts.append([(c % LADO) * TAM + TAM / 2, (c // LADO) * TAM + TAM / 2, n])
+    return dict(id=rid, pontos=pts, tam=TAM, partidas=len(ob['partidas']), sem_altura=ob['andares']['posicoes_sem_z'] > 0 and ob['andares']['limite'] is not None,
+                aviso='Pontos = lugares onde jogadores estiveram nas suas demos. Ausência de pontos não prova que a área é inacessível.')
 
 
 def api(metodo, rota, q, corpo, partidas, pasta):

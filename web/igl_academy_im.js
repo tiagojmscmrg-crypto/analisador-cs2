@@ -70,6 +70,10 @@
     ['compacto', 'grande', 'oculto'].forEach((k) => raiz.classList.toggle('mm-' + k, k === mm));
     S.mapaMob = mm; S.setMapaMob = (v) => { try { localStorage.setItem(LSM, v); } catch (e) { /* sem armazenamento */ } atualizaQuadro(); };
     if (!sit) { raiz.append(topoSimples(), el('p', 'igl-nota aci-sem', 'A situação desta tentativa não está mais disponível neste PC.')); return; }
+    // preparação: antes do relógio, ajustar o mapa sem ver a situação (exercício com tempo, ou celular)
+    const precisaPrep = E.estado === 'aberta' && !S.prepOk && !E.iniciado && (E.tempo_limite > 0 || window.innerWidth <= 900);
+    raiz.classList.toggle('prep', precisaPrep);
+    if (precisaPrep) { raiz.append(topoSimples(), preparacao()); return; }
     const { F, alvo, completo } = quadro();
     raiz.append(cabecalho(sit, F, alvo));
     const esq = el('aside', 'aci-esq'); esq.setAttribute('aria-label', 'O que o seu time sabia');
@@ -88,6 +92,25 @@
     const det = el('details', 'aci-esq-m'); det.append(el('summary', null, 'Seu time e adversários'), painelTime(sit, F, completo));
     raiz.append(esq, centro, bot, dir, det);
     if (E.estado !== 'respondida') iniciaTimer();
+  }
+  function preparacao() {
+    const S = A.S; const E = S.ex;
+    const w = el('section', 'aci-prep'); w.setAttribute('aria-label', 'Preparar exercício');
+    w.append(el('h2', null, 'Preparar exercício'));
+    w.append(el('p', null, E.tempo_limite ? `Você terá ${E.tempo_limite} s para escolher. O relógio começa quando você tocar em Começar e o mapa terminar de carregar.` : 'Sem limite de tempo. A situação aparece quando você tocar em Começar.'));
+    w.append(el('p', 'igl-nota', 'Nada da situação é mostrado nesta etapa.'));
+    const g = el('div', 'aci-prep-mapa'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Tamanho do mapa');
+    g.append(el('span', 'aci-mml', 'Tamanho do mapa no celular:'));
+    [['compacto', 'Compacto', 'mapa menor, todas as alternativas perto'], ['grande', 'Grande', 'mapa na largura da tela'], ['oculto', 'Recolher', 'só as alternativas; o mapa volta pelos botões "Mapa"']].forEach(([k, t, d]) => {
+      const b = el('button', 'aci-b' + (S.mapaMob === k ? ' on' : ''), t); b.type = 'button'; b.title = d; b.setAttribute('aria-pressed', String(S.mapaMob === k)); b.onclick = () => S.setMapaMob(k); g.append(b);
+    });
+    w.append(g);
+    w.append(el('p', 'igl-nota aci-prep-desk', 'No computador, o ⚙ do cabeçalho ajusta zoom, brilho e rótulos do radar depois de começar.'));
+    const go = el('button', 'ac-b forte aci-prep-go', 'Começar'); go.type = 'button'; go.id = 'aci-comecar';
+    go.onclick = () => { S.prepOk = true; S.tPedido = performance.now(); desenha(); };
+    w.append(go);
+    setTimeout(() => { try { go.focus(); } catch (e) { /* */ } }, 0);
+    return w;
   }
   function topoSimples() {
     const h = el('header', 'aci-top'); h.append(botaoVoltar()); return h;
@@ -147,8 +170,10 @@
     const c4 = base.c4 || sit.c4;
     inf.append(el('p', null, c4.plantada ? `C4 plantada${c4.site ? ' no ' + c4.site : ''}` : (sit.lado === 'TR' ? (c4.com_aliado ? 'C4 com o seu time' : 'C4 não está com um aliado vivo') : 'C4 não plantada')));
     inf.append(el('p', null, sit.compra_time ? `Compra: ${({ pistol: 'pistol', eco: 'eco', semi: 'half buy', force: 'force buy', full: 'full buy' })[sit.compra_time] || sit.compra_time}` : 'Compra: ' + (sit.compra_aviso || '—')));
-    const ab = F.cont ? [] : (base.abates || []);
-    const f = el('div', 'aci-feed'); f.append(el('b', null, ab.length ? 'Abates até aqui' : 'Nenhum abate até aqui'));
+    // null = sem dados para este instante (tentativa antiga, servidor sem killfeed): dizer que está indisponível, nunca "nenhum"
+    let ab = Array.isArray(base.abates) ? base.abates : null;
+    const f = el('div', 'aci-feed'); f.append(el('b', null, ab == null ? 'Histórico de abates indisponível neste instante' : ab.length ? `Abates até aqui (${ab.length})` : 'Nenhum abate até aqui'));
+    if (ab == null) ab = [];
     ab.slice(-6).forEach((x) => f.append(el('span', null, `${x.relogio} · ${x.matador} → ${x.vitima}${x.troca ? ' (troca)' : ''}`)));
     inf.append(f);
     w.append(inf);
@@ -506,7 +531,35 @@
         break;
       case 'alt': {
         sec('Alternativas apresentadas', 'Escolhidas só pelo estado no instante (lado, C4, vivos, relógio, compra, utilitárias e estratégia registrada). Nenhuma é a "certa" para o programa.');
-        const L = el('ul', 'ac-alts'); (E.opcoes || []).forEach((o) => L.append(el('li', o.id === resp.opcao ? 'on' : '', o.texto + (o.id === resp.opcao ? ' — sua escolha' : '')))); p.append(L);
+        // validação assistida: a sua opinião sobre cada alternativa deste caso (fica neste PC, com histórico)
+        const V = S.valAlt && S.valAlt.id === E.id ? S.valAlt : null;
+        if (!V) { S.valAlt = { id: E.id, carregando: true }; A.get('validacao/alternativas', { tentativa: E.id }).then((j) => { S.valAlt = Object.assign({ id: E.id }, j); if (S.sub === 'alt') redesRev(); }); }
+        const at = (V && V.atual) || {};
+        const L = el('ul', 'ac-alts aci-val');
+        (E.opcoes || []).forEach((o) => {
+          const li = el('li', o.id === resp.opcao ? 'on' : '');
+          li.append(el('span', 'aci-val-t', o.texto + (o.id === resp.opcao ? ' — sua escolha' : '')));
+          if (o.id !== 'outra') {
+            const g = el('span', 'aci-val-b'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Sua avaliação de: ' + o.texto);
+            [['adequada', 'Adequada'], ['redundante', 'Redundante'], ['inadequada', 'Inadequada']].forEach(([m, t]) => {
+              const cur = at[o.id] && at[o.id].marca === m;
+              const b = el('button', 'aci-sb' + (cur ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(!!cur));
+              b.onclick = () => { const obs = (li.querySelector('input') || {}).value || ''; A.post('validacao/alternativa', { tentativa: E.id, opcao: o.id, marca: m, obs }).then(() => { S.valAlt = null; redesRev(); }); };
+              g.append(b);
+            });
+            const ob = el('input', 'aci-val-o'); ob.type = 'text'; ob.placeholder = 'Observação (opcional)'; ob.value = (at[o.id] && at[o.id].obs) || ''; ob.setAttribute('aria-label', 'Observação sobre ' + o.texto);
+            li.append(g, ob);
+          }
+          L.append(li);
+        });
+        p.append(L);
+        const sg = el('div', 'aci-val-sug'); const si = el('input', 'aci-val-o'); si.type = 'text'; si.placeholder = 'Alternativa que faltou neste instante'; si.setAttribute('aria-label', 'Sugerir alternativa ausente');
+        const so = el('input', 'aci-val-o'); so.type = 'text'; so.placeholder = 'Por quê? (opcional)'; so.setAttribute('aria-label', 'Observação da sugestão');
+        const sb = el('button', 'ac-b', 'Sugerir alternativa ausente'); sb.type = 'button';
+        sb.onclick = () => { if (!si.value.trim()) { si.focus(); return; } A.post('validacao/alternativa', { tentativa: E.id, marca: 'sugestao', texto: si.value, obs: so.value }).then(() => { S.valAlt = null; redesRev(); }); };
+        sg.append(si, so, sb); p.append(sg);
+        if (V && (V.sugestoes || []).length) { const L3 = el('ul', 'aci-ul'); V.sugestoes.forEach((x) => L3.append(el('li', null, `Sugerida por você: ${x.texto}${x.obs ? ' — ' + x.obs : ''}`))); p.append(L3); }
+        p.append(el('p', 'igl-nota', (V && V.aviso) || 'A sua marcação vale para este caso, neste PC. Não é uma validação estatística e não muda as regras automaticamente.' + (V && V.historico ? ` Marcações registradas neste exercício: ${V.historico.length}.` : '')));
         if ((E.alternativas_omitidas || []).length) { p.append(el('h3', 'aci-h', 'Não apresentadas neste instante')); const L2 = el('ul', 'aci-ul'); E.alternativas_omitidas.forEach((o) => L2.append(el('li', null, `${o.texto}: ${o.motivo}`))); p.append(L2); }
         break;
       }
@@ -570,23 +623,31 @@
   function redesRev() { const d = raiz && raiz.querySelector('.aci-dir'); if (!d) { desenha(); return; } const n = el('section', 'aci-dir'); revelacao(n); d.replaceWith(n); }
   function coachPainel(p) {
     const S = A.S; const E = S.ex;
-    const h = el('h3', 'aci-h'); h.append('Coach (análise determinística)', ' ', info('Cada item mostra o tipo (fato, cálculo, interpretação, hipótese, recomendação) e de onde veio. Não há nota estratégica. Integração com modelos de linguagem: preparada, desligada.')); p.append(h);
+    const h = el('h3', 'aci-h'); h.append('Coach', ' ', info('Leitura automática feita por regras fixas, sem nota. Cada frase diz se é um fato da demo, um valor calculado, uma leitura por regra ou uma hipótese. Integração com modelos de linguagem: preparada e desligada.')); p.append(h);
     if (!S.coach || S.coach.id !== E.id) { p.append(el('p', 'igl-nota', 'Montando a análise…')); A.get('academy2/coach', { id: E.id }).then((j) => { S.coach = j; if (S.sub === 'coach') redesRev(); }); return; }
     const C = S.coach; if (C.erro) { p.append(el('p', 'igl-erro', C.erro)); return; }
+    const TAG = { fato: 'Fato', calculo: 'Calculado', interpretacao: 'Leitura por regra', hipotese: 'Hipótese', recomendacao: 'Sugestão de estudo' };
+    const tec = el('label', 'ac-chk aci-tec'); const ci = el('input'); ci.type = 'checkbox'; ci.checked = !!S.coachTec; ci.onchange = () => { S.coachTec = ci.checked; redesRev(); };
+    tec.append(ci, document.createTextNode(' Ver detalhes técnicos (origem de cada frase, regras e valores)')); p.append(tec);
+    const ABERTAS = ['resumo', 'informacoes', 'decisao', 'justificativa', 'confianca', 'alteracoes', 'perguntas', 'aprendizado'];
     Object.entries(C.secoes).forEach(([k, its]) => {
       if (!its.length) return;
-      const d = el('details', 'aci-per'); d.open = ['estado', 'decisao', 'mudancas', 'perguntas', 'recomendacoes'].includes(k);
-      d.append(el('summary', null, `${C.titulos[k] || k} (${its.length})`));
+      const d = el('details', 'aci-per aci-cs aci-cs-' + k); d.open = ABERTAS.includes(k) || (k === 'evidencias' && its.length <= 4);
+      d.append(el('summary', null, `${C.titulos[k] || k}${its.length > 1 ? ` (${its.length})` : ''}`));
       const L = el('ul', 'aci-coach');
       its.forEach((it) => {
-        const li = el('li'); const tg = el('span', 'aci-tag ' + it.tipo, C.tipos[it.tipo] || it.tipo); li.append(tg, document.createTextNode(' ' + it.texto));
-        const o = (it.origem || []).map((x) => `${x.fonte}: ${x.campo}${x.t != null ? ' @' + n1((+x.t).toFixed(2)) + ' s' : ''}${x.valor != null ? ' = ' + JSON.stringify(x.valor) : ''}`).join(' · ');
-        if (o || it.regra) li.append(el('small', 'aci-orig', `[${it.id}] ${o}${it.regra ? ' · regra: ' + it.regra : ''}`));
+        const li = el('li', 'aci-ci ' + it.tipo);
+        if (it.tipo !== 'fato' || S.coachTec) li.append(el('span', 'aci-tag ' + it.tipo, TAG[it.tipo] || it.tipo), document.createTextNode(' '));
+        li.append(document.createTextNode(it.texto));
+        if (S.coachTec) {
+          const o = (it.origem || []).map((x) => `${x.fonte}: ${x.campo}${x.t != null ? ' @' + n1((+x.t).toFixed(2)) + ' s' : ''}${x.valor != null ? ' = ' + JSON.stringify(x.valor) : ''}`).join(' · ');
+          li.append(el('small', 'aci-orig', `[${it.id}] ${o || 'sem origem de dados (texto fixo)'}${it.regra ? ' · regra: ' + it.regra : ''}`));
+        }
         L.append(li);
       });
       d.append(L); p.append(d);
     });
-    p.append(el('p', 'igl-nota', C.aviso));
+    p.append(el('p', 'igl-nota', 'Sem nota: não há critério validado para dizer qual decisão era melhor. Uma decisão diferente da que o time tomou não é erro.'));
   }
   function aprendizado(p) {
     const S = A.S; const E = S.ex; const resp = E.resposta || {};
@@ -632,7 +693,7 @@
     return { t_rel: q.t_rel, relogio_txt: q.relogio_txt, relogio_tipo: q.relogio_tipo, vivos: q.vivos, cont: true,
       aliados: q.al.map(([rot, x, y, vida, vivo, yaw]) => ({ rotulo: rot, x, y, vida, vivo, yaw, voce: rot === 'Você', inventario: [] })),
       adversarios: q.ad.map(([rot, x, y, vida, vivo, con, idade]) => ({ rotulo: rot, x, y, vida, vivo, conhecimento: con === 'espectador' ? 'visto agora' : con, idade_s: idade, visto_relogio: '' })),
-      abates: [], c4: { plantada: q.relogio_tipo === 'bomba' } };
+      abates: Array.isArray(C.abates) && q.n_abates != null ? C.abates.slice(0, q.n_abates) : null, c4: { plantada: q.relogio_tipo === 'bomba' } };
   }
   function tocarCont() {
     const P = pl(); const C = contAtual(); if (!C) return; pararRev();
@@ -700,6 +761,7 @@
     if (!raiz || !A || !A.S.ex) return;
     if (ev.key === 'Escape') { const pop = raiz.querySelector('.aci-cfg'); if (pop) { pop.remove(); return; } ev.preventDefault(); sair(); return; }
     if (A.S.ex.estado !== 'aberta') return;
+    if (raiz.classList.contains('prep')) { if (ev.key === 'Enter') { const g = document.getElementById('aci-comecar'); if (g) { ev.preventDefault(); g.click(); } } return; }
     const emTexto = /TEXTAREA|INPUT|SELECT/.test((ev.target && ev.target.tagName) || '') && ev.target.type !== 'radio' && ev.target.type !== 'range';
     if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); responder(); return; }
     if (emTexto) return;

@@ -33,6 +33,12 @@
 - Alternativas redundantes ("Manter as posições" × "Manter o plano atual").
 - Tabela da revelação estourava a coluna a 1920 px (corrigido antes da entrega).
 
+## Corrigidos na consolidação final da 0.1.46
+- Continuação histórica mostrava "Nenhum abate até aqui" com jogadores já eliminados (o killfeed era zerado ao entrar na
+  continuação).
+- Abas da revelação cortadas na borda direita no celular (Confiança).
+- No celular, o relógio de um exercício com tempo podia começar antes de o usuário ajustar o mapa.
+
 ## Ainda abertos
 1. **Placar de análises antigas**: em partidas analisadas antes da 0.1.34, quando o mesmo inimigo matou dois colegas, o "foi trocado" do placar pode estar no colega errado (o total está certo; o IGL e as listas usam a regra correta). Reanalisar o placar dessas partidas corrige (precisa da demo).
 2. **Identidade por nome nos eventos** (ver roadmap). Nenhuma partida do perfil de teste tem nome ambíguo.
@@ -48,6 +54,7 @@
 - Regiões propostas são geométricas e alguns nomes do radar se repetem (ex.: dois "Banco" na Mirage): valide no editor.
 - Modo EVENTO do Academy tem pista intrínseca (corte antes de um ponto de decisão); o padrão é o ALEATÓRIO.
 - Replay 2D migrado para o bloco de equipamento de `web/cs_jogador.js`; o editor tático do Playbook ainda desenha os próprios marcadores.
-- Celular a 360×740: a 5ª e 6ª alternativas ficam abaixo da dobra (4 inteiras visíveis); com "Recolher" o mapa some e todas cabem.
+- Celular: a 360×740 e no Galaxy S23 a 6ª alternativa fica abaixo da dobra (5 visíveis); em paisagem 780×360, 4 visíveis. Todas alcançáveis com rolagem curta; com "Recolher" todas cabem.
+- Rejeitar uma região na revisão não a tira de uso: continua valendo até ser corrigida ou excluída no editor.
 - Player da continuação: passo de 0,5 s (resolução das posições é 0,25 s); sem interpolação.
 - Coach: só regras determinísticas; sem rubrica, nenhuma conclusão sobre qual decisão era melhor.

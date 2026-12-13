@@ -146,9 +146,30 @@ def test_continuacao_so_depois_da_resposta_e_coach_rastreavel():
         itens = [i for xs in an['secoes'].values() for i in xs]
         assert itens and all(i['tipo'] in coach.TIPOS for i in itens)
         assert all(i['origem'] or i['tipo'] == 'fato' and i['id'] in [x['id'] for x in an['secoes']['limitacoes']] for i in itens), 'cada conclusão tem origem'
-        assert an['secoes']['estado'][0]['texto'].startswith('4 x 4'), an['secoes']['estado'][0]
+        assert '4 contra 4' in an['secoes']['resumo'][0]['texto'], an['secoes']['resumo'][0]
         assert 'nota' not in json.dumps(an, ensure_ascii=False).lower().replace('nada aqui é nota', '').replace('não há nota', '')
         assert '[c1]' in coach.prompt_llm(an) and coach.gerar_texto(an, 'nenhum').get('erro')
+
+
+def test_continuacao_killfeed_acumulado_por_quadro():
+    """Regressão: a continuação mostrava "Nenhum abate até aqui" com 2x1 no relógio. O killfeed tem de acumular os abates
+    de antes e depois do corte até o quadro atual, igual nas duas perspectivas, e bater com os vivos do quadro."""
+    with tempfile.TemporaryDirectory() as d:
+        P, A, e = _prep(d, limite=0)
+        A('POST', 'academy/responder', {'id': e['id'], 'opcao': e['opcoes'][0]['id']})
+        for persp in ('time', 'espectador'):
+            c = academy2.continuacao(d, P, e['id'], persp)
+            ab = c['abates']
+            assert [x['t_rel'] for x in ab] == [-18.0, -9.5, 15.0, 40.0], ab
+            q0 = c['quadros'][0]
+            assert q0['n_abates'] == 2, 'no corte já havia 2 abates (antes do corte)'
+            for q in c['quadros']:
+                mortos = 10 - sum(q['vivos'])
+                assert q['n_abates'] == mortos, (q['t_rel'], q['n_abates'], q['vivos'])
+                assert all(x['t_rel'] < q['t_rel'] + 1e-9 for x in ab[:q['n_abates']])
+            assert c['quadros'][-1]['n_abates'] == 4
+            fr = {round(q['t_rel'], 2): q['n_abates'] for q in c['quadros']}
+            assert fr[15.0] == 2 and fr[15.5] == 3, 'abate exatamente no instante do quadro só conta depois (regra dos vivos)'
 
 
 if __name__ == '__main__':

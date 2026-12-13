@@ -1,4 +1,4 @@
-IGL Academy (Decisão rápida), backup do Playbook e números mais precisos.
+IGL Academy completo no modo imersivo, regiões do mapa revisáveis, backup do Playbook e números mais precisos.
 
 - Novo IGL › Academy › Decisão rápida: um momento de uma demo sua é congelado e você vê só o que o seu time sabia. Os jogadores aparecem sem nome. Adversário visto agora, última posição vista com a idade, ou nada. Sem o resultado e sem nada que veio depois.
   - Você escolhe o que o time deve fazer (ou escreve outra decisão) e justifica. Dá para usar tempo de 5, 10, 15 ou 30 s ou tempo livre, e rever os 5 s anteriores ao corte.
@@ -15,6 +15,10 @@ IGL Academy (Decisão rápida), backup do Playbook e números mais precisos.
 - Coach: um resumo que separa fatos, cálculos, interpretações e hipóteses, sempre dizendo de onde veio cada item. Sem nota.
 - Regiões do mapa: confiabilidade de cada região, contorno sugerido pelas posições das suas demos e separação de andares em Nuke, Train e Vertigo. Demos novas passam a guardar a altura dos jogadores.
 - No celular, o mapa do treino fica compacto (ou grande, ou recolhido) para as alternativas caberem na tela.
+- Antes de um exercício com tempo (e sempre no celular) há uma preparação: você escolhe o tamanho do mapa sem ver nada da situação, e o relógio só começa quando toca em Começar.
+- Na continuação histórica, o painel de abates acompanha o quadro mostrado (abates de antes e de depois do corte). Quando não há dados, a tela diz que o histórico está indisponível, em vez de dizer que não houve abates.
+- Coach reorganizado: resumo, informações disponíveis, decisão, justificativa, confiança, evidências, o que mudou, perguntas e aprendizado. Referências técnicas ficam em "Ver detalhes técnicos".
+- Validação assistida: em Mapa › Regiões, "Revisão assistida" mostra cada região com as posições observadas e o contorno sugerido, e você aprova, corrige, rejeita ou deixa para depois. No Academy, cada alternativa pode ser marcada como adequada, redundante ou inadequada, com observação, e dá para sugerir uma alternativa que faltou. Tudo fica neste PC, com histórico, e entra no backup.
 
 Versão 0.1.45 — IGL: números mais confiáveis em todas as telas e o Playbook visual.
 

@@ -2,7 +2,13 @@
 
 Quadro completo por seção (1–34) com estado, arquivos e testes: [`IGL_REQUISITOS.md`](IGL_REQUISITOS.md).
 
-## Novo (não publicado) — consolidação do Academy (candidata 0.1.46-rc3)
+## 0.1.46 (pronta, não publicada) — consolidação final
+- Killfeed acumulado na continuação; preparação antes do relógio (mapa ajustável, situação oculta); abas sem corte no
+  celular; Coach em seções claras com "Ver detalhes técnicos"; revisão assistida das regiões e avaliação das
+  alternativas (locais, com histórico, no backup); limitações da geometria na tela e em IGL_GEOMETRIA.md;
+  `publicar.yml` publica o instalador validado sem recompilar.
+
+## Consolidação do Academy (candidata 0.1.46-rc3)
 - Temporizador auditado: começa quando o exercício está utilizável; escolha travada no limite; recarregar/voltar
   continua o tempo; tempos gravados separadamente (IGL_ACADEMY_UI.md §6b).
 - Revelação em 4 áreas (Decisão, Execução real, Análise, Aprendizado) com tabela comparativa por período e player da

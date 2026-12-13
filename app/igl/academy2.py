@@ -679,6 +679,11 @@ def continuacao(pasta, partidas, tid, perspectiva='time', passo=0.5):
     mortes = {x['vitima']: x['t'] for x in rd['mortes']}
     t0, fim = t['t'], (rd['t_fim'] if rd['t_fim'] is not None else t['t'] + 40)
     esp = perspectiva == 'espectador'
+    # killfeed do round inteiro (antes e depois do corte), na ordem: no jogo ele é visível a todos, nas duas perspectivas.
+    # Cada quadro diz quantos abates já tinham acontecido até ele (mesma regra dos vivos: t < instante do quadro).
+    mortes_ord = sorted(rd['mortes'], key=lambda x: x['t'])
+    abates = [dict(t_rel=round(x['t'] - t0, 2), relogio=ac.relogio_em(rd, x['t'])[1], matador=rot.get(x['matador'], 'mundo') if x['matador'] else 'mundo',
+                   vitima=rot.get(x['vitima'], '?'), troca=bool(x.get('troca'))) for x in mortes_ord]
     quadros = []
     tt = t0
     while tt <= fim + 1e-6:
@@ -709,7 +714,8 @@ def continuacao(pasta, partidas, tid, perspectiva='time', passo=0.5):
                 else:
                     ad.append([r0, None, None, None, True, 'desconhecido', None])
         rest, txt, tipo = ac.relogio_em(rd, tt)
-        quadros.append(dict(t_rel=round(tt - t0, 2), relogio_txt=txt, relogio_tipo=tipo, vivos=list(ac._vivos_antes(rd, tt)), al=al, ad=ad))
+        quadros.append(dict(t_rel=round(tt - t0, 2), relogio_txt=txt, relogio_tipo=tipo, vivos=list(ac._vivos_antes(rd, tt)), al=al, ad=ad,
+                            n_abates=sum(1 for x in mortes_ord if x['t'] < tt)))
         tt = round(tt + passo, 3)
     marcas = []
     for x in rd['mortes']:
@@ -724,7 +730,7 @@ def continuacao(pasta, partidas, tid, perspectiva='time', passo=0.5):
                 if a:
                     marcas.append(dict(t_rel=round(a[0] - t0, 2), tipo='info', texto=f"{rot.get(n, n)} visto"))
     marcas.sort(key=lambda x: x['t_rel'])
-    return dict(id=tid, perspectiva='espectador' if esp else 'time', radar=rp.get('radar'), lado=rd['lado'], passo=passo, duracao=round(fim - t0, 2), quadros=quadros, marcas=marcas,
+    return dict(id=tid, perspectiva='espectador' if esp else 'time', radar=rp.get('radar'), lado=rd['lado'], passo=passo, duracao=round(fim - t0, 2), quadros=quadros, marcas=marcas, abates=abates,
                 periodos=[dict(nome=n, de=a, ate=b) for a, b, n in ac.PERIODOS], rotulos=t.get('rotulos') or {},
                 aviso='Continuação histórica da demo. Na visão do time, adversários aparecem só quando o time os via; na visão do espectador, todas as posições.')
 

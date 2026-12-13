@@ -89,6 +89,12 @@ do limite, no limite exato e depois (bloqueada); sem escolha → primeira depois
 justificar depois do limite, conferir os tempos gravados. Janela minimizada/troca de aba: o tempo continua e o período
 oculto fica registrado; travamento: maior intervalo entre ticks registrado (não pausa a contagem).
 
+## 6c. Preparação antes do relógio
+Exercício com tempo (qualquer tela) e todo exercício no celular começam por "Preparar exercício": tempo disponível e
+tamanho do mapa no celular (Compacto, Grande, Recolher), sem nada da situação (nem radar, nem cartões, nem relógio do
+round — a tela nem monta esses elementos). "Começar" (ou Enter) libera; o relógio começa quando o mapa termina de
+carregar. Recarregar ou voltar a um exercício já começado não repete a preparação (o servidor diz `iniciado`).
+
 ## 7. Painel de decisão
 Pergunta (18 px), alternativas com atalho numérico, "Outra decisão", justificativa, confiança (20–100% ou pular),
 confirmar e pular. **Tempo de decisão = até a primeira escolha**: no modo cronometrado o limite vale só para escolher;
@@ -108,6 +114,13 @@ redistribuído; Favoritar continua à parte):
 - **Aprendizado**: Reflexão estruturada · Anotações (texto livre) · Revisões (revisão espaçada) · Histórico de
   aprendizagem (reflexões anteriores e outras tentativas no mesmo round).
 Nada na tabela atribui causa à sua escolha: a sequência é histórica e aconteceu igual qualquer que fosse a resposta.
+
+**Killfeed na continuação (corrigido na 0.1.46 final).** A versão rc3 zerava a lista de abates ao entrar na
+continuação ("Nenhum abate até aqui" com 2x1 no relógio). Agora o servidor manda o killfeed do round inteiro (antes e
+depois do corte, visível a todos no jogo, por isso igual nas duas perspectivas) e cada quadro diz quantos abates já
+tinham acontecido (mesma regra dos vivos: antes do instante do quadro). Avançar, voltar, repetir período, trocar de
+perspectiva e reiniciar recalculam pelo quadro. Sem dados (tentativa antiga), a tela diz "Histórico de abates
+indisponível neste instante". Teste de regressão: `test_continuacao_killfeed_acumulado_por_quadro` + tela.
 
 **Player da continuação (só depois da resposta).** "Assistir a continuação" carrega `academy2/continuacao`, que o
 servidor recusa para tentativa aberta. Reproduzir/pausar, 0,25/0,5/1/2x, quadro a quadro, período (0–5, 5–10, 10–20,
@@ -135,6 +148,17 @@ semelhantes (vantagem, desvantagem ou igualdade) e adicionar aos favoritos. Conq
 separados (filtro `origem_situacao` na seleção). Aviso: em situações extremas, a taxa de vitória da célula já sugere o
 desfecho provável.
 
+## 10c. Coach (apresentação)
+Seções: Resumo da situação · Informações disponíveis · Decisão registrada · Justificativa · Confiança · Evidências
+observadas · O que mudou depois · Perguntas de reflexão · Aprendizado · Limitações. Frases em português simples; fatos
+sem etiqueta, e "Calculado", "Leitura por regra", "Hipótese" e "Sugestão de estudo" marcados. "Ver detalhes técnicos"
+mostra, em cada frase, o identificador, a origem (demo, resposta, servidor), o instante, o valor e a regra usada.
+
+## 10d. Validação assistida das alternativas
+Análise › Alternativas: cada alternativa pode ser marcada Adequada, Redundante ou Inadequada, com observação; dá para
+sugerir uma alternativa que faltou. Fica em `academy/avaliacao_alternativas.json` (só acréscimo; vale a marcação mais
+recente; entra no backup). A sua marcação não muda as regras nem vira validação estatística.
+
 ## 10b. Alternativas contextuais
 As alternativas vêm só do estado no corte: lado, C4 (plantada, com aliado vivo), vivos, relógio, compra, utilitárias,
 modalidade e estratégia registrada para o round no Playbook. Regras em `academy.alternativas` (TR antes/depois do plant,
@@ -143,6 +167,10 @@ existe quando há estratégia associada. Ordem fixa por família; nenhuma é des
 apresentadas ficam gravadas com o motivo e só aparecem depois da resposta (Análise › Alternativas).
 
 ## 11. Telas estreitas
+**Celular (0.1.46 final):** abas da revelação quebram em linhas (nada cortado nem escondido em rolagem lateral);
+mapa compacto um pouco menor. Contagem real com tempo de 10 s: 360×740 → 5 de 6 alternativas visíveis; 390, 412 → 6
+de 6; Galaxy S23 360×780 → 5 de 6; paisagem 780×360 → 4 de 6 e 844×390 → 5 de 6 (as demais com rolagem curta). Todas
+alcançáveis acima do botão fixo, mesma altura, nenhuma desativada depois de começar.
 **Celular (rodada de consolidação):** mapa compacto por padrão antes da resposta (≈ 58% da largura), com botões
 Compacto / Grande / Recolher (guardado neste aparelho); alternativas e pergunta compactas; revisão em uma linha. Contagem
 real a 360×740: 4 alternativas inteiras e a 5ª parcial acima do botão fixo; 390×844: 6 de 6. Rolando até o fim, nenhuma

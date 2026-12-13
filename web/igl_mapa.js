@@ -42,6 +42,7 @@
     if (R.erro && !(R.regioes || []).length) raiz.append(el('p', 'igl-nota', R.erro));
     const fer = el('div', 'mp-fer');
     const modo = (m, dica) => { S.modo = S.modo === m ? null : m; S.rasc = []; S.editVert = false; redesenha(); if (dica && S.modo) msg(dica); };
+    fer.append(btn(S.revisao ? 'Sair da revisão assistida' : 'Revisão assistida', S.revisao ? 'on' : 'forte', () => { S.revisao = !S.revisao; S.VR = null; S.modo = null; if (S.revisao) S.selId = null; redesenha(); }));
     fer.append(btn('+ Nova região', S.modo === 'novo' ? 'on' : '', () => modo('novo', 'Clique para cada vértice; duplo clique termina.')),
       btn('Dividir', S.modo === 'dividir' ? 'on' : '', () => { if (!S.selId) return msg('Selecione a região a dividir.'); modo('dividir', 'Clique em dois pontos: a linha corta a região em duas.'); }),
       btn(`Mesclar${S.multi.length > 1 ? ` (${S.multi.length})` : ''}`, '', () => { if (S.multi.length < 2) return msg('Shift+clique em duas ou mais regiões vizinhas.'); post('regioes/mesclar', { radar: S.radar, ids: S.multi }).then(fim); }),
@@ -51,20 +52,20 @@
     const m = el('p', 'igl-nota mp-msg'); m.id = 'mp-msg'; raiz.append(m);
     const corpo = el('div', 'mp-ed');
     const { box, svg } = radarBox(S.radar);
-    corpo.append(box, painelRegiao());
+    corpo.append(box, S.revisao ? painelRevisao() : painelRegiao());
     raiz.append(corpo);
     const leg = el('p', 'igl-nota');
     leg.textContent = `${R.regioes.length} regiões · tracejado = proposta automática (não validada) · contínuo = editada ou validada · shift+clique seleciona várias` + (R.sobreposicoes && R.sobreposicoes.length ? ` · ⚠ ${R.sobreposicoes.length} sobreposição(ões)` : ' · sem sobreposições');
     raiz.append(leg);
     if (R.sobreposicoes && R.sobreposicoes.length) raiz.append(el('p', 'mp-av', 'Sobreposições: ' + R.sobreposicoes.map((o) => `${nomeR(o.a)} × ${nomeR(o.b)} (${o.area_px2} px²)`).join(' · ') + '. Num ponto que está nas duas, vale a região menor.'));
-    desenhaRegioes(svg); desenhaSugestao(svg);
+    desenhaRegioes(svg);
   }
   const nomeR = (id) => { const r = (S.R.regioes || []).find((x) => x.id === id); return r ? nomeVis(S.radar, r.nome) : id; };
   const msg = (t) => { const m = document.getElementById('mp-msg'); if (m) m.textContent = t; };
   const fim = (j) => { if (j && j.erro) { msg(j.erro); return; } S.R = null; S.NV = null; S.modo = null; S.rasc = []; S.multi = []; redesenha(); };
   function desenhaSugestao(svg) {
-    if (!S.sug || !S.sug.poligono) return;
-    svg.append(svgEl('polygon', { points: S.sug.poligono.map((q) => q.join(',')).join(' '), class: 'mp-sug', fill: 'none', stroke: '#7FD26B', 'stroke-dasharray': '5 4', 'stroke-width': 2, 'pointer-events': 'none' }));
+    if (!S.sug || !S.sug.poligono || S.sug.id !== S.selId) return;
+    svg.append(svgEl('polygon', { points: S.sug.poligono.map((q) => q.join(',')).join(' '), class: 'mp-sug', fill: 'none', stroke: '#00E676', 'stroke-dasharray': '7 4', 'stroke-width': 3.5, 'pointer-events': 'none' }));
   }
   function desenhaRegioes(svg) {
     svg.replaceChildren();
@@ -92,6 +93,11 @@
       });
     }
     if (S.rasc.length) svg.append(svgEl('polyline', { points: S.rasc.map((q) => q.join(',')).join(' '), class: 'mp-rasc' }));
+    desenhaSugestao(svg);
+    if (S.pts && S.pts.id === S.selId && S.mostrarPts !== false) {   // posições observadas (evidência, não geometria completa)
+      const mx = Math.max(1, ...S.pts.pontos.map((q) => q[2]));
+      S.pts.pontos.forEach(([x, y, n]) => svg.append(svgEl('circle', { cx: x, cy: y, r: 2 + 3 * Math.sqrt(n / mx), class: 'mp-obs', fill: '#4FC3F7', 'fill-opacity': 0.55, 'pointer-events': 'none' })));
+    }
     svg.onpointermove = (ev) => { if (S.arr != null && sr) { sr.poligono[S.arr] = pt(svg, ev); S.sujo = true; desenhaRegioes(svg); } };
     svg.onpointerup = () => { S.arr = null; };
     svg.onclick = (ev) => {
@@ -101,6 +107,48 @@
     svg.ondblclick = () => {
       if (S.modo === 'novo' && S.rasc.length >= 3) { const nome = prompt('Nome da região:', 'Nova região'); if (nome) post('regioes/salvar', { radar: S.radar, regiao: { nome, poligono: S.rasc } }).then(fim); }
     };
+  }
+const LIMITES_GEO = 'Limites: as posições observadas mostram só onde jogadores estiveram nas suas demos, não a geometria completa; ausência de posições não prova que a área é inacessível; a altura, sozinha, não confirma linha de visão nem ligação entre lugares. A malha de navegação do jogo não está no programa.';
+  // ---------------------------------------------------------------- revisão assistida (aprovar / corrigir / rejeitar / depois)
+  function painelRevisao() {
+    const w = el('section', 'igl-bl mp-pn mp-rev');
+    if (!S.VR || S.VR.radar !== S.radar) {
+      w.append(el('p', 'igl-nota', 'Carregando a revisão…'));
+      get('validacao/regioes', { radar: S.radar }).then((j) => { S.VR = j; if (!S.selId || !j.regioes.some((r) => r.id === S.selId)) S.selId = j.pendentes[0] || null; S.sug = null; S.pts = null; redesenha(); });
+      return w;
+    }
+    const V = S.VR; const r = S.R.regioes.find((x) => x.id === S.selId); const vr = V.regioes.find((x) => x.id === S.selId);
+    w.append(el('h3', null, 'Revisão assistida'));
+    w.append(el('p', 'igl-nota', `${V.feitas} de ${V.total} regiões revisadas · ${V.pendentes.length} pendente(s). Clique numa região do mapa para revisar outra.`));
+    if (!r) { w.append(el('p', null, V.pendentes.length ? 'Escolha uma região.' : 'Todas as regiões deste mapa foram revisadas.')); return w; }
+    if (!S.pts || S.pts.id !== r.id) get('validacao/celulas', { radar: S.radar, id: r.id }).then((j) => { S.pts = j; redesenha(); });
+    w.append(el('h4', 'mp-rev-n', nomeVis(S.radar, r.nome)));
+    w.append(el('p', 'igl-nota', `Situação: ${vr ? vr.rotulo : 'Pendente'}${vr && vr.obs ? ' — ' + vr.obs : ''} · status no editor: ${r.status}${vr && vr.confiabilidade ? ' · ' + vr.confiabilidade : ''}`));
+    const leg = el('ul', 'mp-rev-leg');
+    leg.append(el('li', null, 'Contorno destacado: a região como está hoje.'), el('li', null, 'Pontos azuis: onde jogadores estiveram nas suas demos (maior = mais vezes).'),
+      el('li', null, 'Tracejado verde: contorno sugerido pelas posições (aparece ao pedir).'));
+    w.append(leg);
+    const ob = el('textarea'); ob.rows = 2; ob.placeholder = 'Observação (opcional): o que está errado, nome melhor, etc.';
+    const lbl = el('label', 'igl-f'); lbl.append(el('span', null, 'Observação'), ob); w.append(lbl);
+    const envia = (acao, extra) => post('validacao/regiao', Object.assign({ radar: S.radar, id: r.id, acao, obs: ob.value }, extra || {})).then((j) => {
+      if (j.erro) return msg(j.erro);
+      msg(`${nomeVis(S.radar, r.nome)}: ${({ aprovar: 'aprovada', corrigir: 'corrigida', rejeitar: 'rejeitada', adiar: 'para revisar depois' })[acao]}.`);
+      S.R = null; S.VR = null; S.NV = null; S.sug = null; S.pts = null; S.selId = null; redesenha();
+    });
+    const ac = el('div', 'mp-fer');
+    ac.append(btn('Aprovar', 'forte', () => envia('aprovar')),
+      btn('Ver contorno sugerido', '', () => post('navegavel/sugestao', { radar: S.radar, id: r.id }).then((j) => { S.sug = Object.assign({ id: r.id }, j); if (j.erro) msg(j.erro); redesenha(); })),
+      btn('Corrigir com o contorno sugerido', '', () => { if (!S.sug || !S.sug.poligono) return msg('Peça o contorno sugerido primeiro, ou use "Sair da revisão" e o editor para desenhar.'); envia('corrigir', { poligono: S.sug.poligono }); }),
+      btn('Rejeitar', 'perigo', () => envia('rejeitar')), btn('Revisar depois', '', () => envia('adiar')));
+    w.append(ac);
+    w.append(el('p', 'igl-nota', 'Aprovar marca a região como validada por você; corrigir grava o novo contorno (o nome continua o mesmo). Rejeitar e revisar depois não mudam a região. Tudo fica no histórico deste PC.'));
+    w.append(el('p', 'igl-nota', (S.pts && S.pts.aviso) || '') );
+    if (S.pts && S.pts.sem_altura) w.append(el('p', 'mp-av', 'Mapa de dois andares e demos sem altura: posições dos dois andares aparecem juntas.'));
+    w.append(el('p', 'igl-nota', V.aviso), el('p', 'igl-nota mp-lim', LIMITES_GEO));
+    const h = el('details'); h.append(el('summary', null, `Histórico da revisão (${V.historico.length})`));
+    V.historico.slice().reverse().slice(0, 40).forEach((x) => h.append(el('p', 'igl-nota', `${x.quando.replace('T', ' ')} · ${nomeVis(S.radar, x.nome)}: ${({ aprovar: 'aprovada', corrigir: 'corrigida', rejeitar: 'rejeitada', adiar: 'revisar depois' })[x.acao]}${x.obs ? ' — ' + x.obs : ''}`)));
+    w.append(h);
+    return w;
   }
   function painelRegiao() {
     const w = el('section', 'igl-bl mp-pn'); const r = S.R.regioes.find((x) => x.id === S.selId);
@@ -122,6 +170,7 @@
     else {
       const x = (nv.regioes || []).find((y) => y.id === r.id);
       cf.textContent = x ? `Confiabilidade: ${x.rotulo} · ${x.motivo} (${x.observadas}/${x.celulas} células de ${8} px com posições observadas, ${x.amostras} amostras)` : 'Confiabilidade: indisponível.';
+      w.append(el('p', 'igl-nota mp-lim', LIMITES_GEO));
       if (nv.andares && nv.andares.limite != null) w.append(el('p', 'igl-nota', `Andares: separação oficial em z = ${nv.andares.limite} (${nv.andares.origem}). ${nv.andares.posicoes_com_z ? nv.andares.posicoes_com_z + ' posições com altura.' : 'As demos atuais não têm altura: processe de novo para separar os andares.'}`));
     }
     if (S.sug && S.sug.id === r.id) {

@@ -1,0 +1,49 @@
+# Publica uma compilação JÁ VALIDADA, sem recompilar: o instalador da release é exatamente o arquivo testado
+# (mesmo SHA-256). Só roda manualmente, com autorização do dono do projeto.
+name: Publicar candidata validada
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_compilacao:
+        description: 'ID da execução do "Montar e publicar" com o instalador validado'
+        required: true
+      versao:
+        description: 'Versão (ex.: 0.1.46) — tem de ser a mesma do artefato instalador-<versao>'
+        required: true
+      sha256:
+        description: 'SHA-256 esperado do AnalisadorCS2-Setup-<versao>.exe (conferido antes de publicar)'
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador-${{ github.event.inputs.versao }}
+          run-id: ${{ github.event.inputs.run_compilacao }}
+          github-token: ${{ github.token }}
+          path: inst
+      - name: Conferir o SHA-256 e o commit
+        run: |
+          f="inst/AnalisadorCS2-Setup-${{ github.event.inputs.versao }}.exe"
+          h=$(sha256sum "$f" | cut -d' ' -f1)
+          echo "sha256 = $h"; cat inst/manifesto.txt
+          [[ "$h" == "${{ github.event.inputs.sha256 }}" ]] || { echo "SHA-256 diferente do validado"; exit 1; }
+          cp "$f" inst/AnalisadorCS2-Setup.exe
+          echo "COMMIT=$(grep '^commit:' inst/manifesto.txt | cut -d' ' -f2)" >> "$GITHUB_ENV"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.event.inputs.versao }}
+          name: Analisador CS2 ${{ github.event.inputs.versao }}
+          target_commitish: ${{ env.COMMIT }}
+          files: |
+            inst/AnalisadorCS2-Setup-${{ github.event.inputs.versao }}.exe
+            inst/AnalisadorCS2-Setup.exe
+          body_path: NOVIDADES.md

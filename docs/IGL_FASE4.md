@@ -151,6 +151,9 @@ reprocessado); a reanálise seletiva de uma partida já existe pelo Início e pa
 - Decisões continuam sem avaliação de qualidade (sem rubrica validada): só a memória tem indicadores objetivos.
 
 ## 11. Motor espacial — rodada de consolidação (`app/igl/navegavel.py`)
+Detalhes completos, limites e a investigação da malha de navegação: [`IGL_GEOMETRIA.md`](IGL_GEOMETRIA.md).
+Revisão assistida das regiões (aprovar/corrigir/rejeitar/depois): `app/igl/validacao.py`, Mapa › Regiões ›
+"Revisão assistida".
 - **Dados reais disponíveis offline**: separação oficial de andares nos metadados de radar do jogo (`verticalsections`:
   Nuke, Train, Vertigo); altura gravada nas demos novas; posições observadas nas suas demos.
 - **Não disponível**: a malha de navegação do jogo (.nav) não está nos dados do programa e não é baixada.

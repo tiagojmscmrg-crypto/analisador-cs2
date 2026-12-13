@@ -28,20 +28,23 @@ ARQS = {  # nome lógico -> caminho relativo na pasta de dados
     'sessoes': 'academy/sessoes.json',
     'guiados': 'academy/guiados.json',
     'padroes_cls': 'padroes/classificacao.json',
+    'aval_alternativas': 'academy/avaliacao_alternativas.json',
+    'revisao_regioes': 'regioes/revisao.json',
 }
 RADARES = ['de_mirage', 'de_dust2', 'de_nuke', 'de_nuke_lower', 'de_inferno', 'de_ancient', 'de_anubis', 'de_overpass', 'de_train', 'de_train_lower',
            'de_vertigo', 'de_vertigo_lower', 'de_cache']
 for _r in RADARES:   # regiões táticas de cada mapa (Fase 4)
     ARQS['regioes:' + _r] = f'regioes/{_r}.json'
-LISTAS = ('tentativas', 'exercicios', 'revisoes', 'memoria', 'sessoes', 'guiados')   # listas de itens com "id": entram só os ids novos
+LISTAS = ('tentativas', 'exercicios', 'revisoes', 'memoria', 'sessoes', 'guiados', 'aval_alternativas', 'revisao_regioes')   # listas de itens com "id": entram só os ids novos
 PADRAO = {'config': None, 'estrategias': [], 'excluidas': [], 'rounds': {}, 'rounds_pendentes': {}, 'funcoes': {}, 'tentativas': [], 'exercicios': [],
-          'revisoes': [], 'memoria': [], 'sessoes': [], 'guiados': [], 'padroes_cls': {}}
+          'revisoes': [], 'memoria': [], 'sessoes': [], 'guiados': [], 'padroes_cls': {}, 'aval_alternativas': [], 'revisao_regioes': []}
 PADRAO.update({'regioes:' + _r: None for _r in RADARES})
 ROTULO = {'config': 'Configurações do IGL', 'estrategias': 'Estratégias do Playbook (com versões)', 'excluidas': 'Lixeira do Playbook',
           'rounds': 'Rounds ligados a estratégias', 'funcoes': 'Funções definidas por você', 'tentativas': 'Academy: tentativas e favoritos',
           'exercicios': 'Academy: exercícios', 'revisoes': 'Academy: revisão espaçada', 'memoria': 'Academy: memória tática',
           'sessoes': 'Academy: sessões', 'guiados': 'Academy: rounds guiados', 'padroes_cls': 'Padrões: classificações manuais',
-          'regioes': 'Regiões táticas dos mapas'}
+          'regioes': 'Regiões táticas dos mapas', 'aval_alternativas': 'Academy: sua avaliação das alternativas',
+          'revisao_regioes': 'Revisão das regiões'}
 
 
 def _le(pasta, nome):

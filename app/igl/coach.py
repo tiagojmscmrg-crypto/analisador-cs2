@@ -15,6 +15,7 @@ from . import academy as ac
 from . import academy2 as a2
 
 TIPOS = dict(fato='Fato observado', calculo='Valor calculado', interpretacao='Interpretação', hipotese='Hipótese', recomendacao='Recomendação')
+COMPRA = dict(pistol='pistol', eco='eco', semi='half buy', force='force buy', full='full buy')
 PROVEDORES = {'nenhum': None}   # ex.: 'local': função(prompt) -> texto. Registrado só por configuração explícita.
 
 
@@ -57,36 +58,35 @@ def analisar(pasta, partidas, tid):
     rev = ac.revelacao(pasta, partidas, t) if k is not None else dict(disponivel=False, motivo='demo ausente neste PC')
     secoes = {}
 
-    # estado conhecido no instante
-    est = []
+    # resumo da situação e informações disponíveis
+    resumo, info = [], []
     if sit:
-        est.append(I.item('fato', f"{sit['vivos'][0]} x {sit['vivos'][1]} jogadores vivos, relógio {sit['relogio_txt']}", _ref('demo', 'vivos', sit['vivos'], **loc), _ref('demo', 'relogio', sit['relogio_txt'], **loc)))
-        if sit.get('placar_corte'):
-            est.append(I.item('fato', f"Placar {sit['placar_corte']}", _ref('demo', 'placar', sit['placar_corte'], **loc)))
         advs = [a for a in sit.get('adversarios') or [] if a['vivo']]
         vis = [a['rotulo'] for a in advs if a['conhecimento'] == 'visto agora']
-        ult = [f"{a['rotulo']} (há {a['idade_s']} s)" for a in advs if a['conhecimento'] == 'última posição vista']
+        ult = [f"{a['rotulo']} (visto há {str(a['idade_s']).replace('.', ',')} s)" for a in advs if a['conhecimento'] == 'última posição vista']
         sem = [a['rotulo'] for a in advs if a['conhecimento'] == 'desconhecido']
-        est.append(I.item('fato', f"Informação do time: vistos agora {', '.join(vis) or 'nenhum'}; última posição {', '.join(ult) or 'nenhuma'}; sem informação {', '.join(sem) or 'nenhum'}",
-                          _ref('demo', 'neblina (visibilidade pelo time)', **loc)))
-        if sit.get('compra_time'):
-            est.append(I.item('fato', f"Compra do time: {sit['compra_time']}", _ref('demo', 'economia no fim da compra', sit['compra_time'], **loc)))
         c4 = sit.get('c4') or {}
-        est.append(I.item('fato', 'C4 plantada' + (f" no {c4.get('site')}" if c4.get('site') else '') if c4.get('plantada') else 'C4 não plantada', _ref('demo', 'c4', **loc)))
+        c4t = ('C4 plantada' + (f" no {c4.get('site')}" if c4.get('site') else '')) if c4.get('plantada') else 'C4 não plantada'
+        resumo.append(I.item('fato', f"Seu time ({sit['lado']}) estava {sit['vivos'][0]} contra {sit['vivos'][1]}, com o relógio em {sit['relogio_txt']}"
+                                     + (f" e placar {sit['placar_corte']}" if sit.get('placar_corte') else '') + f"; {c4t}.",
+                             _ref('demo', 'vivos', sit['vivos'], **loc), _ref('demo', 'relogio', sit['relogio_txt'], **loc), _ref('demo', 'placar', sit.get('placar_corte'), **loc), _ref('demo', 'c4', **loc)))
+        info.append(I.item('fato', 'Adversários vistos naquele instante: ' + (', '.join(vis) or 'nenhum') + '.', _ref('demo', 'neblina (visibilidade pelo time)', **loc)))
+        info.append(I.item('fato', 'Última posição conhecida: ' + (', '.join(ult) or 'nenhuma') + '.', _ref('demo', 'neblina (última visão)', **loc)))
+        info.append(I.item('fato', 'Sem nenhuma informação: ' + (', '.join(sem) or 'nenhum') + '.', _ref('demo', 'neblina', **loc)))
+        if sit.get('compra_time'):
+            info.append(I.item('fato', f"Compra do seu time no round: {COMPRA.get(sit['compra_time'], sit['compra_time'])}.", _ref('demo', 'economia no fim do tempo de compra', sit['compra_time'], **loc)))
     else:
-        est.append(I.item('fato', 'Dados insuficientes: o estado do corte não foi guardado nesta tentativa.'))
-    secoes['estado'] = est
+        resumo.append(I.item('fato', 'Dados insuficientes: o estado do instante da decisão não pôde ser montado (demo ausente neste PC).'))
+    secoes['resumo'], secoes['informacoes'] = resumo, info
 
-    # decisão do usuário
-    dec = [I.item('fato', f"Decisão registrada: {resp.get('opcao_texto') or resp.get('outra') or '—'}", _ref('resposta', 'opcao', resp.get('opcao')))]
-    if resp.get('justificativa'):
-        dec.append(I.item('fato', f"Justificativa: {resp['justificativa']}", _ref('resposta', 'justificativa')))
-    dec.append(I.item('fato', f"Confiança: {str(resp['confianca']) + '%' if resp.get('confianca') else 'não informada'}", _ref('resposta', 'confianca', resp.get('confianca'))))
+    # decisão, justificativa e confiança — o que você registrou
+    secoes['decisao'] = [I.item('fato', f"Você escolheu: {resp.get('opcao_texto') or resp.get('outra') or 'nenhuma alternativa'}" + ('.' if not resp.get('expirou') else ' (fora do tempo).'), _ref('resposta', 'opcao', resp.get('opcao')))]
     tp = t.get('tempos') or {}
     if resp.get('tempo_resposta_s') is not None:
-        dec.append(I.item('calculo', f"Tempo até a primeira escolha: {resp['tempo_resposta_s']} s" + (f"; alterações: {tp.get('alteracoes')}" if tp.get('alteracoes') is not None else '') + (' (fora do tempo)' if resp.get('expirou') else ''),
-                          _ref('resposta', 'tempo_resposta_s', resp['tempo_resposta_s']), _ref('servidor', 'tempos', tp.get('decisao_definitiva_s')), regra='relógio monotônico da tela, desde que o exercício ficou utilizável'))
-    secoes['decisao'] = dec
+        secoes['decisao'].append(I.item('calculo', f"Primeira escolha em {str(resp['tempo_resposta_s']).replace('.', ',')} s" + (f", com {tp['alteracoes']} alteração(ões) depois" if tp.get('alteracoes') else '') + '.',
+                                        _ref('resposta', 'tempo_resposta_s', resp['tempo_resposta_s']), _ref('servidor', 'tempos.decisao_definitiva_s', tp.get('decisao_definitiva_s')), regra='relógio monotônico da tela, desde que o exercício ficou utilizável'))
+    secoes['justificativa'] = [I.item('fato', f"“{resp['justificativa']}”", _ref('resposta', 'justificativa'))] if resp.get('justificativa') else [I.item('fato', 'Você não escreveu justificativa.', _ref('resposta', 'justificativa', ''))]
+    secoes['confianca'] = [I.item('fato', f"Você marcou {resp['confianca']}% de confiança." if resp.get('confianca') else 'Você não marcou a confiança.', _ref('resposta', 'confianca', resp.get('confianca')))]
 
     seq, mud, evid, perg, rec, interp, hip = [], [], [], [], [], [], []
     if not rev.get('disponivel'):
@@ -94,17 +94,17 @@ def analisar(pasta, partidas, tid):
     else:
         for pz in rev.get('periodos') or []:
             if pz['eventos']:
-                seq.append(I.item('fato', f"{pz['nome']}: " + '; '.join(f"+{e['depois_s']} s {e['texto']}" for e in pz['eventos'][:6]) + f" (vivos ao fim {pz['vivos_ao_fim'][0]}x{pz['vivos_ao_fim'][1]})",
+                seq.append(I.item('fato', f"{pz['nome']}: {len(pz['eventos'])} evento(s); ao fim, {pz['vivos_ao_fim'][0]} contra {pz['vivos_ao_fim'][1]}.",
                                   *[_ref('demo', e['tipo'], partida=k, r=r, t=e['t']) for e in pz['eventos'][:6]]))
-        seq.append(I.item('fato', f"Resultado: {'vitória' if rev['ganhou'] else 'derrota'} ({rev['motivo']})", _ref('demo', 'fim do round', partida=k, r=r)))
+        seq.append(I.item('fato', f"O round terminou em {'vitória' if rev['ganhou'] else 'derrota'} do seu time ({rev['motivo']}).", _ref('demo', 'fim do round', partida=k, r=r)))
         comp = {c['janela']: c for c in rev.get('comparativo') or []}
         c10 = comp.get(10)
         if c10:
             a, b = c10['corte'], c10['fim']
-            mud.append(I.item('calculo', f"Do corte até +10 s: {a['situacao']} → {b['situacao']}, vida somada dos aliados {a['hp_aliados']} → {b['hp_aliados']}, utilitárias {a['utilitarias_aliados']} → {b['utilitarias_aliados']}, adversários já vistos {a['adversarios_conhecidos']} → {b['adversarios_conhecidos']}",
+            mud.append(I.item('calculo', f"Nos 10 s seguintes: {a['vivos'][0]} contra {a['vivos'][1]} virou {b['vivos'][0]} contra {b['vivos'][1]}; a vida somada do seu time foi de {a['hp_aliados']} para {b['hp_aliados']}, as utilitárias de {a['utilitarias_aliados']} para {b['utilitarias_aliados']}, e o time passou a ter visto {b['adversarios_conhecidos']} adversário(s) (antes, {a['adversarios_conhecidos']}).",
                               _ref('calculo', 'comparativo[10 s]', partida=k, r=r, t=tc), regra='estado no corte × estado 10 s depois (ou no fim do round)'))
             if c10['abates_meu'] + c10['abates_adv'] >= 3:
-                interp.append(I.item('interpretacao', f"Momento de alta volatilidade: {c10['abates_meu'] + c10['abates_adv']} abates nos 10 s seguintes ao corte.", _ref('calculo', 'comparativo[10 s].abates'), regra='3 ou mais abates em 10 s'))
+                interp.append(I.item('interpretacao', f"Leitura por regra: foi um momento de muita troca de abates ({c10['abates_meu'] + c10['abates_adv']} em 10 s). Isso não diz se a decisão era boa.", _ref('calculo', 'comparativo[10 s].abates'), regra='3 ou mais abates em 10 s'))
             va, vb = a['vivos'], b['vivos']
             if va[0] > va[1] and vb[0] <= vb[1]:
                 mud.append(I.item('calculo', f"A vantagem numérica do seu time ({a['situacao']}) não estava mais lá 10 s depois ({b['situacao']}).", _ref('calculo', 'comparativo[10 s].vivos')))
@@ -112,10 +112,10 @@ def analisar(pasta, partidas, tid):
             if va[0] < va[1] and vb[0] >= vb[1]:
                 mud.append(I.item('calculo', f"O seu time saiu da desvantagem ({a['situacao']} → {b['situacao']}) em 10 s.", _ref('calculo', 'comparativo[10 s].vivos')))
         for e in (rev.get('eventos_pos') or [])[:12]:
-            evid.append(I.item('fato', f"+{e['depois_s']} s ({e['relogio']}): {e['texto']}", _ref('demo', e['tipo'], partida=k, r=r, t=e['t'])))
+            evid.append(I.item('fato', f"+{str(e['depois_s']).replace('.', ',')} s ({e['relogio']}): {e['texto']}", _ref('demo', e['tipo'], partida=k, r=r, t=e['t'])))
         info10 = [e for e in rev.get('novas_informacoes') or [] if e['t'] - tc <= 10]
         if info10:
-            perg.append(I.item('hipotese', f"A informação que surgiu aos +{round(info10[0]['t'] - tc, 1)} s ({info10[0]['texto']}) mudaria a sua decisão?", _ref('demo', 'neblina', partida=k, r=r, t=info10[0]['t'])))
+            perg.append(I.item('hipotese', f"A informação que surgiu aos +{str(round(info10[0]['t'] - tc, 1)).replace('.', ',')} s ({info10[0]['texto']}) mudaria a sua decisão?", _ref('demo', 'neblina', partida=k, r=r, t=info10[0]['t'])))
         if rev.get('coincide') is False:
             perg.append(I.item('hipotese', 'O time fez diferente de você logo depois do corte. Que informação ele tinha ou que plano seguia?', _ref('calculo', 'comparação dentro do horizonte de 20 s')))
         if rev.get('acao_t_depois') is not None and rev['acao_t_depois'] > ac.HORIZONTE:
@@ -133,17 +133,27 @@ def analisar(pasta, partidas, tid):
         mesmos = [x for x in hist if (x.get('contexto') or {}).get('lado') == sit['lado'] and ((x.get('contexto') or {}).get('vivos') or [0, 0])[0] - ((x.get('contexto') or {}).get('vivos') or [0, 0])[1] == v[0] - v[1]]
         if len(mesmos) >= 2:
             rec.append(I.item('recomendacao', f"Você marcou \"mudaria\" ou \"preciso estudar\" em {len(mesmos)} situações parecidas ({sit['lado']}, diferença {v[0] - v[1]:+d}). Use \"Treinar dificuldades\".", _ref('historico', 'reflexões', len(mesmos))))
-    lim = [I.item('fato', 'Sem paredes, linha de visão nem altura nos dados: "observado" e posições por região são aproximações.'),
+    lim = [I.item('fato', 'Os dados não têm paredes nem linha de visão; a altura só existe em demos novas e não é usada aqui. Posições por região são aproximações.'),
            I.item('fato', 'As regiões automáticas são propostas geométricas, não limites validados.'),
            I.item('fato', 'Não há rubrica validada para dizer qual decisão era melhor; nada aqui é nota.'),
            I.item('fato', 'A sequência da demo é histórica: não mostra o que aconteceria com a sua escolha.')]
     if not rev.get('disponivel'):
         lim.append(I.item('fato', 'Replay indisponível: sequência, mudanças e evidências ficaram vazias.'))
-    secoes.update(sequencia=seq or [I.item('fato', 'Sem eventos depois do corte.')], mudancas=mud or [I.item('fato', 'Dados insuficientes para medir mudanças.')],
-                  evidencias=evid, interpretacoes=interp, hipoteses=hip, perguntas=perg, recomendacoes=rec, limitacoes=lim)
-    an = dict(id=tid, versao='coach-0', secoes=secoes, titulos=dict(estado='Estado conhecido no instante', decisao='Decisão do usuário', sequencia='Sequência histórica', mudancas='Mudanças observadas',
-                                                                   evidencias='Evidências', interpretacoes='Interpretações (por regra)', hipoteses='Hipóteses', perguntas='Perguntas de reflexão',
-                                                                   recomendacoes='Recomendações de estudo', limitacoes='Limitações'),
+    # aprendizado: a sua reflexão (se existir) e sugestões de estudo ligadas aos dados
+    apr = []
+    r2 = t.get('reflexao2') or {}
+    if r2.get('aprendi'):
+        apr.append(I.item('fato', f"Você anotou que aprendeu: “{r2['aprendi']}”", _ref('reflexão', 'aprendi')))
+    if r2.get('farei'):
+        apr.append(I.item('fato', f"E que fará diferente: “{r2['farei']}”", _ref('reflexão', 'farei')))
+    apr += rec
+    if not apr:
+        apr.append(I.item('fato', 'Ainda sem aprendizado registrado: use a Reflexão em Aprendizado.', _ref('reflexão', 'aprendi', '')))
+    secoes.update(evidencias=(evid or []) + seq, alteracoes=(mud or [I.item('fato', 'Dados insuficientes para medir mudanças.')]) + interp + hip,
+                  perguntas=perg, aprendizado=apr, limitacoes=lim)
+    an = dict(id=tid, versao='coach-1', secoes=secoes, titulos=dict(resumo='Resumo da situação', informacoes='Informações disponíveis', decisao='Decisão registrada', justificativa='Justificativa',
+                                                                   confianca='Confiança', evidencias='Evidências observadas', alteracoes='O que mudou depois', perguntas='Perguntas de reflexão',
+                                                                   aprendizado='Aprendizado', limitacoes='Limitações'),
               tipos=TIPOS,
               aviso='Análise determinística: cada item mostra de onde veio. Não há nota estratégica.', llm=dict(provedor='nenhum', disponivel=False))
     return an
