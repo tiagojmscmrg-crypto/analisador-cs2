@@ -39,7 +39,7 @@ def main():
         import json as _j
         for u in ['api/igl', 'api/igl/config', 'api/igl/playbook', 'api/igl/academy/historico', 'api/igl/academy/partidas', 'api/igl/backup',
                   'api/igl/academy2/opcoes', 'api/igl/academy2/evolucao', 'api/igl/mapa/partidas', 'api/igl/regioes?radar=de_mirage',
-                  'api/igl/mapa/calor?camada=lista', 'api/igl/navegavel/andares?radar=de_nuke']:
+                  'api/igl/mapa/calor?camada=lista', 'api/igl/navegavel/andares?radar=de_nuke', 'api/igl/validacao/alternativas']:
             with urllib.request.urlopen(url + u, timeout=60) as r:
                 d = _j.loads(r.read())
                 assert not (isinstance(d, dict) and d.get('erro')), f'{u}: {d.get("erro")}'

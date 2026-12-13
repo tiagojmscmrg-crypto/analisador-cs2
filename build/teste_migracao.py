@@ -76,7 +76,12 @@ def semeia_academy(pasta):
     A('POST', 'academy/responder', {'id': e['id'], 'opcao': e['opcoes'][0]['id'], 'justificativa': 'sintética', 'confianca': 60})
     A('POST', 'academy/favorito', {'id': e['id'], 'valor': True})
     A('POST', 'academy/reflexao', {'id': e['id'], 'texto': 'reflexão sintética'})
-    print('semeado Academy')
+    if any(o.get('id') for o in e['opcoes']) and hasattr(igl, 'api'):
+        A('POST', 'validacao/alternativa', {'tentativa': e['id'], 'opcao': e['opcoes'][0]['id'], 'marca': 'adequada', 'obs': 'sintética'})
+        rv = A('GET', 'validacao/regioes')
+        if rv.get('pendentes'):
+            A('POST', 'validacao/regiao', {'radar': 'de_mirage', 'id': rv['pendentes'][0], 'acao': 'aprovar'})
+    print('semeado Academy e validação assistida')
 
 
 def _arquivos(pasta):

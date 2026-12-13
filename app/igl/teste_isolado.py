@@ -41,7 +41,7 @@ def restauracao(base):
     falhas = []
     if not r.get('ok'):
         falhas.append(f"restaurar: {r.get('erro')}")
-    for k in ('estrategias', 'excluidas', 'rounds', 'funcoes', 'tentativas', 'exercicios', 'config'):
+    for k in ('estrategias', 'excluidas', 'rounds', 'funcoes', 'tentativas', 'exercicios', 'config', 'aval_alternativas', 'revisao_regioes'):
         if _canon(antes.get(k)) != _canon(depois.get(k)):
             falhas.append(f'{k}: diferente depois de restaurar')
     print(f"TESTE RESTAURACAO perfil apagado: estrategias={len(vazio.get('estrategias') or [])} | restaurado: estrategias={len(depois.get('estrategias') or [])} "
