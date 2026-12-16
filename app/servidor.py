@@ -336,6 +336,14 @@ class H(BaseHTTPRequestHandler):
             if isinstance(d, str):
                 return self._arquivo(d)
             return self._env(200, d)
+        if p.startswith('/api/synq/'):  # SYNQ: adaptadores da Central pessoal (contrato estável para a interface)
+            from . import synq
+            try:
+                return self._env(200, synq.api('GET', p[len('/api/synq/'):], urllib.parse.parse_qs(u.query), None, config.pasta_dados(), config.ler().get('steam_id', '')))
+            except Exception as e:
+                import traceback
+                traceback.print_exc()
+                return self._env(200, dict(erro=f'Não foi possível: {e}'))
         if p.startswith('/api/igl/'):  # IGL: configurações, playbook, snapshots
             from . import igl
             try:

@@ -47,6 +47,10 @@ jobs:
         run: python tests/test_espacial_nav.py
       - name: Validação assistida (regiões e alternativas)
         run: python tests/test_validacao.py
+      - name: SYNQ — adaptadores da Central pessoal
+        run: python tests/test_synq.py
+      - name: SYNQ — navegação, Central e Replay na tela
+        run: python tests/test_synq_tela.py
       - name: Fase 4 e Academy 2.0 (regiões, controle, calor, padrões, ritmo, seleção sem pistas, memória, guiado, backup)
         run: python tests/test_fase4.py
       - name: Validação com partidas reais (só roda no PC com os dados)
