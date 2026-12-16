@@ -33,6 +33,14 @@
 - Alternativas redundantes ("Manter as posições" × "Manter o plano atual").
 - Tabela da revelação estourava a coluna a 1920 px (corrigido antes da entrega).
 
+## Corrigidos antes da publicação da 0.1.46 (rc da revisão final)
+- O painel de abates mostrava só os 6 últimos (`slice(-6)`), sem nenhum aviso: na partida #10 R9 a 1:18 havia 7 abates
+  e o abate de antes do corte (1:37, Aliado 5 → Adversário 2) sumia. O dado sempre esteve no servidor. Agora a lista é
+  completa, em ordem, com separador "instante da decisão", rolagem quando não cabe, dica "role para ver os anteriores"
+  e posição no abate mais recente. O teste visual antigo também tinha o limite de 6 embutido e foi corrigido.
+- Celular: a descrição "Continuação histórica da demo, dentro do Academy" era cortada com reticências; agora quebra a
+  linha (nenhum texto de instrução usa reticências).
+
 ## Corrigidos na consolidação final da 0.1.46
 - Continuação histórica mostrava "Nenhum abate até aqui" com jogadores já eliminados (o killfeed era zerado ao entrar na
   continuação).

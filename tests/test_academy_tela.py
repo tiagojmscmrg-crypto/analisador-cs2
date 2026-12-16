@@ -207,12 +207,19 @@ def main():
                     FEED = """()=>{const S=IGLAcademy.estado; const C=S.pl.cont[S.pl.persp]; const q=C.quadros[S.pl.i];
                       const h=[...document.querySelectorAll('#ac-im .aci-feed b')].map(b=>b.textContent); const n=q.n_abates;
                       const esperado = n ? `Abates até aqui (${n})` : 'Nenhum abate até aqui';
-                      return {ok: h.length>0 && h.every(t=>t===esperado), h, esperado, mortos: 10-q.vivos[0]-q.vivos[1], n}}"""
+                      // todos os abates listados (nenhum corte), na ordem do servidor, inclusive os anteriores ao corte
+                      const lis=[...document.querySelectorAll('#ac-im .aci-esq .aci-feed-l li:not(.aci-feed-sep)')].map(l=>l.textContent);
+                      const exp=C.abates.slice(0,n).map(x=>`${x.relogio} · ${x.matador} → ${x.vitima}${x.troca?' (troca)':''}`);
+                      const antes=C.abates.slice(0,n).filter(x=>x.t_rel<0).length;
+                      return {ok: h.length>0 && h.every(t=>t===esperado) && JSON.stringify(lis)===JSON.stringify(exp), h, esperado, lis:lis.length, antes,
+                              mortos: 10-q.vivos[0]-q.vivos[1], n}}"""
                     def confere_feed(onde):
                         r = pg.evaluate(FEED)
                         if not r['ok'] or r['n'] != r['mortos']:
                             falhas.append(f'[{larg}] killfeed errado ({onde}): {r}')
                     confere_feed('início da continuação')
+                    if pg.evaluate(FEED)['antes'] < 1:
+                        falhas.append(f'[{larg}] abates anteriores ao corte não aparecem na continuação')
                     pg.evaluate("()=>{const s=document.querySelector('#ac-im .aci-sl2'); s.value=s.max; s.dispatchEvent(new Event('input'))}")
                     pg.wait_for_timeout(200)
                     confere_feed('fim do round')

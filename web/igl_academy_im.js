@@ -174,8 +174,24 @@
     let ab = Array.isArray(base.abates) ? base.abates : null;
     const f = el('div', 'aci-feed'); f.append(el('b', null, ab == null ? 'Histórico de abates indisponível neste instante' : ab.length ? `Abates até aqui (${ab.length})` : 'Nenhum abate até aqui'));
     if (ab == null) ab = [];
-    ab.slice(-6).forEach((x) => f.append(el('span', null, `${x.relogio} · ${x.matador} → ${x.vitima}${x.troca ? ' (troca)' : ''}`)));
+    // lista completa (sem corte), em ordem; rola quando não cabe e fica no abate mais recente
+    const L = el('ol', 'aci-feed-l'); L.tabIndex = 0; L.setAttribute('aria-label', `Todos os abates até este instante (${ab.length})`);
+    let marcou = false;
+    ab.forEach((x) => {
+      if (F.cont && !marcou && x.t_rel != null && x.t_rel >= 0) { marcou = true; L.append(el('li', 'aci-feed-sep', '— instante da decisão —')); }
+      L.append(el('li', x.t_rel != null && x.t_rel < 0 ? 'antes' : '', `${x.relogio} · ${x.matador} → ${x.vitima}${x.troca ? ' (troca)' : ''}`));
+    });
+    if (ab.length) f.append(L);
     inf.append(f);
+    // fica no abate mais recente; a dica aparece sempre que a lista não cabe (inclusive quando o painel do celular é aberto)
+    const ajusta = () => {
+      if (!L.isConnected || !L.clientHeight) return;
+      const rola = L.scrollHeight > L.clientHeight + 1;
+      if (rola && !L.classList.contains('rola')) { L.classList.add('rola'); f.querySelector('b').append(el('span', 'aci-feed-dica', ' · role para ver os anteriores')); }
+      L.scrollTop = L.scrollHeight;
+    };
+    requestAnimationFrame(() => requestAnimationFrame(ajusta));
+    if (window.ResizeObserver) new ResizeObserver(ajusta).observe(L);
     w.append(inf);
     return w;
   }
@@ -711,7 +727,7 @@
   function controlesCont(w) {
     const P = pl(); const C = contAtual();
     const bt = (t, fn, d, cls) => { const b = el('button', 'aci-b ' + (cls || ''), t); b.type = 'button'; b.onclick = fn; if (d) { b.title = d; b.setAttribute('aria-label', d); } return b; };
-    if (!P.ativo) { w.append(bt('▶ Assistir a continuação', () => { P.ativo = true; carregaCont(() => { atualizaQuadro(); }); }, 'Assistir o que aconteceu depois do corte aqui mesmo', 'forte'), el('span', 'aci-inst', 'Continuação histórica da demo, dentro do Academy')); return; }
+    if (!P.ativo) { w.append(bt('▶ Assistir a continuação', () => { P.ativo = true; carregaCont(() => { atualizaQuadro(); }); }, 'Assistir o que aconteceu depois do corte aqui mesmo', 'forte'), el('span', 'aci-inst aci-inst-q', 'Continuação histórica da demo, dentro do Academy')); return; }
     if (!C) { w.append(el('span', 'aci-inst', P.erro || 'Carregando a continuação…')); return; }
     const n = C.quadros.length - 1;
     w.append(bt('⟲', () => { pararRev(); P.play = false; P.i = 0; atualizaQuadro(); }, 'Voltar ao instante da decisão'),

@@ -122,6 +122,10 @@ tinham acontecido (mesma regra dos vivos: antes do instante do quadro). Avançar
 perspectiva e reiniciar recalculam pelo quadro. Sem dados (tentativa antiga), a tela diz "Histórico de abates
 indisponível neste instante". Teste de regressão: `test_continuacao_killfeed_acumulado_por_quadro` + tela.
 
+**Lista de abates completa.** Sem limite de quantidade: todos os abates até o quadro, em ordem, os anteriores ao
+corte em cinza e separados pela linha "instante da decisão" (só na continuação). Quando não cabe, a lista rola, ganha
+a dica "role para ver os anteriores" e fica posicionada no mais recente (também ao abrir o painel no celular).
+
 **Player da continuação (só depois da resposta).** "Assistir a continuação" carrega `academy2/continuacao`, que o
 servidor recusa para tentativa aberta. Reproduzir/pausar, 0,25/0,5/1/2x, quadro a quadro, período (0–5, 5–10, 10–20,
 20–40, 40+), repetir o período, voltar ao instante da decisão, marcas de abates/plant/informação na linha do tempo, e

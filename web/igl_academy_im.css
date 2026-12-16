@@ -261,3 +261,13 @@ body.ac-imersivo{overflow:hidden}
 .aci-val-b{display:flex;gap:4px;flex-wrap:wrap}
 .aci-val-o{background:#0E1114;color:#E8EAED;border:1px solid #2A3542;padding:4px 6px;font-size:13px;width:100%;box-sizing:border-box}
 .aci-val-sug{display:flex;flex-direction:column;gap:4px;margin:8px 0}.aci-val-sug .ac-b{align-self:flex-start}
+/* killfeed completo com rolagem (antes: só os 6 últimos, sem aviso) */
+.aci-feed-l{list-style:none;margin:2px 0 0;padding:0 4px 0 0;max-height:min(30vh,220px);overflow-y:auto;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin}
+.aci-feed-l li{white-space:normal;overflow-wrap:anywhere}
+.aci-feed-l li.antes{color:#8C96A1}
+.aci-feed-l .aci-feed-sep{color:#F2C14E;font-size:11px;text-align:center;letter-spacing:.04em}
+.aci-feed-l:focus-visible{outline:2px solid #F2C14E}
+/* textos de instrução quebram linha em vez de reticências (nada escondido) */
+.aci-inst{white-space:normal;overflow:visible;text-overflow:clip}
+.aci-feed-l.rola{border-top:1px dashed #3A4552;padding-top:2px;mask-image:linear-gradient(to bottom,transparent 0,#000 18px)}
+.aci-feed-dica{font-weight:400;color:#F2C14E;font-size:12px}

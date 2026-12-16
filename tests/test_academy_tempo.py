@@ -172,6 +172,17 @@ def test_continuacao_killfeed_acumulado_por_quadro():
             assert fr[15.0] == 2 and fr[15.5] == 3, 'abate exatamente no instante do quadro só conta depois (regra dos vivos)'
 
 
+def test_killfeed_da_tela_nao_corta_a_lista():
+    """Regressão: o painel mostrava só os 6 últimos abates (slice(-6)) sem avisar. A lista tem de ser completa, com rolagem."""
+    import re
+    js = open(os.path.join(os.path.dirname(__file__), '..', 'web', 'igl_academy_im.js'), encoding='utf-8').read()
+    trecho = js[js.index("const f = el('div', 'aci-feed')"):js.index("inf.append(f);")]
+    assert not re.search(r'ab\.slice\(\s*-', trecho), 'killfeed não pode cortar a lista'
+    assert 'ab.forEach' in trecho and 'aci-feed-l' in trecho
+    css = open(os.path.join(os.path.dirname(__file__), '..', 'web', 'igl_academy_im.css'), encoding='utf-8').read()
+    assert re.search(r'\.aci-feed-l\{[^}]*overflow-y:auto', css), 'lista com rolagem'
+
+
 if __name__ == '__main__':
     n = 0
     for nome, f in list(globals().items()):
