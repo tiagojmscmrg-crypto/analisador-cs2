@@ -1,6 +1,16 @@
 # IGL — resultados de testes
 
-## Consolidação final da 0.1.46 (compilação final, não publicada)
+## Revisão antes da publicação da 0.1.46 (compilação 49696092984, commit 8a1f61c)
+- Evidência (partida #10 R9, 1:18): o servidor tinha 7 abates até o quadro (1 antes do corte: 1:37 Aliado 5 →
+  Adversário 2); a tela mostrava 6 (`slice(-6)`). Depois da correção: 7 itens + separador, em 1920, 360 e 844×390;
+  com a lista forçada a 40 px, a dica "role para ver os anteriores" aparece e a lista fica no mais recente.
+- `test_academy_tela` agora compara a lista inteira com a do servidor e exige ao menos um abate anterior ao corte;
+  `test_killfeed_da_tela_nao_corta_a_lista` (estático) impede voltar a cortar. Suítes: 34 + tela + tempo na tela +
+  cs_jogador ok; visual 14 tamanhos ok; CI 49696087333 ok.
+- Migração 49697091830 (Windows descartável): todas as etapas ok; 84 arquivos de `web/` idênticos ao commit.
+- SHA-256: `7b0b846d88ab8ede8469e671e7856a12797e928a47d1f94d0df0f807dbc1d09f` (49697088498).
+
+## Consolidação final da 0.1.46 (compilação de 13/12, substituída)
 - **Navegador**: `test_academy_tempo` 7/7 (novo: killfeed acumulado por quadro), `test_validacao` 2/2 (novo),
   `test_espacial_nav` 4/4, `test_academy` 3/3, `test_fase4` 16/16, `test_igl`, `test_igl_validacao`: 51 testes ok.
   `test_academy_tela` (preparação sem a situação; killfeed no início, fim, retrocesso, troca de perspectiva, período e

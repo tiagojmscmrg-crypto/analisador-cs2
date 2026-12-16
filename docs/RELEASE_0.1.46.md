@@ -2,17 +2,17 @@
 
 | Item | Valor |
 |---|---|
-| Versão | 0.1.46 (compilação final, **não publicada**) |
-| Commit do instalador | `67d35f1728a82b5ca73a191d04eca5dd16d0302f` |
-| Instalador | `AnalisadorCS2-Setup-0.1.46.exe` (91 221 678 bytes; cópia idêntica `AnalisadorCS2-Setup.exe`) |
-| SHA-256 | `82b83ff94eb68b45596925bf64cfbb8d6aecff9267f91293a45c078474183043` |
-| Compilação | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49058053465 (artefato `instalador-0.1.46`) |
-| Testes automáticos (CI) | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49058049683 |
-| Migração em Windows descartável | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49058711506 |
-| Conferência do SHA-256 | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49058744465 |
+| Versão | 0.1.46 (compilação final revisada, **não publicada**; substitui a compilação de 13/12, que tinha a lista de abates cortada) |
+| Commit do instalador | `8a1f61ce16f3a5c307606389c449a88c34923d22` |
+| Instalador | `AnalisadorCS2-Setup-0.1.46.exe` (91 202 896 bytes; cópia idêntica `AnalisadorCS2-Setup.exe`) |
+| SHA-256 | `7b0b846d88ab8ede8469e671e7856a12797e928a47d1f94d0df0f807dbc1d09f` |
+| Compilação | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49696092984 (artefato `instalador-0.1.46`) |
+| Testes automáticos (CI) | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49696087333 |
+| Migração em Windows descartável | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49697091830 |
+| Conferência do SHA-256 | https://github.com/tiagojmscmrg-crypto/analisador-cs2/actions/runs/49697088498 |
 
 **Como publicar quando você autorizar:** rodar o workflow "Publicar candidata validada" (`publicar.yml`) com
-`run_compilacao=49058053465`, `versao=0.1.46` e o SHA-256 acima. Ele baixa o arquivo testado, confere o SHA-256 e cria a
+`run_compilacao=49696092984`, `versao=0.1.46` e o SHA-256 acima. Ele baixa o arquivo testado, confere o SHA-256 e cria a
 release `v0.1.46` no commit do instalador — sem recompilar, então o arquivo publicado é exatamente o validado.
 Commits posteriores ao do instalador só mudam documentação e workflows de teste.
 
@@ -28,7 +28,7 @@ nas demos novas. Detalhes em NOVIDADES.md e docs/IGL_*.md.
 Compra lida no fim do tempo de compra; indicadores 5x4 "desde o início × conquistado"; economia comparada no mesmo
 instante; relógio com uma regra só (para cima); revisão anterior ao corte acompanhando o quadro; temporizador (início
 quando utilizável, travamento no limite, recarregar não zera); killfeed na continuação; abas cortadas no celular;
-barra lateral a 420 px; Academy reconhecendo a partida pela assinatura da demo.
+barra lateral a 420 px; lista de abates completa (antes cortava nos 6 últimos sem aviso); Academy reconhecendo a partida pela assinatura da demo.
 
 ## Limitações conhecidas (não impedem a publicação)
 - Sem rubrica validada: nenhuma nota, rating "Em calibração".

@@ -101,7 +101,7 @@ implementado, falta uso/validação com dados reais ou por você · **Em desenvo
 | Item | Estado | Observação |
 |---|---|---|
 | Altura (Z) nas distâncias | Pendente | dados gravados desde 0.1.46; precisa de demos reprocessadas |
-| Geometria navegável | Pendente — investigação | caminhos em IGL_GEOMETRIA.md §7 (awpy, `.nav` local com autorização) |
+| Geometria navegável | **Prioridade 1** — diagnóstico, arquitetura, riscos e critérios em IGL_GEOMETRIA_PLANO.md; PoC só na Mirage | aguarda aprovação da PoC |
 | Refinamento das regiões | Pendente — depende da sua revisão | revisão assistida pronta |
 | Cartões do Playbook (editor tático) com `cs_jogador.js` | Pendente | cartão de função existe; o editor ainda desenha marcadores próprios |
 | Replay 2D imersivo | Pendente | reaproveitar o modo imersivo do Academy |
