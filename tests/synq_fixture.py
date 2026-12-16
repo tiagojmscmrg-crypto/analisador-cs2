@@ -74,6 +74,11 @@ P2_KILLS = [dict(r=1, t=5.0, a='Você novo', v='Rival 1', valida=True), dict(r=1
 EX_KILLS = [dict(r=1, t=5.0 + i, a='Você', v='Rival 1', valida=True) for i in range(10)]
 
 
+def _grava(f, d):
+    with open(f, 'w', encoding='utf8') as fh:
+        json.dump(d, fh)
+
+
 def monta(base):
     from app.versao import DEB
     pasta = os.path.join(base, 'AnalisadorCS2')
@@ -83,12 +88,12 @@ def monta(base):
             (1, 'Mirage', 'de_mirage', '2-1', 'Vitória', P1_ROUNDS, P1_KILLS, 'Você', {}),
             (2, 'Dust2', 'de_dust2', '1-1', 'Empate', P2_ROUNDS, P2_KILLS, 'Você novo', {}),
             (901, 'Nuke', 'de_nuke', '1-0', 'Vitória', [dict(r=1, lado='CT', ganhou=True, motivo='t_killed', t_fim=30.0, plant='')], EX_KILLS, 'Você', {'exemplo': True})):
-        json.dump(_deb(k, nome, rounds, kills), open(os.path.join(pasta, 'rp', f'deb_{k}.json'), 'w'))
-        json.dump(_rp(k, radar, kills, rounds, nome), open(os.path.join(pasta, 'rp', f'rp_{k}.json'), 'w'))
+        _grava(os.path.join(pasta, 'rp', f'deb_{k}.json'), _deb(k, nome, rounds, kills))
+        _grava(os.path.join(pasta, 'rp', f'rp_{k}.json'), _rp(k, radar, kills, rounds, nome))
         linha = dict(partida=k, mapa=mapa, radar=radar, placar=placar, rounds=len(rounds), resultado=res, data=f'0{k % 9 + 1}/12', ano=2026,
                      ts=1767225600 + k, foco='Time A', adv='Time B', titulo='Time A x Time B', arquivo=f'sint{k}.dem')
         demos[f'sintetica-{k}'] = dict(k=k, pro=False, motor=1, estado='ok', deb=DEB, linha=linha, **extra)
-    json.dump({'demos': demos}, open(os.path.join(pasta, 'indice.json'), 'w'))
+    _grava(os.path.join(pasta, 'indice.json'), {'demos': demos})
     os.makedirs(os.path.join(base, 'demos'), exist_ok=True)
-    json.dump({'steam_id': EU, 'pasta_demos': os.path.join(base, 'demos')}, open(os.path.join(pasta, 'config.json'), 'w'))
+    _grava(os.path.join(pasta, 'config.json'), {'steam_id': EU, 'pasta_demos': os.path.join(base, 'demos')})
     return pasta

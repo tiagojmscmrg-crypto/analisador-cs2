@@ -7,7 +7,13 @@ Identificadores estáveis
 - jogador: SteamID64 (coluna `steamid` da tabela `placar` de cada partida). Nunca o nome visível nem a posição na
   lista. O nome só serve para ligar os eventos `kills_all` (que guardam nomes) ao SteamID dentro da MESMA partida;
   nomes repetidos numa partida tornam o jogador "ambíguo" e os eventos dele não são contados.
-- equipe: `meu` / `adversario`, relativa ao dono dos dados (coluna `time` da tabela `placar`, ou o foco da partida).
+- equipe: `meu` / `adversario`, relativa ao dono dos dados (coluna `time` da tabela `placar`, ou o foco da partida);
+  None quando não há como saber. Equipe desconhecida nunca é tratada como adversário.
+- Cobertura: quando os eventos não podem ser atribuídos ao SteamID (nome repetido, SteamID vazio/repetido, tabela
+  kills_all ausente), lado/resultado/plant são mantidos, mas abates/mortes ficam None com o motivo em `cobertura`;
+  os indicadores trazem `indisponivel` e esses rounds não entram em denominadores, casos nem médias.
+- Troca: um ALIADO da vítima abate o assassino em (0, 5] s. Abate póstumo da própria vítima (granada) não conta
+  (o aplicativo conta: 2 diferenças em 1461 mortes na cópia real); morte por aliado/mundo não se aplica.
 - round: número `r` da demo. Lado por round: o lado do time do dono (`rounds_deb.lado`), invertido para o adversário.
 
 Precisão e relógio
@@ -79,39 +85,84 @@ def lista_partidas(ix):
     return out
 
 
+COORD_MAX = 1024.0   # radar em pixels (0–1024); 0 é uma coordenada válida (borda), não "ausente"
+TOL_EVENTO = 0.05    # s; tolerância de tempo entre kills_all e replay_eventos (na cópia real a diferença medida é 0)
+SEM_COBERTURA = dict(
+    nome_repetido='nome repetido na partida: os eventos guardam nomes e não podem ser atribuídos a este SteamID',
+    sem_steamid='jogador sem SteamID no placar',
+    steamid_repetido='SteamID repetido no placar da partida',
+    sem_tabela='tabela de abates ausente nesta partida',
+    sem_nome='jogador sem nome no placar',
+)
+
+
 def jogadores(T, linha, meu_sid):
-    """[{id, nome, eu, equipe}] a partir do placar. `equipe` relativa ao dono dos dados."""
+    """[{id, nome, eu, equipe, ambiguo, id_problema}] a partir do placar. `equipe` relativa ao dono dos dados;
+    None quando não há como saber (nunca presumida como adversário)."""
     pl = _tab(T.get('placar'))
+    meu_sid = str(meu_sid or '')
     foco = (linha or {}).get('foco')
+    sids = [str(p.get('steamid') or '') for p in pl]
     meu_time = None
-    for p in pl:
-        if str(p.get('steamid')) == str(meu_sid) or _bool(p.get('eu')):
+    for p, sid in zip(pl, sids):
+        if (meu_sid and sid == meu_sid) or _bool(p.get('eu')):
             meu_time = p.get('time')
     out = []
-    for p in pl:
+    for p, sid in zip(pl, sids):
         t = p.get('time')
         if t in ('meu', 'inimigo'):
             eq = 'meu' if t == 'meu' else 'adversario'
-        elif meu_time is not None:
+        elif t not in (None, '') and meu_time not in (None, ''):
             eq = 'meu' if t == meu_time else 'adversario'
-        elif foco is not None:
+        elif t not in (None, '') and foco is not None:
             eq = 'meu' if t == foco else 'adversario'
         else:
             eq = None
-        sid = str(p.get('steamid') or '')
-        out.append(dict(id=sid, nome=p.get('nome'), eu=sid == str(meu_sid) or bool(_bool(p.get('eu'))), equipe=eq))
+        prob = 'sem_steamid' if not sid else ('steamid_repetido' if sids.count(sid) > 1 else None)
+        out.append(dict(id=sid, nome=p.get('nome'), eu=bool(meu_sid and sid == meu_sid) or bool(_bool(p.get('eu'))), equipe=eq, id_problema=prob))
     nomes = [p['nome'] for p in out]
     for p in out:
         p['ambiguo'] = nomes.count(p['nome']) > 1
     return out
 
 
+def selecionavel(j):
+    return bool(j and j['id'] and not j['id_problema'])
+
+
+def _equipes_por_nome(js):
+    """nome -> equipe quando o nome identifica uma única equipe conhecida; senão o nome fica fora (equipe desconhecida)."""
+    m = {}
+    for p in js:
+        m.setdefault(p['nome'], set()).add(p['equipe'])
+    return {n: next(iter(s)) for n, s in m.items() if len(s) == 1 and None not in s}
+
+
+def motivo_sem_cobertura(T, j):
+    if j is None:
+        return None
+    if j['id_problema']:
+        return SEM_COBERTURA[j['id_problema']]
+    if not j['nome']:
+        return SEM_COBERTURA['sem_nome']
+    if j['ambiguo']:
+        return SEM_COBERTURA['nome_repetido']
+    if T.get('kills_all') is None:
+        return SEM_COBERTURA['sem_tabela']
+    return None
+
+
 def rounds_do_jogador(T, js, sid):
-    """Linhas por round na perspectiva do jogador `sid` (SteamID). Mantém a precisão original dos tempos."""
-    j = next((p for p in js if p['id'] == str(sid)), None)
+    """Linhas por round na perspectiva do jogador `sid` (SteamID). Mantém a precisão original dos tempos.
+    Lado, resultado e plant vêm do round e são preservados mesmo quando os eventos do jogador não podem ser atribuídos;
+    nesse caso `cobertura` traz o motivo e abates/morreu ficam None (indisponível, não zero)."""
+    j = next((p for p in js if p['id'] == str(sid) and p['id']), None)
     if not j:
         return None
-    nome_eq = {p['nome']: p['equipe'] for p in js if not p['ambiguo']}
+    cob = motivo_sem_cobertura(T, j)
+    eqn = _equipes_por_nome(js)
+    nomes_rep = {p['nome'] for p in js if p['ambiguo']}
+    nome = j['nome']
     rds = _tab(T.get('rounds_deb'))
     ks = [k for k in _tab(T.get('kills_all')) if _bool(k.get('valida')) is not False]
     out = []
@@ -134,81 +185,201 @@ def rounds_do_jogador(T, js, sid):
             plant = dict(t=None, estado='incerto')
         else:
             plant = dict(t=None, estado='nao_houve')
+        base = dict(r=r, lado=lado, resultado=None if venceu is None else ('V' if venceu else 'D'), plant=plant, t_fim=_num(rd.get('t_fim')),
+                    motivo=motivo or None, cobertura=cob)
+        if cob:
+            out.append(dict(base, abates=None, abates_incertos=None, morreu=None, eventos=[]))
+            continue
         kr = sorted((k for k in ks if int(k['r']) == r), key=lambda k: float(k['t']))
-        eventos, abates, morte = [], 0, None
+        eventos, abates, incertos, morte = [], 0, 0, None
         primeira = kr[0] if kr else None
         for k in kr:
             t = float(k['t'])
-            if j['ambiguo']:
-                continue
-            if k.get('a') == j['nome'] and k.get('v') != j['nome']:
-                if nome_eq.get(k.get('v')) == j['equipe']:   # abate em aliado: registrado, mas não conta como abate
-                    eventos.append(dict(t=t, tipo='abate_aliado', outro=k.get('v')))
-                else:
+            a_, v_ = k.get('a') or '', k.get('v') or ''
+            if a_ == nome and v_ != nome:
+                eq_v = eqn.get(v_)
+                tipo = 'abate_aliado' if eq_v is not None and eq_v == j['equipe'] else ('abate' if eq_v is not None and j['equipe'] is not None else 'abate_incerto')
+                if tipo == 'abate':
                     abates += 1
-                    eventos.append(dict(t=t, tipo='abate', outro=k.get('v'), abertura=k is primeira))
-            if k.get('v') == j['nome'] and morte is None:
+                elif tipo == 'abate_incerto':
+                    incertos += 1   # a equipe da vítima não pode ser determinada: não conta como abate nem como aliado
+                eventos.append(dict(t=t, tipo=tipo, outro=v_, autor=a_, vitima=v_, abertura=(k is primeira) if tipo == 'abate' else False))
+            if v_ == nome and morte is None:
                 morte = k
-                resposta = next((x for x in kr if x.get('v') == k.get('a') and 0 < float(x['t']) - t <= JANELA_TROCA
-                                 and nome_eq.get(x.get('a')) == j['equipe'] and x.get('a') != j['nome']), None)
-                eventos.append(dict(t=t, tipo='morte', outro=k.get('a') or 'mundo', primeira_do_round=k is primeira,
-                                    troca=None if resposta is None else dict(t=float(resposta['t']), por=resposta.get('a'))))
-        tfim = _num(rd.get('t_fim'))
-        if j['ambiguo'] or not ks:
-            morreu = None   # sem eventos confiáveis: estado final desconhecido
-        else:
-            morreu = morte is not None
-        out.append(dict(r=r, lado=lado, resultado=None if venceu is None else ('V' if venceu else 'D'), plant=plant, t_fim=tfim, motivo=motivo or None,
-                        abates=abates, morreu=morreu, eventos=sorted(eventos, key=lambda e: e['t'])))
+                if not a_ or a_ == nome or (eqn.get(a_) is not None and eqn.get(a_) == j['equipe']):
+                    troca, estado = None, 'nao_aplicavel'            # mundo/queda/suicídio/aliado: não há adversário a trocar
+                else:
+                    cand = [x for x in kr if (x.get('v') or '') == a_ and 0 < float(x['t']) - t <= JANELA_TROCA and (x.get('a') or '') not in ('', nome, a_)]
+                    if a_ in nomes_rep:
+                        troca, estado = None, ('incerto' if cand else 'nao_houve')
+                    else:
+                        alia = [x for x in cand if eqn.get(x.get('a')) is not None and eqn.get(x.get('a')) == j['equipe']]
+                        desc = [x for x in cand if eqn.get(x.get('a')) is None]
+                        if alia:
+                            troca, estado = dict(t=float(alia[0]['t']), por=alia[0].get('a')), 'houve'
+                        elif desc:
+                            troca, estado = None, 'incerto'
+                        else:
+                            troca, estado = None, 'nao_houve'
+                eventos.append(dict(t=t, tipo='morte', outro=a_ or 'mundo', autor=a_, vitima=v_, primeira_do_round=k is primeira, troca=troca, troca_estado=estado))
+        out.append(dict(base, abates=abates, abates_incertos=incertos, morreu=morte is not None, eventos=sorted(eventos, key=lambda e: e['t'])))
     return out
 
 
+def _caso_morte_sem_troca(a):
+    if a['cobertura'] or a['morreu'] is None:
+        return None
+    if not a['morreu']:
+        return False
+    e = next((e for e in a['eventos'] if e['tipo'] == 'morte'), None)
+    return {'nao_houve': True, 'houve': False, 'nao_aplicavel': False}.get(e and e['troca_estado'])   # incerto → None
+
+
+def _caso_primeira_morte(a):
+    if a['cobertura'] or a['morreu'] is None:
+        return None
+    return any(e.get('primeira_do_round') for e in a['eventos'] if e['tipo'] == 'morte')
+
+
+def _sabe_se_abateu(a):
+    return not a['cobertura'] and a['abates'] is not None and (a['abates'] > 0 or not a['abates_incertos'])
+
+
+def _caso_sem_abate(a):
+    return (a['abates'] == 0) if _sabe_se_abateu(a) else None
+
+
 CASOS = [
-    ('morte_sem_troca', 'Morte sem troca', lambda a: a['morreu'] and not any(e.get('troca') for e in a['eventos'] if e['tipo'] == 'morte'),
-     'Quando você morreu, alguém estava perto o suficiente para responder?', 'morte sem abate do assassino por um aliado em até 5 s'),
-    ('primeira_morte', 'Primeira morte', lambda a: any(e.get('primeira_do_round') for e in a['eventos'] if e['tipo'] == 'morte'),
+    ('morte_sem_troca', 'Morte sem troca', _caso_morte_sem_troca,
+     'Quando você morreu, alguém estava perto o suficiente para responder?', 'morte para um adversário sem abate do assassino por um aliado em até 5 s'),
+    ('primeira_morte', 'Primeira morte', _caso_primeira_morte,
      'Que informação você tinha antes do primeiro contato?', 'a primeira morte do round foi sua'),
-    ('sem_abate', 'Sem abate', lambda a: a['abates'] == 0, 'Qual foi sua contribuição além dos abates?', 'round sem abate seu'),
+    ('sem_abate', 'Sem abate', _caso_sem_abate, 'Qual foi sua contribuição além dos abates?', 'round sem abate seu'),
 ]
 
 
-def posicoes_eventos(pasta, k, rows, js):
-    """Posição (pixels do radar, 0–1024) de cada abate/morte do jogador, do Replay da partida (rp_<k>.json).
-    Ligação por round + tempo (±0,05 s) + nomes; sem correspondência, o evento fica sem posição (não é inventada)."""
+def _coord(v):
+    n = _num(v)
+    return n if n is not None and n == n and 0.0 <= n <= COORD_MAX else None
+
+
+def posicoes_eventos(pasta, k, rows, js=None):
+    """Posição (pixels do radar, 0–1024) de cada evento do jogador, do Replay da partida (rp_<k>.json).
+    replay_eventos não tem identificador compartilhado com kills_all; a ligação exige o mesmo round, tipo 'kill',
+    autor e vítima na mesma direção e tempo dentro de ±0,05 s. Sem correspondência, com mais de uma correspondência
+    ou com coordenada inválida, o evento fica sem posição (`pos` None + `pos_motivo`): nada é desenhado.
+    Convenção do replay_eventos: x,y = vítima; ox,oy = autor. Abate (inclusive em aliado) → posição do autor; morte → da vítima."""
     from ..motor.pacote import ler_json
     f = os.path.join(pasta, 'rp', f'rp_{k}.json')
     if not os.path.exists(f):
+        for a in rows:
+            for ev in a['eventos']:
+                ev['pos'], ev['pos_motivo'] = None, 'sem_replay'
         return False
     E = _tab(ler_json(f).get('tabelas', {}).get('replay_eventos'))
     idx = {}
     for e in E:
         if e.get('tipo') == 'kill':
-            idx.setdefault(int(e['r']), []).append(e)
+            try:
+                idx.setdefault(int(e['r']), []).append(e)
+            except (TypeError, ValueError, KeyError):
+                continue
     for a in rows:
         for ev in a['eventos']:
-            for e in idx.get(a['r'], []):
-                if abs(float(e['t']) - ev['t']) <= 0.05:
-                    # x,y = vítima; ox,oy = autor (convenção do replay_eventos)
-                    if ev['tipo'] == 'morte':
-                        ev['pos'] = [e.get('x'), e.get('y')]
-                    else:
-                        ev['pos'] = [e.get('ox'), e.get('oy')] if e.get('ox') not in (None, '') else None
-                    break
+            cand = [e for e in idx.get(a['r'], []) if (e.get('a') or '') == ev['autor'] and (e.get('v') or '') == ev['vitima']
+                    and _num(e.get('t')) is not None and abs(_num(e['t']) - ev['t']) <= TOL_EVENTO]
+            if not cand:
+                ev['pos'], ev['pos_motivo'] = None, 'sem_correspondencia'
+                continue
+            if len(cand) > 1:
+                ev['pos'], ev['pos_motivo'] = None, 'correspondencia_ambigua'
+                continue
+            e = cand[0]
+            x, y = (e.get('x'), e.get('y')) if ev['tipo'] == 'morte' else (e.get('ox'), e.get('oy'))
+            x, y = _coord(x), _coord(y)
+            if x is None or y is None:
+                ev['pos'], ev['pos_motivo'] = None, 'coordenada_invalida'
+            else:
+                ev['pos'], ev['pos_motivo'] = [x, y], None
     return True
 
 
+def _ind(num, den, unidade, origem, sem_cob, motivo, **extra):
+    d = dict(num=num, den=den, unidade=unidade, origem=origem, sem_cobertura=sem_cob, **extra)
+    d['indisponivel'] = motivo if den == 0 and sem_cob else None
+    return d
+
+
 def estatisticas(rows):
-    conhecidos = [a for a in rows if a['morreu'] is not None]
+    cob = [a for a in rows if not a['cobertura']]
+    sem = len(rows) - len(cob)
+    motivo = next((a['cobertura'] for a in rows if a['cobertura']), None)
+    sabe = [a for a in cob if _sabe_se_abateu(a)]
+    conhecidos = [a for a in cob if a['morreu'] is not None]
+    val = lambda f: sum(f(a) for a in cob) if cob else None  # noqa: E731
     return dict(
         rounds=dict(valor=len(rows), unidade='rounds'),
-        abates=dict(valor=sum(a['abates'] for a in rows), unidade='abates', origem=ORIGEM['abates']),
-        mortes=dict(valor=sum(1 for a in rows if a['morreu']), unidade='mortes', origem=ORIGEM['abates']),
-        rounds_com_abate=dict(num=sum(1 for a in rows if a['abates'] > 0), den=len(rows), unidade='rounds', origem=ORIGEM['abates']),
-        sobrevivencia=dict(num=sum(1 for a in conhecidos if not a['morreu']), den=len(conhecidos), desconhecidos=len(rows) - len(conhecidos),
-                           unidade='rounds', origem=ORIGEM['abates'] + '; sem morte registrada = sobreviveu'),
+        abates=dict(valor=val(lambda a: a['abates']), rounds=len(cob), incertos=val(lambda a: a['abates_incertos']), sem_cobertura=sem,
+                    indisponivel=motivo if not cob and rows else None, unidade='abates', origem=ORIGEM['abates']),
+        mortes=dict(valor=val(lambda a: 1 if a['morreu'] else 0), rounds=len(cob), sem_cobertura=sem,
+                    indisponivel=motivo if not cob and rows else None, unidade='mortes', origem=ORIGEM['abates']),
+        rounds_com_abate=_ind(sum(1 for a in sabe if a['abates'] > 0), len(sabe), 'rounds', ORIGEM['abates'], len(rows) - len(sabe), motivo,
+                              incertos=len(cob) - len(sabe)),
+        sobrevivencia=_ind(sum(1 for a in conhecidos if not a['morreu']), len(conhecidos), 'rounds', ORIGEM['abates'] + '; sem morte registrada = sobreviveu',
+                           len(rows) - len(conhecidos), motivo, desconhecidos=len(rows) - len(conhecidos)),
         vitorias=dict(num=sum(1 for a in rows if a['resultado'] == 'V'), den=sum(1 for a in rows if a['resultado']), sem_resultado=sum(1 for a in rows if not a['resultado']),
                       unidade='rounds', origem=ORIGEM['rounds']),
     )
+
+
+def referencia_relogio(T, pasta=None, k=None):
+    """Regra de tempo da partida, medida na própria demo (o aplicativo não guarda os convars do servidor).
+    - round: rounds terminados por tempo (motivo time_ran_out) dão a duração; sem nenhum, não há referência confiável.
+    - bomba: plant → explosão (replay_eventos), medido nos rounds com os dois eventos; sem explosão, não há referência.
+    Valores divergentes entre rounds da mesma partida também invalidam a referência."""
+    rds = _tab(T.get('rounds_deb'))
+    tr = [_num(r.get('t_fim')) for r in rds if r.get('motivo') == 'time_ran_out' and _num(r.get('t_fim')) is not None]
+    out = dict(round_s=None, round_n=len(tr), bomba_s=None, bomba_n=0)
+    if tr and max(tr) - min(tr) <= 0.1:
+        out['round_s'] = round(sum(tr) / len(tr), 2)
+    if pasta is not None and k is not None:
+        f = os.path.join(pasta, 'rp', f'rp_{k}.json')
+        if os.path.exists(f):
+            from ..motor.pacote import ler_json
+            E = _tab(ler_json(f).get('tabelas', {}).get('replay_eventos'))
+            pl = {}
+            for e in E:
+                if e.get('tipo') == 'plant' and _num(e.get('t')) is not None:
+                    pl.setdefault(int(e['r']), _num(e['t']))
+            ds = [_num(e['t']) - pl[int(e['r'])] for e in E if e.get('tipo') == 'explode' and _num(e.get('t')) is not None and int(e['r']) in pl]
+            out['bomba_n'] = len(ds)
+            if ds and max(ds) - min(ds) <= 0.1:
+                out['bomba_s'] = round(sum(ds) / len(ds), 2)
+    out['origem'] = (f"round: {out['round_n']} round(s) terminados por tempo" + (f" em {out['round_s']} s" if out['round_s'] else ' (sem referência)') +
+                     f"; bomba: {out['bomba_n']} explosão(ões) medidas desde o plant" + (f" em {out['bomba_s']} s" if out['bomba_s'] else ' (sem referência)'))
+    return out
+
+
+def conciliar(T, js, sid, rows):
+    """Placar da partida (bruto) × eventos dos rounds (ajustado), sempre na partida inteira (sem filtro de lado).
+    Ajuste: abates/mortes fora do tempo de round (valida = False) e abates em aliado não entram nos rounds."""
+    j = next((p for p in js if p['id'] == str(sid)), None)
+    if not j or motivo_sem_cobertura(T, j) or any(a['cobertura'] for a in rows):
+        return None
+    pl = next((p for p in _tab(T.get('placar')) if str(p.get('steamid')) == str(sid)), None)
+    if pl is None:
+        return None
+    eqn = _equipes_por_nome(js)
+    inval = [k for k in _tab(T.get('kills_all')) if _bool(k.get('valida')) is False]
+    fa = sum(1 for k in inval if k.get('a') == j['nome'] and k.get('v') != j['nome'] and eqn.get(k.get('v')) is not None and eqn.get(k.get('v')) != j['equipe'])
+    fm = sum(1 for k in inval if k.get('v') == j['nome'])
+    ra = sum(a['abates'] for a in rows)
+    rm = sum(1 for a in rows if a['morreu'])
+    pa, pm = _num(pl.get('kills')), _num(pl.get('deaths'))
+    return dict(placar_abates=pa, placar_mortes=pm, rounds_abates=ra, rounds_mortes=rm, fora_do_round_abates=fa, fora_do_round_mortes=fm,
+                abates_aliado=sum(1 for a in rows for e in a['eventos'] if e['tipo'] == 'abate_aliado'),
+                abates_incertos=sum(a['abates_incertos'] for a in rows),
+                diferenca_abates=None if pa is None else pa - (ra + fa), diferenca_mortes=None if pm is None else pm - (rm + fm), origem=ORIGEM['placar'])
 
 
 def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
@@ -217,52 +388,57 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
     escolhivel = pessoais or [p for p in ps if p['tipo'] == 'exemplo']
     if not escolhivel:
         return dict(vazio=True, partidas=[], aviso='Nenhuma partida analisada ainda.')
-    alvo = next((p for p in escolhivel if p['id'] == int(k)), None) if k not in (None, '') else None
+    try:
+        alvo = next((p for p in escolhivel if p['id'] == int(k)), None) if k not in (None, '') else None
+    except (TypeError, ValueError):
+        alvo = None
     alvo = alvo or escolhivel[-1]
     T = _deb(pasta, alvo['id'])
     if T is None:
         return dict(erro='Dados da partida não encontrados neste PC.', partidas=escolhivel, partida=alvo)
     linha = next((d.get('linha') for d in ix['demos'].values() if int(d.get('k', -1)) == alvo['id']), {})
     js = jogadores(T, linha, meu_sid)
-    eu = next((p for p in js if p['eu']), None)
-    sel = str(sid) if sid and any(p['id'] == str(sid) for p in js) else (eu or (js[0] if js else {})).get('id')
-    rows = rounds_do_jogador(T, js, sel) or []
+    validos = [p for p in js if selecionavel(p)]
+    eu = next((p for p in validos if p['eu']), None)
+    pedido = next((p for p in validos if sid and p['id'] == str(sid)), None)
+    jsel = pedido or eu or (validos[0] if validos else None)
+    sel = jsel['id'] if jsel else None
+    rows = (rounds_do_jogador(T, js, sel) or []) if sel else []
     tem_replay = posicoes_eventos(pasta, alvo['id'], rows, js)
     filtrados = [a for a in rows if not lado or a['lado'] == lado]
     v = sum(1 for a in rows if a['resultado'] == 'V')
     d = sum(1 for a in rows if a['resultado'] == 'D')
     placar_equipe = None
-    jsel = next((p for p in js if p['id'] == sel), None)
     try:
         a_, b_ = (int(x) for x in str(alvo['placar']).split('-'))
-        placar_equipe = f'{a_}-{b_}' if (jsel or {}).get('equipe') != 'adversario' else f'{b_}-{a_}'
+        eq = (jsel or {}).get('equipe')
+        placar_equipe = f'{a_}-{b_}' if eq == 'meu' else (f'{b_}-{a_}' if eq == 'adversario' else None)
     except (TypeError, ValueError):
         pass
-    # conciliação com o placar da partida: abates/mortes fora do tempo de round (valida = False) não entram nos rounds
-    conc = None
-    if jsel and not jsel['ambiguo']:
-        pl = next((p for p in _tab(T.get('placar')) if str(p.get('steamid')) == sel), None)
-        inval = [k for k in _tab(T.get('kills_all')) if _bool(k.get('valida')) is False]
-        if pl is not None:
-            conc = dict(placar_abates=_num(pl.get('kills')), placar_mortes=_num(pl.get('deaths')),
-                        fora_do_round_abates=sum(1 for k in inval if k.get('a') == jsel['nome'] and k.get('v') != jsel['nome']
-                                                 and {p['nome']: p['equipe'] for p in js}.get(k.get('v')) != jsel['equipe']),
-                        fora_do_round_mortes=sum(1 for k in inval if k.get('v') == jsel['nome']), origem=ORIGEM['placar'])
-    casos = [dict(id=c, nome=n, rounds=[a['r'] for a in filtrados if f(a)], den=len(filtrados), pergunta=q, regra=regra) for c, n, f, q, regra in CASOS]
+    conc = conciliar(T, js, sel, rows) if sel else None
+    casos = []
+    for c, n, f, q, regra in CASOS:
+        av = [(a['r'], f(a)) for a in filtrados]
+        casos.append(dict(id=c, nome=n, rounds=[r for r, x in av if x], den=sum(1 for _, x in av if x is not None),
+                          sem_cobertura=sum(1 for _, x in av if x is None), pergunta=q, regra=regra))
     return dict(
-        versao_contrato=1,
+        versao_contrato=2,
         partidas=escolhivel,
         exemplo=alvo['tipo'] == 'exemplo',
         partida=dict(alvo, rounds=len(rows), placar_equipe=placar_equipe, placar_confere=(f'{v}-{d}' == placar_equipe) if placar_equipe and not any(a['resultado'] is None for a in rows) else None),
         jogadores=js, jogador=sel, lado=lado or None,
+        sem_jogador=None if sel else 'nenhum jogador com SteamID único no placar desta partida',
         rounds=filtrados, estatisticas=estatisticas(filtrados), conciliacao=None if lado else conc, casos=casos,
-        evolucao=evolucao(ix, pasta, sel),
+        evolucao=evolucao(ix, pasta, sel) if sel else [],
+        relogio=referencia_relogio(T, pasta, alvo['id']),
         origem=ORIGEM, janela_troca_s=JANELA_TROCA, recuo_replay_s=RECUO_REPLAY, tem_replay=tem_replay,
     )
 
 
 def evolucao(ix, pasta, sid, limite=30):
-    """Por partida PESSOAL, para o mesmo SteamID: abates, mortes, rounds e rounds com abate. Exemplos e pro ficam fora."""
+    """Por partida PESSOAL, para o mesmo SteamID, todos os rounds e os dois lados (série do jogador, independente do
+    filtro da Central). Partida sem cobertura (nome repetido, SteamID repetido, tabela ausente) aparece com os
+    indicadores None e o motivo; não entra na média. Exemplos e demos profissionais ficam fora."""
     out = []
     for p in [p for p in lista_partidas(ix) if p['tipo'] == 'pessoal'][-limite:]:
         T = _deb(pasta, p['id'])
@@ -270,14 +446,22 @@ def evolucao(ix, pasta, sid, limite=30):
             continue
         linha = next((d.get('linha') for d in ix['demos'].values() if int(d.get('k', -1)) == p['id']), {})
         js = jogadores(T, linha, '')
-        if not any(j['id'] == str(sid) for j in js):
+        j = next((x for x in js if x['id'] == str(sid)), None)
+        if not j:
+            continue
+        base = dict(partida=p['id'], data=p['data'], ano=p['ano'], mapa=p['mapa'])
+        if not selecionavel(j):
+            out.append(dict(base, rounds=None, abates=None, mortes=None, rounds_com_abate=None, rounds_com_abate_den=None, indisponivel=SEM_COBERTURA[j['id_problema']]))
             continue
         rows = rounds_do_jogador(T, js, sid) or []
         if not rows:
             continue
         e = estatisticas(rows)
-        out.append(dict(partida=p['id'], data=p['data'], ano=p['ano'], mapa=p['mapa'], rounds=len(rows), abates=e['abates']['valor'], mortes=e['mortes']['valor'],
-                        rounds_com_abate=e['rounds_com_abate']['num']))
+        rca = e['rounds_com_abate']
+        ok = rca['den'] > 0
+        out.append(dict(base, rounds=len(rows), abates=e['abates']['valor'], mortes=e['mortes']['valor'],
+                        rounds_com_abate=rca['num'] if ok else None, rounds_com_abate_den=rca['den'] if ok else None,
+                        indisponivel=None if ok else (rca['indisponivel'] or 'sem rounds avaliáveis')))
     return out
 
 

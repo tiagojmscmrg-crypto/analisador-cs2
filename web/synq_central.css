@@ -1,55 +1,115 @@
-/* SYNQ — Central pessoal e navegação em seis áreas. Cores do tema do aplicativo (tema.css) com os acentos da proposta
-   SYNQ-Tokens.css (dourado e azul) só onde ela já coincide; nada aqui muda as outras telas. */
-.synq-nav{display:flex;flex-direction:column;gap:2px}
-.synq-area .hud-it{display:flex;justify-content:space-between;align-items:center;gap:6px}
-.synq-lt{font:400 10px var(--mono,'IBM Plex Mono',monospace);color:var(--apoio,#9AA3AD);border:1px solid var(--borda,#43515F);border-radius:3px;padding:0 4px;text-transform:uppercase}
-.synq-outros summary{cursor:pointer;list-style:none}.synq-outros summary::before{content:'▸ '}.synq-outros[open] summary::before{content:'▾ '}
-.synq-modo{margin:10px 12px 6px;padding:7px 10px;background:transparent;border:1px solid var(--borda,#43515F);color:var(--apoio,#B6C1CC);border-radius:var(--r-ctl,6px);cursor:pointer;font-size:12px;text-align:left}
-.synq-modo:hover,.synq-modo:focus-visible{border-color:#F2C14E;color:#F2C14E}
-body.synq-on .synq-modo2{display:none}
+/* SYNQ Central 1.1 — navegação em seis áreas e Central pessoal.
+   Fontes do protótipo aprovado (subconjuntos locais em /web/fontes/synq-*, OFL): Manrope na interface, Sora no título,
+   Space Grotesk (já no aplicativo) nos números, IBM Plex Mono nos rótulos. Cores do tema do aplicativo e acentos do
+   protótipo; SYNQ-Tokens.css está marcado como proposta não aprovada e não é aplicado. Nada aqui muda outras telas. */
+@font-face{font-family:'SYNQ Manrope';font-weight:400;font-display:swap;src:url(/web/fontes/synq-manrope-400.woff2) format('woff2')}
+@font-face{font-family:'SYNQ Manrope';font-weight:500;font-display:swap;src:url(/web/fontes/synq-manrope-500.woff2) format('woff2')}
+@font-face{font-family:'SYNQ Manrope';font-weight:600;font-display:swap;src:url(/web/fontes/synq-manrope-600.woff2) format('woff2')}
+@font-face{font-family:'SYNQ Sora';font-weight:700;font-display:swap;src:url(/web/fontes/synq-sora-700.woff2) format('woff2')}
+@font-face{font-family:'SYNQ Plex Mono';font-weight:400;font-display:swap;src:url(/web/fontes/synq-ibmplexmono-400.woff2) format('woff2')}
+@font-face{font-family:'SYNQ Plex Mono';font-weight:500;font-display:swap;src:url(/web/fontes/synq-ibmplexmono-500.woff2) format('woff2')}
+:root{--synq-ui:'SYNQ Manrope','Open Sans','Segoe UI',system-ui,sans-serif;--synq-tit:'SYNQ Sora','SYNQ Manrope','Segoe UI',sans-serif;
+  --synq-num:'Space Grotesk','SYNQ Manrope',sans-serif;--synq-mono:'SYNQ Plex Mono','JetBrains Mono',ui-monospace,monospace;
+  --synq-ouro:#F4E651;--synq-ouro2:#F0CD74;--synq-linha:#273440;--synq-sup:#101923;--synq-sup2:#151F2A}
 
-.synq-sec{container-type:inline-size}
-.synq-tag{font:600 11px var(--mono,'IBM Plex Mono',monospace);letter-spacing:.14em;color:#F2C14E;margin-bottom:4px}
-.synq-tit{margin:0 0 12px}
-.synq-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
-.synq-filtros select{background:var(--painel,#192129);color:var(--texto,#EEF2F5);border:1px solid var(--borda,#43515F);border-radius:var(--r-ctl,6px);padding:7px 10px;min-height:38px;max-width:100%}
-.synq-rot{font:600 11px var(--mono,'IBM Plex Mono',monospace);letter-spacing:.12em;color:#F2C14E}
-.synq-sw{display:flex;gap:2px;background:var(--fundo,#10151B);border:1px solid var(--borda,#43515F);border-radius:var(--r-ctl,6px);padding:2px}
-.synq-sw .synq-b{border:0;min-height:32px}
-.synq-b{background:transparent;border:1px solid var(--borda,#43515F);color:var(--texto,#EEF2F5);border-radius:var(--r-ctl,6px);padding:7px 12px;min-height:38px;cursor:pointer;font-size:14px}
-.synq-b[aria-pressed="true"]{background:#1E2B38;border-color:#5B8DB8}
-.synq-b:hover,.synq-b:focus-visible{border-color:#F2C14E}
-.synq-play{background:#2A2210;border-color:#F2C14E;color:#F8D777}
-.synq-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
-@container (max-width:900px){.synq-grid{grid-template-columns:minmax(0,1fr)}}
-.synq-card{border:1px solid var(--borda,#43515F);border-radius:var(--r-card,10px);background:linear-gradient(160deg,#141D27,#10151B);padding:16px;min-width:0;display:flex;flex-direction:column;gap:8px}
-.synq-card h3{margin:2px 0 0;font-size:1.35rem}
-.synq-sub{margin:0;color:var(--apoio,#B6C1CC)}
-.synq-stats{display:flex;flex-wrap:wrap;gap:16px 24px}
-.synq-stats div{display:flex;flex-direction:column}.synq-stats b{font-size:1.6rem}.synq-stats span{font-size:12px;color:var(--apoio,#B6C1CC)}
+/* ---------------------------------------------------------------- navegação */
+.synq-nav{display:flex;flex-direction:column;gap:0;padding-bottom:8px;font-family:var(--synq-ui)}
+.synq-marca{display:flex;align-items:center;gap:8px;padding:14px 20px 8px;color:var(--synq-ouro)}
+.synq-marca .synq-logo{width:26px;height:26px;flex:none}
+.synq-marca strong{font:700 1.15rem var(--synq-num);letter-spacing:2px;font-style:italic;color:var(--texto,#EEF2F5)}
+.synq-marca small{font:400 .75rem var(--synq-mono);color:var(--apoio,#9AA3AD)}
+.synq-ag{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 18px 10px 20px;cursor:pointer;
+  font:600 .9375rem var(--synq-ui);color:#C9CED4;border-left:2px solid transparent}
+.synq-ag::after{content:'▸';font-size:.75rem;color:#5E6670}
+.synq-area.aberta>.synq-ag::after{content:'▾'}
+.synq-ag:hover{background:#151A1F;color:var(--texto)}
+.synq-ag:focus-visible{outline:1px solid var(--synq-ouro);outline-offset:-1px}
+.synq-area.ativa>.synq-ag{color:var(--synq-ouro);border-left-color:var(--synq-ouro)}
+.synq-subs{display:none;padding:0 0 6px}
+.synq-area.aberta>.synq-subs{display:block}
+.synq-subs .hud-it{padding:6px 14px 6px 32px;font:500 .875rem var(--synq-ui)}
+.synq-subs .hud-it.on{border-left-color:var(--synq-ouro)}
+.synq-itx{display:flex;flex-direction:column;gap:1px;min-width:0}
+.synq-dest{font:400 .6875rem var(--synq-mono);color:#8B96A3;letter-spacing:.02em}
+.synq-outros summary{list-style:none}.synq-outros summary::-webkit-details-marker{display:none}
+.synq-outros[open]>summary::after{content:'▾'}
+.synq-outros .hud-it{padding-left:32px}
+.synq-modo{margin:10px 12px 6px;padding:7px 10px;background:transparent;border:1px solid var(--borda,#43515F);color:var(--apoio,#B6C1CC);border-radius:var(--r-ctl,6px);cursor:pointer;font:500 12px var(--synq-ui);text-align:left}
+.synq-modo:hover,.synq-modo:focus-visible{border-color:var(--synq-ouro);color:var(--synq-ouro)}
+body.synq-on .synq-modo2{display:none}
+.synq-aviso{border-left:3px solid var(--synq-ouro2);padding:7px 11px;background:#1C1A12;margin:6px 0 12px;font:400 14px/1.45 var(--synq-ui)}
+.synq-aviso b{font-weight:600;margin-right:2px}
+
+/* ---------------------------------------------------------------- Central */
+#synq.synq-sec{container-type:inline-size;font-family:var(--synq-ui);width:100%;box-sizing:border-box;max-width:1720px;margin-inline:auto}
+.synq-cab{margin-bottom:6px}
+.synq-tag{font:500 11px var(--synq-mono);letter-spacing:.14em;color:var(--synq-ouro2);margin-bottom:4px}
+#synq .synq-tit{margin:0 0 14px;font:700 clamp(1.6rem,1.2rem + 1vw,2.25rem)/1.15 var(--synq-tit);letter-spacing:-.01em;text-transform:none;color:var(--texto,#EEF2F5)}
+.synq-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.synq-filtros select{background:var(--synq-sup,#101923);color:var(--texto,#EEF2F5);border:1px solid #5D6B7B;border-radius:var(--r-ctl,6px);padding:7px 10px;min-height:40px;max-width:100%;font:500 14px var(--synq-ui)}
+.synq-hist{margin-left:auto}
+.synq-rot{font:500 11px var(--synq-mono);letter-spacing:.12em;color:var(--synq-ouro2)}
+.synq-sw{display:flex;gap:2px;background:var(--synq-sup,#101923);border:1px solid var(--synq-linha);border-radius:var(--r-ctl,6px);padding:2px}
+.synq-sw .synq-b{border:0;min-height:34px}
+.synq-b{background:transparent;border:1px solid #5D6B7B;color:var(--texto,#EEF2F5);border-radius:var(--r-ctl,6px);padding:7px 12px;min-height:40px;cursor:pointer;font:500 14px var(--synq-ui)}
+.synq-b[aria-pressed="true"]{background:#243444;border-color:#7FA8CC}
+.synq-b:hover,.synq-b:focus-visible{border-color:var(--synq-ouro)}
+.synq-b:disabled{opacity:.55;cursor:default}
+.synq-play{background:#2A2610;border-color:var(--synq-ouro2);color:var(--synq-ouro)}
+.synq-grid{display:grid;grid-template-columns:minmax(0,1.27fr) minmax(0,1fr);gap:16px}
+@container (max-width:980px){.synq-grid{grid-template-columns:minmax(0,1fr)}}
+.synq-card{border:1px solid var(--synq-linha);border-radius:12px;background:linear-gradient(160deg,#152131,#0F1822);padding:clamp(16px,1.6cqi,24px);min-width:0;display:flex;flex-direction:column;gap:10px}
+.synq-card h3{margin:2px 0 0;font:600 clamp(1.3rem,1.1rem + .5cqi,1.65rem)/1.2 var(--synq-ui);color:var(--texto,#EEF2F5)}
+.synq-sub{margin:0;color:var(--apoio,#B6C1CC);font-size:.9375rem;line-height:1.45}
+.synq-stats{display:flex;flex-wrap:wrap;gap:14px 26px;margin-top:4px}
+.synq-stats div{display:flex;flex-direction:column;min-width:0}
+.synq-stats b{font:600 clamp(1.4rem,1.2rem + .6cqi,1.85rem)/1.1 var(--synq-num);color:var(--texto,#EEF2F5)}
+.synq-stats span{font-size:13px;color:var(--apoio,#B6C1CC)}
+.synq-stats small{font:400 11px var(--synq-mono);color:#8B96A3}
+.synq-ind{font:600 1rem/1.6 var(--synq-ui);color:#AAB6C4;border:1px dashed #5D6B7B;border-radius:5px;padding:0 6px;align-self:flex-start;cursor:help}
 .synq-acoes{display:flex;flex-wrap:wrap;gap:8px}
-.synq-radar{margin:0;max-width:260px;align-self:flex-start}
-.synq-radar svg{width:100%;height:auto;border:1px solid var(--borda,#43515F);border-radius:6px;background:#0B0F14}
-.synq-radar figcaption{font:400 11px var(--mono,'IBM Plex Mono',monospace);color:var(--apoio,#B6C1CC);margin-top:4px}
-.synq-radar .synq-m{fill:#FF8691;stroke:#10151B;stroke-width:5}.synq-radar .synq-k{fill:#74D699;stroke:#10151B;stroke-width:5}
+/* cartão 01: resumo e indicadores à esquerda, radar proporcional à direita, faixa de rounds na largura toda */
+.synq-jogo{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,40%);grid-template-areas:'e d' 'b b';gap:12px 18px;align-items:start}
+.synq-c1e{grid-area:e;display:flex;flex-direction:column;gap:10px;min-width:0}
+.synq-c1d{grid-area:d;min-width:0}
+.synq-c1b{grid-area:b;display:flex;flex-direction:column;gap:6px;min-width:0}
+@container (max-width:560px){.synq-jogo{grid-template-columns:minmax(0,1fr);grid-template-areas:'e' 'd' 'b'}.synq-c1d .synq-radar{max-width:420px}}
+.synq-radar{margin:0;width:100%}
+.synq-radar svg{width:100%;height:auto;aspect-ratio:1;display:block;border:1px solid var(--synq-linha);border-radius:8px;background:#0B0F14}
+.synq-radar figcaption{display:flex;flex-direction:column;gap:3px;font:400 11px var(--synq-mono);color:var(--apoio,#B6C1CC);margin-top:6px}
+.synq-radar .synq-m{fill:#FF8A94;stroke:#0B0F14;stroke-width:5}.synq-radar .synq-k{fill:#4FD6A2;stroke:#0B0F14;stroke-width:5}.synq-radar .synq-o{fill:#AAB6C4;stroke:#0B0F14;stroke-width:5}
+.synq-leg{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.synq-leg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:4px}.synq-leg i:first-child{margin-left:0}
+.synq-lk{background:#4FD6A2}.synq-lm{background:#FF8A94}.synq-lo{background:#AAB6C4}
 .synq-evs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
-.synq-lnk{background:none;border:0;color:#8FC8F2;padding:3px 0;cursor:pointer;text-align:left;font-size:13px}
+.synq-lnk{background:none;border:0;color:#8FC8F2;padding:3px 0;cursor:pointer;text-align:left;font:500 13px var(--synq-ui)}
 .synq-lnk:hover,.synq-lnk:focus-visible{text-decoration:underline}
-.synq-rounds{display:flex;flex-wrap:wrap;gap:4px}
-.synq-r{width:38px;min-height:42px;border:1px solid var(--borda,#43515F);border-radius:5px;background:transparent;color:var(--texto,#EEF2F5);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-size:13px}
-.synq-r small{font:600 10px var(--mono,'IBM Plex Mono',monospace)}
-.synq-r.rV{border-color:#2F6B47;color:#74D699}.synq-r.rD{border-color:#7A3540;color:#FF8691}.synq-r.rX{border-style:dashed;color:var(--apoio,#B6C1CC)}
-.synq-r[aria-pressed="true"]{outline:2px solid #F2C14E;outline-offset:1px}
-.synq-caso{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,40%) auto;align-items:center;gap:10px;background:transparent;border:0;border-bottom:1px solid #222C36;padding:9px 0;color:#8FC8F2;cursor:pointer;text-align:left;font-size:14px}
-.synq-caso i{height:6px;background:#1E2B38;border-radius:3px;overflow:hidden}.synq-caso em{display:block;height:100%;background:#5BB4E8}
-.synq-caso b{color:var(--texto,#EEF2F5)}
+.synq-rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:5px}
+.synq-r{min-width:0;min-height:44px;border:1px solid #2F3D4B;border-radius:6px;background:transparent;color:var(--texto,#EEF2F5);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:500 13px var(--synq-ui)}
+.synq-r small{font:500 10px var(--synq-mono)}
+.synq-r.rV{border-color:#2B6A52;background:#122A23;color:#4FD6A2}.synq-r.rD{border-color:#7A3540;background:#2A1519;color:#FF8A94}.synq-r.rX{border-style:dashed;color:var(--apoio,#B6C1CC)}
+.synq-r[aria-pressed="true"]{outline:2px solid var(--synq-ouro);outline-offset:1px}
+/* cartão 02 */
+.synq-ops{display:flex;flex-direction:column;gap:8px}
+.synq-op{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 12px}
+.synq-op b{font-weight:600}.synq-op span{font-size:13px;color:var(--apoio,#B6C1CC)}
+/* cartão 03 */
+.synq-caso{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,40%) auto;align-items:center;gap:10px;border-bottom:1px solid #222C36;padding:9px 0 6px;font-size:14px}
+.synq-caso i{height:6px;background:#1E2B38;border-radius:3px;overflow:hidden}.synq-caso em{display:block;height:100%;background:#73C5FF}
+.synq-caso b{color:var(--texto,#EEF2F5);font-family:var(--synq-num)}
+.synq-rr{display:flex;flex-wrap:wrap;gap:6px}
+.synq-rv{min-height:32px;padding:4px 10px;font-size:13px}
 .synq-fonte{font-size:13px;color:var(--apoio,#B6C1CC)}
-.synq-linha{width:100%;height:auto;max-height:140px}.synq-linha polyline{fill:none;stroke:#7DD6FF;stroke-width:2.5}.synq-linha circle{fill:#BFE9FF}
-.synq-orig{margin-top:14px}
-.synq-av,.synq-aviso{border-left:3px solid #F2C14E;padding:6px 10px;background:#1C1A12;margin:6px 0 10px;font-size:14px}
-.synq-lac{font-weight:600}
-.synq-erro{color:#FF8691}
-@media (max-width:600px){.synq-filtros select{flex:1 1 100%}.synq-radar{max-width:100%}.synq-r{width:36px}}
+/* cartão 04 */
+.synq-linha{width:100%;height:auto;max-height:180px}.synq-linha polyline{fill:none;stroke:#7CC4FF;stroke-width:2.5}.synq-linha circle{fill:#BFE9FF}
+.synq-linha circle.synq-atual{fill:var(--synq-ouro);stroke:#0B0F14;stroke-width:2}
+.synq-gr{stroke:#1E2935;stroke-width:1}.synq-ax{fill:#82909F;font:400 9px var(--synq-mono)}
+.synq-orig{margin-top:16px}
+.synq-av{border-left:3px solid var(--synq-ouro2);padding:6px 10px;background:#1C1A12;margin:4px 0;font-size:14px}
+.synq-erro{color:#FF8A94}
 .synq-nota{display:block;font-size:12.5px;color:var(--apoio,#B6C1CC);line-height:1.45;margin:2px 0}
+@media (max-width:600px){.synq-filtros select{flex:1 1 100%}.synq-hist{margin-left:0}.synq-rounds{grid-template-columns:repeat(auto-fill,minmax(34px,1fr))}}
+/* telas muito largas: a área útil fica limitada e centralizada; a escala dos textos cresce pouco (clamp acima) */
+@media (min-width:2200px){#synq.synq-sec{font-size:1.0625rem}}
 /* barra superior do aplicativo em telas muito estreitas com fonte ampliada: o atalho de teclado sai, o botão fica */
 @media (max-width:420px){.hud-busca kbd{display:none}}

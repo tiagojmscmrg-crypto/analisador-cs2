@@ -1,4 +1,4 @@
-# SYNQ — integração no aplicativo Windows (primeira fatia)
+# SYNQ — integração no aplicativo Windows (primeira fatia + Central 1.1)
 
 Branch `synq-central-1`, a partir de `main` em `09d3a86` (0.1.46 pronta, **não publicada**). Referência: protótipo
 `SYNQ-Central-2.2C-4.html`, `LEIA-ME.md`, `teste.py` e `SYNQ-Tokens.css` (pacote SYNQ-Integracao-2.2C-4, SHA-256 dos
@@ -8,12 +8,12 @@ arquivos conferidos com `SHA256SUMS.txt`). Nada foi compilado, instalado, public
 | Ponto | Protótipo 2.2C-4 | Aplicativo (main) | Decisão nesta fatia |
 |---|---|---|---|
 | Dados | 2 partidas de exemplo embutidas (Dust II 13–5, Nuke 13–6) em base64 | partidas do usuário: `indice.json` + `rp/deb_<k>.json` + `rp/rp_<k>.json` | adaptador `app/synq` lê os dados reais; nada do protótipo é copiado |
-| Jogador | `id` 0…9 de cada amostra; nome visível | `placar.steamid` (SteamID64) por partida; `kills_all` guarda **nomes** | chave = SteamID; nome só liga eventos dentro da mesma partida; nome repetido → "ambíguo", nada contado |
-| Equipe | lado do round da amostra | `placar.time` = `meu`/`inimigo` (ou foco da partida) | `equipe` = `meu`/`adversario`; lado do adversário = inverso do lado do dono |
+| Jogador | `id` 0…9 de cada amostra; nome visível | `placar.steamid` (SteamID64) por partida; `kills_all` guarda **nomes** | chave = SteamID; nome só liga eventos dentro da mesma partida; nome repetido, SteamID vazio/repetido ou tabela ausente → indicadores **indisponíveis** com motivo (1.1) |
+| Equipe | lado do round da amostra | `placar.time` = `meu`/`inimigo` (ou foco da partida) | `equipe` = `meu`/`adversario`/None; lado do adversário = inverso do lado do dono; equipe desconhecida **nunca** vira adversário (1.1) |
 | Resultado | `won` por round; `uncertain` qualifica o horário do plant | `rounds_deb.ganhou` (pode faltar), `plant` (horário ou vazio), `motivo` | `resultado: null` (ausente) ≠ `plant.estado: incerto` (terminou por bomba sem horário) |
-| Troca | resposta do aliado em (0, 5] s | coluna `kills_all.trocado` | regra do protótipo recalculada; **0 divergências** com `trocado` nas 143 mortes do perfil de teste |
+| Troca | resposta do aliado em (0, 5] s | coluna `kills_all.trocado` | regra do protótipo recalculada; 3 diferenças em 1461 mortes (seção 8) |
 | Abates/mortes | todos os abates com autor ≠ vítima | placar exclui abates em aliado; `valida = False` fora do round | abate em aliado registrado mas não contado; fora do round mostrado em "conciliação". **100 de 100** jogador×partida fecham com o placar do aplicativo |
-| Relógio | arredonda para cima só na tela | mesma regra (`rpMmss`) | restante só com referência confiável; plant incerto → tempo decorrido |
+| Relógio | 115 s e 40 s fixos | 115/40 fixos (`rpMmss`, winprob) | referência **medida na partida** (seção 8); sem referência → tempo decorrido |
 | Recuo do Replay | 5 s, só no player, limitado a 0 | cada tela aplica o seu (3–5 s) | Central aplica 5 s **uma vez** em `SYNQ.abrirReplay` |
 | Navegação | barra superior com 6 áreas e 21 destinos | barra lateral HUD com 17 telas | 6 áreas na barra lateral; "Outros módulos" + opção de voltar à navegação anterior |
 | Armazenamento | `localStorage` de `file://` | servidor local `http://127.0.0.1` (outra origem) | as chaves do protótipo **não são visíveis** no aplicativo (origem diferente) |
@@ -31,7 +31,7 @@ arquivos conferidos com `SHA256SUMS.txt`). Nada foi compilado, instalado, public
   mesmo SteamID).
 - **Replay real**: "Rever" e cada evento abrem o Replay 2D no round e em `max(0, t − 5 s)`; "← Voltar para Central
   pessoal" retorna e devolve o foco ao botão.
-- Contrato e regras em `app/synq/__init__.py` (versão do contrato 1).
+- Contrato e regras em `app/synq/__init__.py` (versão do contrato 2 desde a 1.1).
 
 ### Destinos
 | Área › destino | Destino no aplicativo | Situação |
@@ -41,16 +41,16 @@ arquivos conferidos com `SHA256SUMS.txt`). Nada foi compilado, instalado, public
 | › Por round | Nota por round | compatível |
 | › Padrões | Debrief | parcial (casos com denominador na Central 03) |
 | › Mortes e duelos / Mecânica e mira / Utilitárias | Duelos / Mira / Utilitárias | compatível |
-| › Identidade competitiva | — | **lacuna** |
-| Treino › Plano de hoje | — | **lacuna** (→ Treinar decisões) |
-| › Academy individual | Treinar decisões | parcial |
-| › Coach pessoal | — | **lacuna** (→ Debrief, Replay) |
+| › Identidade competitiva | Placar | mais próximo (não existe) |
+| Treino › Plano de hoje | IGL › Treinar | mais próximo (não existe) |
+| › Academy individual | Treino | parcial |
+| › Coach pessoal | Debrief | mais próximo (não existe) |
 | Evolução › Evolução e metas | Evolução | parcial (sem metas) |
 | › Meu histórico | Visão geral (lista de partidas) | parcial (sem registro manual) |
 | Explorer | Mapa de erros e acertos | parcial |
 | IGL › Treinar decisões / Tentativas / Evolução do IGL | IGL › Treinar / Histórico de treinos / Evolução | compatível |
 | › Biblioteca / Intelligence | IGL › Aprendizados e revisões / Visão geral | parcial |
-| › Perfil IGL / Diagnóstico | — | **lacuna** (→ Funções / Padrões e previsibilidade) |
+| › Perfil IGL / Diagnóstico | IGL › Funções / Padrões e previsibilidade | mais próximo (não existem) |
 
 ## 3. Chaves de armazenamento do protótipo
 O protótipo grava no `localStorage` do arquivo aberto (`file://`). O aplicativo roda em `http://127.0.0.1:<porta>`:
@@ -73,10 +73,12 @@ original intacto para voltar atrás. Nesta fatia não há migração.
 ## 4. Testes
 | Teste | O que cobre | Resultado |
 |---|---|---|
-| `tests/test_synq.py` (8) | contrato: SteamID, exemplo fora, resultado ausente × plant incerto, precisão, troca (0,5] s, primeira morte, denominadores, conciliação, perspectiva do adversário, filtro de lado, posições do Replay, nome repetido, abate em aliado | ok |
-| `tests/test_synq_tela.py` | 21 destinos × 360/390/768/1366/1920; Central em 360/390/768/844/1024/1366/1440/1920/2560/3440 com fonte 100% e 130% (4 cartões, sem sobreposição, sem largura excedente); placar por jogador; Rever com recuo de 5 s e volta; recuo limitado a 0; navegação anterior com recarga; escala 125%/150% simulada | ok |
+| `tests/test_synq.py` (8, originais preservados) | contrato: SteamID, exemplo fora, resultado ausente × plant incerto, precisão, troca (0,5] s, primeira morte, denominadores, conciliação, perspectiva do adversário, filtro de lado, posições do Replay, nome repetido, abate em aliado | ok |
+| `tests/test_synq_revisao.py` (5, do revisor, sem alteração) | posições com eventos próximos e sem autor correspondente; nome repetido sem zeros, sem padrão inventado, fora da média | ok |
+| `tests/test_synq_dados.py` (19) | morte/aliado/coordenada zero/inválida/correspondência dupla/sem Replay; SteamID vazio e repetido; apelido ambíguo entre equipes; tabela ausente × vazia; equipe desconhecida; troca por aliado, póstuma e incerta; relógio medido; conciliação bruta × ajustada | ok |
+| `tests/test_synq_tela.py` | 21 destinos × 360/390/768/1366/1920; só a área ativa visível, aviso em parcial/mais próximo, sem "lacuna"; menu do celular; Central em 360/390/768/844/1024/1366/1440/1920/2560/3440 com fonte 100% e 130%; placar por jogador; Rever com recuo de 5 s conferido no player (`rpSt`) e volta; cada round de Situações; eventos simultâneos; nome repetido; Replay ausente; navegação anterior com recarga; escala 125%/150% simulada | ok |
 | Suíte existente (eventos, granadas, versões, leitor, IGL, Academy ×4, cs_jogador, espacial, validação, Fase 4, backup, painel) | sem regressão | ok |
-| Dados reais (cópia local do perfil de teste, fora do repositório) | 10 partidas, 100 jogador×partida: placar confere 100/100; abates/mortes fecham 100/100; troca 0 divergências em 143 mortes | ok |
+| Dados reais (cópia local, fora do repositório) | seção 8 | ok |
 
 Equivalência com o `teste.py` do protótipo: rotas×larguras, Central em várias larguras e fontes, placar/perspectiva
 por jogador, Replay no instante com recuo e retomada após recarga (aqui: preferência de navegação). **Não testado**:
@@ -90,6 +92,8 @@ executável e importação de demos brutas.
 git checkout synq-central-1
 python build/gerar_web.py            # só se mudar arquivos de /home/claude/cs2
 python tests/test_synq.py
+python tests/test_synq_revisao.py
+python tests/test_synq_dados.py
 python tests/test_synq_tela.py       # requer playwright + chromium
 ```
 No aplicativo de desenvolvimento, a Central abre sozinha; "Usar a navegação anterior" volta à barra antiga.
@@ -97,15 +101,69 @@ No aplicativo de desenvolvimento, a Central abre sozinha; "Usar a navegação an
 ## 6. Como reverter
 - **Na tela:** "Usar a navegação anterior" (vale até escolher de novo).
 - **No código:** não juntar a branch, ou `git revert` dos commits da branch. Arquivos novos: `app/synq/`,
-  `web/synq_central.js/.css`, `tests/synq_fixture.py`, `tests/test_synq*.py`, este documento. Alterados:
+  `web/synq_central.js/.css`, `web/fontes/synq-*.woff2` + `OFL-SYNQ.txt`, `tests/synq_fixture.py`, `tests/test_synq*.py`, este documento.
+  Na 1.1 também mudou `web/igl_playbook.js` (Funções dos jogadores mostra o erro do servidor em vez de quebrar). Alterados:
   `app/servidor.py` (rota `/api/synq/`), `build/gerar_web.py` e `web/index.html` (inclusão do CSS/JS).
 - **Dados:** esta fatia não grava dados de partida. Grava só `synq.nav`, `synq.destino` e `synq.central.sel` no
   `localStorage` do aplicativo; apagar essas chaves restaura o comportamento anterior.
 
 ## 7. Pendências
-- Plano de hoje, Coach pessoal, Identidade competitiva, Perfil IGL e Diagnóstico (lacunas).
+- Plano de hoje, Coach pessoal, Identidade competitiva, Perfil IGL e Diagnóstico (ainda abrem o módulo mais próximo).
 - Radar de frequências do perfil, regularidade, início × fim e padrões com seleção de situação/round do protótipo.
 - Metas e registro manual (com importação revisada de `synq.personal.3e2` / `synq.targets.v1`).
-- Em telas muito largas (2560/3440) a Central não aproveita todo o espaço (cartão 02 com pouco conteúdo).
-- Tokens SYNQ aplicados só na Central e na navegação (proposta não aprovada); fontes e marca SYNQ não aplicadas.
+- O Replay e o resto do aplicativo continuam com 115 s / 40 s fixos no relógio (só a Central usa a referência medida).
+- SYNQ-Tokens.css segue como proposta não aprovada e não é aplicado; marca e fontes SYNQ só na navegação e na Central.
 - Testar no WebView2 do executável e com a escala real do Windows (candidata isolada, sob autorização).
+
+## 8. SYNQ Central 1.1 — revisão independente
+### Dados
+- **Posições** (`posicoes_eventos`): `replay_eventos` não tem identificador compartilhado com `kills_all` (colunas
+  `r, t, tipo, x, y, ox, oy, a, v, arma, hs, dur, eu`). A ligação exige mesmo round, tipo `kill`, autor e vítima na
+  mesma direção e |Δt| ≤ 0,05 s. Sem correspondência, com duas ou mais, ou com coordenada fora de 0–1024 → `pos: null`
+  e `pos_motivo` (`sem_correspondencia`, `correspondencia_ambigua`, `coordenada_invalida`, `sem_replay`); nada é
+  desenhado. 0 é coordenada válida. Abate (inclusive em aliado) usa a posição do autor (`ox, oy`), morte a da vítima
+  (`x, y`). Na cópia real: 1461 abates, todos com correspondência única e Δt = 0; 18 abates têm outro abate a menos de
+  0,05 s (o caso que o algoritmo antigo podia trocar).
+- **Cobertura**: nome repetido, SteamID vazio/repetido, jogador sem nome ou `kills_all` ausente → lado, resultado,
+  plant e placar preservados; `abates`/`morreu` = None, `cobertura` = motivo; indicadores com `indisponivel`; esses
+  rounds não entram em denominadores, situações nem na média da evolução. Tabela presente e vazia = rounds legítimos
+  sem abate. Vítima com apelido de duas equipes ou de equipe desconhecida → `abate_incerto` (não conta, não é
+  aliado). SteamID vazio não casa com dono sem SteamID.
+- **Troca**: aliado da vítima abate o assassino em (0, 5] s. `troca_estado` = `houve` / `nao_houve` / `incerto`
+  (respondedor de equipe desconhecida ou assassino com nome repetido) / `nao_aplicavel` (mundo, suicídio, aliado).
+
+### Conciliação na cópia real (10 partidas, 100 jogador×partida)
+| Comparação com o placar da partida | Totais | Casos com diferença |
+|---|---|---|
+| Abates brutos (`kills_all`, todas as linhas com autor ≠ vítima) | 1469 × 1462 | 7 (abates em aliado: o placar desconta) |
+| Mortes brutas (`kills_all`, todas as linhas) | 1483 × 1483 | 0 |
+| Abates nos rounds (sem aliado, sem fora do round) | 1454 × 1462 | 8 |
+| Mortes nos rounds | 1461 × 1483 | 21 (22 mortes com `valida = False`, antes do início do round) |
+| Abates ajustados = rounds + fora do round (8) | 1462 × 1462 | **0** |
+| Mortes ajustadas = rounds + fora do round (22) | 1483 × 1483 | **0** |
+| Troca × coluna `trocado` do aplicativo | 1461 mortes | 3: 2 abates póstumos da própria vítima (granada; o aplicativo conta como troca, a Central não) e 1 morte por aliado (não se aplica) |
+| Abates de equipe incerta | — | 0 |
+
+A Central mostra a conciliação só quando há diferença: "Placar da partida: X abates e Y mortes. Nos rounds: … Diferença: …".
+
+### Regra de tempo
+O aplicativo não guarda os convars do servidor (mp_roundtime, mp_c4timer). A referência é medida na própria partida:
+`time_ran_out` → duração do round (13 rounds em 6 das 10 partidas, todos em 115,0 s); plant → explosão em
+`replay_eventos` (28 explosões em 9 partidas, todas em **41,0 s**, não 40). A Central usa o valor medido; sem medição
+(4 partidas sem round por tempo; 1 sem explosão) ou com valores divergentes, mostra tempo decorrido. Na fixture
+sintética não há referência, então tudo aparece como decorrido. O instante aberto é conferido no estado do player
+(`rpSt.r`, `rpSt.t`), não só no registro de navegação.
+
+### Interface
+- Seis áreas sempre visíveis; só os destinos da área ativa aparecem (as outras abrem ao clicar). Cada destino diz o
+  módulo que abre e "parcial" ou "mais próximo"; sem rótulo "lacuna". A página de lacuna foi retirada: o destino abre
+  o módulo mais próximo com aviso.
+- Marca SYNQ (símbolo do protótipo) no topo da navegação; fontes do protótipo (Manrope, Sora, IBM Plex Mono;
+  Space Grotesk já existia) copiadas sem alteração para `web/fontes/` com a licença OFL.
+- Cartão 01: resumo e indicadores à esquerda, radar proporcional (40%) à direita com legenda; faixa de rounds na
+  largura do cartão (grade que quebra linha, sem cortar). Abaixo de 560 px de cartão, empilha.
+- Área útil limitada a 1720 px e centralizada; títulos e números com `clamp`.
+- Cartão 02: três ações existentes (Treinar decisões, Rever um round, Academy individual); nenhum plano sugerido.
+- Cartão 03: cada round de cada situação tem "▶ R#" que abre o Replay nesse round.
+- Cartão 04: "Série do jogador: todas as partidas pessoais, CT e TR"; partida filtrada marcada; partidas sem
+  cobertura aparecem como × e ficam fora da média.

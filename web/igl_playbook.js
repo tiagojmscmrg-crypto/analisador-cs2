@@ -416,6 +416,7 @@
     const w = raizTela;
     if (!S.funcoes) { w.append(el('p', 'igl-nota', 'Calculando as funções observadas…')); get('playbook/funcoes', S.equipe.length ? { equipe: S.equipe.join(',') } : null).then((j) => { S.funcoes = j; w.replaceChildren(); telaFuncoes(); }); return; }
     const F = S.funcoes;
+    if (!F || F.erro || !Array.isArray(F.jogadores)) { w.append(el('p', 'igl-erro', (F && F.erro) || 'Não foi possível calcular as funções observadas.')); return; }   // resposta de erro do servidor: mensagem em vez de quebra
     const s = el('section', 'igl-bl'); s.append(el('h3', null, 'Funções observadas nas suas partidas'));
     s.append(el('p', 'igl-nota', 'Leitura INFERIDA por regras explícitas (no "?" das regras abaixo), nunca só pelo K/D. Um jogador pode ter várias funções. IGL e caller secundário não são deduzidos da movimentação: só a função que você define vale para eles. Jogadores identificados pelo SteamID64.'));
     const reg = btn('Regras usadas', '', () => C.abreGaveta('Regras das funções').append(Object.assign(el('div', 'igl-gt'), { textContent: F.doc })));
