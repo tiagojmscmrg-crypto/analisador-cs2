@@ -25,6 +25,7 @@ Precisão e relógio
 Exemplos e demos profissionais nunca entram nas somas pessoais.
 """
 import os
+import re
 from math import isclose
 
 ORIGEM = dict(
@@ -85,6 +86,10 @@ def _deb(pasta, k):
     return _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: d.get('tabelas', d) if isinstance(d, dict) else None)
 
 
+def _finito(n):
+    return n is not None and n == n and abs(n) != float('inf')
+
+
 def _int(v):
     """Inteiro exato (aceita 3, 3.0, '3'); None para vazio, fração, texto ou não finito."""
     n = _num(v)
@@ -110,8 +115,13 @@ def _info_replay(d, k):
     if d.get('partida') not in (None, '') and str(_int(d.get('partida'))) != str(k):
         return nada('arquivo do Replay de outra partida')
     T = d['tabelas']
-    if any(not isinstance(T.get(n), dict) or not isinstance(T[n].get('c'), list) or not isinstance(T[n].get('v'), list) for n in TABELAS_PLAYER):
+    if any(n not in T for n in TABELAS_PLAYER):
         return nada('arquivo do Replay incompleto')
+    # rpPacote percorre TODAS as tabelas (inclusive extras) e indexa cada linha: tabela ou linha fora do formato
+    # {c: [...], v: [[...], ...]} faria o player lançar exceção, então o arquivo inteiro é recusado (mesma regra no player)
+    for n, t in T.items():
+        if not isinstance(t, dict) or not isinstance(t.get('c'), list) or not isinstance(t.get('v'), list) or not all(isinstance(x, list) for x in t['v']):
+            return nada(f'tabela malformada no arquivo do Replay ({n})')
     rounds = set()
     if 'quadros' in d and d['quadros'] is not None:
         Q = d['quadros']
@@ -122,14 +132,14 @@ def _info_replay(d, k):
                 return nada('quadros do Replay malformados')
             r, t0, dt = _int(q[0]), _num(q[3]), _num(q[4])
             n = len(q[5])
-            if r is not None and r >= 1 and t0 is not None and dt is not None and dt > 0 and n > 0 and len(q[6]) == len(q[7]) == len(q[8]) == n:
+            if r is not None and r >= 1 and _finito(t0) and _finito(dt) and dt > 0 and n > 0 and len(q[6]) == len(q[7]) == len(q[8]) == n:
                 rounds.add(r)
     else:
         F = T.get('replay_frames')
-        if isinstance(F, dict) and isinstance(F.get('c'), list):
+        if isinstance(F, dict) and 'r' in F['c'] and 't' in F['c']:
             for f in _tab(F):
                 r = _int(f.get('r'))
-                if r is not None and r >= 1 and _num(f.get('t')) is not None:
+                if r is not None and r >= 1 and _finito(_num(f.get('t'))):
                     rounds.add(r)
     if not rounds:
         return nada('Replay sem quadros reproduzíveis')
@@ -156,11 +166,19 @@ def _bool(v):
     return None
 
 
+_RE_NUM = re.compile(r'^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$')
+
+
 def _num(v):
-    try:
-        return None if v in ('', None) else float(v)
-    except (TypeError, ValueError):
+    """Número de um campo da demo; None se vazio ou inválido. Mesma gramática de rpNum (replay3.js): números e textos
+    decimais simples; booleanos, textos vazios, hexadecimais, '1_0', 'nan' e 'inf' em texto não são números."""
+    if v is None or isinstance(v, bool):
         return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str) and _RE_NUM.match(v):
+        return float(v)
+    return None
 
 
 def tipo_partida(ix_item):
@@ -276,14 +294,8 @@ def rounds_do_jogador(T, js, sid):
             venceu = None if g is None else not g
         else:
             lado, venceu = None, None
-        pt = _num(rd.get('plant'))
         motivo = str(rd.get('motivo') or '')
-        if pt is not None:
-            plant = dict(t=pt, estado='registrado')
-        elif motivo.startswith('bomb_'):
-            plant = dict(t=None, estado='incerto')
-        else:
-            plant = dict(t=None, estado='nao_houve')
+        plant = estado_plant(rd.get('plant'), motivo, _fim_valido(rd.get('t_fim')))
         base = dict(r=r, lado=lado, resultado=None if venceu is None else ('V' if venceu else 'D'), plant=plant, t_fim=_fim_valido(rd.get('t_fim')),
                     motivo=motivo or None, cobertura=cob)
         if cob:
@@ -430,6 +442,30 @@ def estatisticas(rows):
     )
 
 
+def estado_plant(v, motivo, fim):
+    """Plant do round (mesma regra em csRelogioCtx, replay3.js):
+    - registrado: horário finito, ≥ 0 e não posterior ao fim conhecido do round;
+    - incerto: houve registro de plant com horário inválido (negativo, não finito, depois do fim) OU o round terminou
+      por bomba (bomb_*) sem horário — o relógio usa tempo decorrido;
+    - nao_houve: sem registro de plant e o round não terminou por bomba."""
+    vazio = v is None or (isinstance(v, str) and not v.strip())
+    n = None if vazio else _num(v)
+    if n is not None and n == n and abs(n) != float('inf') and n >= 0 and (fim is None or n <= fim):
+        return dict(t=n, estado='registrado')
+    if not vazio or str(motivo or '').startswith('bomb_'):
+        return dict(t=None, estado='incerto')
+    return dict(t=None, estado='nao_houve')
+
+
+def media_centesimos(vs):
+    """Média arredondada em centésimos, meia unidade para cima, com aritmética inteira sobre microssegundos: o mesmo
+    resultado em Python e no JavaScript (csDuracaoRound), sem depender da ordem das operações em ponto flutuante
+    (115,00 e 115,01 → 115,01 nos dois). Os valores originais continuam sendo usados em todos os cálculos."""
+    micro = [int(round(v * 1_000_000)) for v in vs]
+    n = len(micro)
+    return ((sum(micro) + 5000 * n) // (10000 * n)) / 100
+
+
 def _fim_valido(v):
     """t_fim do round. O motor grava 0 quando não sabe o fim (debrief: `t_fim=_n(fim) or 0`): 0, negativo, vazio ou
     não finito = desconhecido (None)."""
@@ -451,21 +487,23 @@ def referencia_relogio(T, pasta=None, k=None):
     nums = [_int(r.get('r')) for r in rds]
     validos = {n for n in nums if n is not None and n >= 1}
     fins = [_fim_valido(r.get('t_fim')) for r in rds]
-    tr = [f for r, f in zip(rds, fins) if r.get('motivo') == 'time_ran_out' and f is not None]
+    # só registros com round inteiro positivo e fim válido entram na referência (mesma regra em csDuracaoRound)
+    tr = [f for r, n, f in zip(rds, nums, fins) if r.get('motivo') == 'time_ran_out' and n is not None and n >= 1 and f is not None]
     obs = dict(rounds_n=len(rds), rounds_com_fim_n=sum(1 for f in fins if f is not None), round_por_tempo_n=len(tr), round_por_tempo_s=None,
-               plant_explosao_n=0, plant_explosao_s=None, plant_explosao_variacao_s=None, plant_explosao_descartados=0)
+               plant_explosao_n=0, plant_explosao_s=None, plant_explosao_variacao_s=None,
+               plant_explosao_eventos_invalidos=0, plant_explosao_rounds_rejeitados=0)
     if tr:
-        obs['round_por_tempo_s'] = round(sum(tr) / len(tr), 2)
+        obs['round_por_tempo_s'] = media_centesimos(tr)
     E = _eventos_replay(pasta, k) if pasta is not None and k is not None else None
     if E:
-        pares, descart = {}, 0
+        pares, invalidos, rejeitados = {}, 0, 0
         for e in E:
             tipo = e.get('tipo')
             if tipo not in ('plant', 'explode'):
                 continue
             r, t = _int(e.get('r')), _num(e.get('t'))
             if r is None or r not in validos or t is None or t != t or abs(t) == float('inf') or t < 0:
-                descart += 1
+                invalidos += 1   # unidade: evento (plant ou explosão) descartado antes de formar pares
                 continue
             pares.setdefault(r, {'plant': [], 'explode': []})[tipo].append(t)
         ds = []
@@ -475,10 +513,10 @@ def referencia_relogio(T, pasta=None, k=None):
             if len(par['plant']) == 1 and len(par['explode']) == 1 and par['plant'][0] < par['explode'][0]:
                 ds.append(par['explode'][0] - par['plant'][0])
             else:
-                descart += 1
-        obs['plant_explosao_descartados'] = descart
+                rejeitados += 1   # unidade: round (grupo com plant/explosão repetidos ou explosão antes do plant)
+        obs.update(plant_explosao_eventos_invalidos=invalidos, plant_explosao_rounds_rejeitados=rejeitados)
         if ds:
-            obs.update(plant_explosao_n=len(ds), plant_explosao_s=round(sum(ds) / len(ds), 2), plant_explosao_variacao_s=round(max(ds) - min(ds), 3))
+            obs.update(plant_explosao_n=len(ds), plant_explosao_s=media_centesimos(ds), plant_explosao_variacao_s=round(max(ds) - min(ds), 3))
     round_s = obs['round_por_tempo_s'] if tr and _ate(max(tr) - min(tr), 0.1) else None
     origem = ('instantes desde o fim do freeze time (resolução da demo: 0,01 s); '
               + f"fim do round conhecido em {obs['rounds_com_fim_n']} de {obs['rounds_n']} rounds. "
@@ -487,7 +525,8 @@ def referencia_relogio(T, pasta=None, k=None):
                        else 'Relógio do round: nenhum round terminou por tempo nesta partida; sem referência segura.'))
               + ' Depois do plant: tempo decorrido desde o plant (a demo não guarda o temporizador da bomba'
               + (f"; o intervalo observado entre plant e explosão foi {obs['plant_explosao_s']} s em {obs['plant_explosao_n']} round(s), uma medição entre eventos, não a regra" if obs['plant_explosao_n'] else '')
-              + (f"; {obs['plant_explosao_descartados']} registro(s) de plant/explosão inválidos descartados" if obs['plant_explosao_descartados'] else '')
+              + (f"; {obs['plant_explosao_eventos_invalidos']} evento(s) de plant/explosão inválidos descartados" if obs['plant_explosao_eventos_invalidos'] else '')
+              + (f"; {obs['plant_explosao_rounds_rejeitados']} round(s) com plant/explosão repetidos ou fora de ordem rejeitados" if obs['plant_explosao_rounds_rejeitados'] else '')
               + ').')
     return dict(oficial=dict(round_s=round_s, bomba_s=None), observado=obs, origem=origem)
 

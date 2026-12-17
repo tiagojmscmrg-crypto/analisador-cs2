@@ -148,9 +148,10 @@ A Central mostra a conciliação só quando há diferença: "Placar da partida: 
 
 ### Regra de tempo
 O aplicativo não guarda os convars do servidor (mp_roundtime, mp_c4timer). A referência é medida na própria partida:
-`time_ran_out` → duração do round (10 rounds em 6 das 10 partidas, todos em 115,0 s — *corrigido na 1.2.1: a 1.1
-informou 13 por erro de contagem*); plant → explosão em `replay_eventos` (28 explosões em 9 partidas na 1.1; na 1.2.1,
-com os pares inválidos descartados, 19 pares válidos, todos em **41,0 s**, não 40). A Central usa o valor medido; sem medição
+`time_ran_out` → duração do round (10 rounds em 6 das 10 partidas, todos em 115,0 s); plant → explosão em
+`replay_eventos` (19 pares em 9 partidas, todos em **41,0 s**, não 40). *Corrigido na 4ª revisão: o relatório da 1.1
+informou 13 rounds e 28 explosões; os dois números saíram de um script exploratório meu, não do código. O código da
+1.1 (646500f), rodado de novo na mesma cópia, mede 10 rounds e 19 pares (seção 11).* A Central usa o valor medido; sem medição
 (4 partidas sem round por tempo; 1 sem explosão) ou com valores divergentes, mostra tempo decorrido. Na fixture
 sintética não há referência, então tudo aparece como decorrido. O instante aberto é conferido no estado do player
 (`rpSt.r`, `rpSt.t`), não só no registro de navegação.
@@ -260,10 +261,8 @@ indisponível quebraria a verificação antiga do próprio teste de tela, e a ve
 
 ### Medições de tempo
 - Pares plant/explosão: só com exatamente um plant e uma explosão no round, round inteiro existente na partida,
-  tempos válidos e não negativos, plant antes da explosão. Os demais são descartados e contados. Na cópia real:
-  19 pares válidos (todos 41,0 s) e 7 registros descartados; os descartados têm tempo negativo (eventos da
-  transição entre rounds, p. ex. a explosão do R9 registrada no R10, 21 s antes do fim do freeze) ou plant repetido.
-  Antes, esses registros entravam na medição. 41 s continua sendo só observação.
+  tempos válidos e não negativos, plant antes da explosão. 41 s continua sendo só observação. *A explicação dos
+  números reais desta seção estava errada e foi corrigida na seção 11.*
 - Fim do round: o motor grava 0 quando não conhece o fim (`debrief.py`: `t_fim=_n(fim) or 0`); 0, vazio, negativo
   ou não finito = desconhecido. Cobertura na cópia real: 201 de 201 rounds com fim; 10 rounds por tempo, todos em
   115,0 s. A cobertura aparece em "Origem dos dados e limites".
@@ -315,3 +314,51 @@ continua o 115/40 fixo; padronizar essas telas fica para decisão.
 Comparação na cópia real (navegador, mesmo instante, 14 eventos em 10 partidas): duração calculada no navegador =
 servidor em 10 de 10 partidas (6 com 115 s, 4 sem referência); relógio grande, killfeed, decorrido e Central
 iguais em 14 de 14 eventos (10 depois do plant, 2 regressivos, 2 decorridos).
+
+## 11. Quarta revisão independente (Central 1.2.1)
+### Reprodução antes de alterar (ed3e9c5)
+`tests/test_synq_rev4.py`: 4 falhas. `tests/sonda_rev4.cjs`: `rpPacote` lança "Cannot read properties of null
+(reading 'c')" (tabela extra nula) e "(reading '0')" (linha nula); plant −1 com bomb_defused mostra "plant +0:03"
+aos 2 s; um `time_ran_out` com r = '?' valida 115 s; fins 115,00 e 115,01 dão 115,00 no Python e 115,01 no JS
+(1:40 × 1:41 aos 15 s). No navegador (mesmo roteiro, `ed3e9c5`): a Central deixava os atalhos ativos e o Replay
+ficava em "Carregando a partida #1…" com o relógio e a linha do tempo da partida anterior.
+
+### 1. Replay que falha ao abrir
+Política: **recusar o arquivo inteiro**, a mesma regra no servidor (`_info_replay`) e no player
+(`rpValidaPacote`, replay3.js), com o mesmo motivo. `rpPacote` percorre todas as tabelas (inclusive extras) e indexa
+cada linha, então qualquer tabela fora de `{c: [...], v: [[...], ...]}` (tabela nula, colunas ausentes, linha nula
+ou que não é lista) recusa o arquivo: "tabela malformada no arquivo do Replay (nome)". Tabela extra válida é aceita.
+- Central: Replay indisponível com o motivo e todos os atalhos de rever desativados.
+- Replay: o cabeçalho mostra a partida pedida e "REPLAY INDISPONÍVEL", sem faixa de rounds; o mapa, as listas, o
+  killfeed, a curva, as marcas, os cursores e o radar da partida anterior são limpos; aviso visível sobre o mapa;
+  reprodução e linha do tempo desativadas; nenhuma exceção. Abrir depois uma partida válida reativa tudo.
+- Preservados e testados no navegador: formato antigo (`replay_frames`), rounds parciais e eventos sem posição.
+
+### 2. Tempo
+- Plant (`estado_plant` = `csEstadoPlant`): registrado só com horário finito, ≥ 0 e até o fim conhecido; registro
+  com horário inválido (negativo, não finito, depois do fim) ou round terminado por bomba sem horário = incerto
+  (tempo decorrido); sem registro = não houve. Na cópia real: 90 registrados, 111 não houve, 0 incertos.
+- Duração do round: só `time_ran_out` com round inteiro positivo e fim válido, nos dois lados; '?' sozinho não
+  valida; '?' com 100 s + R3 com 115 s → 115 s (o inválido não entra na tolerância de 0,1 s).
+- Média: `media_centesimos` = `csMediaCentesimos`, média dos valores originais em microssegundos inteiros,
+  arredondada em centésimos com meia unidade para cima (115,00 + 115,01 → 115,01 nos dois; aos 15 s, 1:41 na Central
+  e no Replay). Tolerância de 0,1 s e cálculos continuam sobre os tempos originais.
+- Mesma gramática numérica nos dois lados (`_num` = `rpNum`): números e textos decimais simples; booleanos, texto
+  vazio, hexadecimal, "1_0", "nan" e "inf" em texto não são números.
+- Paridade testada em `tests/test_synq_paridade.py`: os mesmos casos (19 arquivos de Replay, 14 plants, 12 conjuntos
+  de rounds, 3005 médias, 19 números) passam pelo Python e pelo replay3.js real no node, com resultados idênticos.
+
+### Contagem de plant/explosão: unidades separadas
+`observado.plant_explosao_eventos_invalidos` conta **eventos** (um plant ou uma explosão sem round inteiro existente
+ou sem tempo válido e não negativo); `observado.plant_explosao_rounds_rejeitados` conta **rounds** (grupo com plant
+ou explosão repetidos ou explosão antes do plant). Antes os dois iam para o mesmo contador.
+
+Cópia real: 21 explosões ao todo; **19 pares válidos** (41,0 s); **7 eventos inválidos** (5 plants e 2 explosões
+com tempo negativo, registrados na transição entre rounds, p. ex. a explosão do R9 da partida 3 registrada no R10,
+21 s antes do fim do freeze); **0 rounds rejeitados**. As 2 explosões negativas são as 2 que não formam par.
+O código da 1.1 (646500f) também mede 19 pares nesta cópia (por partida: 2, 1, 4, 1, 2, 3, 0, 1, 1, 4); os 7 eventos
+negativos nunca formaram par em nenhuma versão. O "28" do relatório da 1.1 e a frase "antes, esses registros
+entravam na medição" estavam errados.
+
+### Fora do escopo (tarefas separadas)
+Aba Duelos no celular (excedente de largura anterior) e relógios das outras abas (`csRelogio`, 115/40 fixos).

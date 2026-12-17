@@ -114,7 +114,7 @@ class Medicoes(unittest.TestCase):
 
     def test_par_valido(self):
         o = self.eventos(dict(r=1, t=40.0, tipo='plant'), dict(r=1, t=81.0, tipo='explode'))
-        self.assertEqual((o['plant_explosao_n'], o['plant_explosao_s'], o['plant_explosao_descartados']), (1, 41.0, 0))
+        self.assertEqual((o['plant_explosao_n'], o['plant_explosao_s'], o['plant_explosao_eventos_invalidos'], o['plant_explosao_rounds_rejeitados']), (1, 41.0, 0, 0))
 
     def test_pares_invalidos_descartados(self):
         o = self.eventos(
@@ -128,11 +128,13 @@ class Medicoes(unittest.TestCase):
         )
         self.assertEqual(o['plant_explosao_n'], 0)
         self.assertIsNone(o['plant_explosao_s'])
-        self.assertGreaterEqual(o['plant_explosao_descartados'], 7)
+        # unidades diferentes: 7 EVENTOS inválidos (sem round, fracionário, round inexistente, sem tempo, negativo) e
+        # 3 ROUNDS rejeitados (R2 invertido, R3 com plant repetido, R4 com explosão repetida)
+        self.assertEqual((o['plant_explosao_eventos_invalidos'], o['plant_explosao_rounds_rejeitados']), (7, 3))
 
     def test_plant_sem_explosao_nao_e_medicao(self):
         o = self.eventos(dict(r=1, t=40, tipo='plant'))
-        self.assertEqual((o['plant_explosao_n'], o['plant_explosao_descartados']), (0, 0))
+        self.assertEqual((o['plant_explosao_n'], o['plant_explosao_eventos_invalidos'], o['plant_explosao_rounds_rejeitados']), (0, 0, 0))
 
     def test_fim_do_round_zero_e_desconhecido(self):
         def ed(d):

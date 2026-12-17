@@ -225,6 +225,16 @@
   }
 
   // ---------- topo, faixa de rounds ----------
+  // Replay recusado (replay3.js): o topo mostra a partida PEDIDA e "Replay indisponível", sem rounds de outra partida
+  window.rpErroTopo = (st) => {
+    const X = st.x15; if (!X) return;
+    const P = (tabela('partidas') || []).find((x) => +x.partida === +st.k);
+    X.kTopo = null;
+    X.mapa.textContent = P ? P.mapa : `Partida #${st.k}`;
+    X.pl.textContent = P ? `${P.placar}` : ''; X.pl.className = 'rp15-pl';
+    X.rl.textContent = 'REPLAY INDISPONÍVEL';
+    for (const strip of [X.strip, X.stripDd]) if (strip) strip.replaceChildren();
+  };
   function topo(st) {
     const X = st.x15;
     const P = (tabela('partidas') || []).find((x) => +x.partida === +st.k);

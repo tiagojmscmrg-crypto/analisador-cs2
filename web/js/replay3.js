@@ -13,10 +13,43 @@ const RP_RADARES = { de_overpass: '/radar/de_overpass.png', de_train: '/radar/de
   de_mirage: '/radar/de_mirage.png',
   de_anubis: '/radar/de_anubis.png',
 };
+// Mesma regra de app/synq/__init__.py (_info_replay), com os mesmos motivos: o que o servidor recusa, o player recusa,
+// e a Central desativa os atalhos. Nada é consertado nem ignorado em silêncio.
+const RP_TABELAS = ['replay_eventos', 'replay_tiros', 'replay_util', 'replay_cegueira', 'replay_traj', 'replay_estado', 'replay_jogadores', 'replay_rounds'];
+// número de um campo da demo (mesma gramática de _num, Python): números e textos decimais simples; o resto é NaN
+const RP_RE_NUM = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+const rpNum = (v) => (typeof v === 'number' ? v : typeof v === 'string' && RP_RE_NUM.test(v) ? +v : NaN);
+const rpInt = (v) => { const n = rpNum(v); return Number.isInteger(n) ? n : null; };
+function rpValidaPacote(P, k) {
+  const nada = (motivo) => ({ ok: false, motivo, rounds: new Set() });
+  if (!P || typeof P !== 'object' || Array.isArray(P) || !P.tabelas || typeof P.tabelas !== 'object' || Array.isArray(P.tabelas)) return nada('arquivo do Replay sem tabelas');
+  if (P.partida != null && P.partida !== '' && String(rpInt(P.partida)) !== String(k)) return nada('arquivo do Replay de outra partida');
+  const T = P.tabelas;
+  if (RP_TABELAS.some((n) => !(n in T))) return nada('arquivo do Replay incompleto');
+  for (const [n, t] of Object.entries(T)) {
+    if (!t || typeof t !== 'object' || Array.isArray(t) || !Array.isArray(t.c) || !Array.isArray(t.v) || !t.v.every(Array.isArray)) return nada(`tabela malformada no arquivo do Replay (${n})`);
+  }
+  const rounds = new Set();
+  if ('quadros' in P && P.quadros != null) {
+    if (!Array.isArray(P.quadros)) return nada('quadros do Replay malformados');
+    for (const q of P.quadros) {
+      if (!Array.isArray(q) || q.length < 9 || ![5, 6, 7, 8].every((i) => Array.isArray(q[i]))) return nada('quadros do Replay malformados');
+      const r = rpInt(q[0]), t0 = rpNum(q[3]), dt = rpNum(q[4]), n = q[5].length;
+      if (r != null && r >= 1 && isFinite(t0) && isFinite(dt) && dt > 0 && n > 0 && q[6].length === n && q[7].length === n && q[8].length === n) rounds.add(r);
+    }
+  } else if (T.replay_frames) {
+    const c = T.replay_frames.c; const ir = c.indexOf('r'), it = c.indexOf('t');
+    for (const v of T.replay_frames.v) { const r = rpInt(v[ir]); if (r != null && r >= 1 && isFinite(rpNum(v[it]))) rounds.add(r); }
+  }
+  if (!rounds.size) return nada('Replay sem quadros reproduzíveis');
+  return { ok: true, motivo: null, rounds };
+}
 function rpPacote(k) {
   if (RP_CACHE.has(k)) return { status: 'ok', D: RP_CACHE.get(k) };
   const d = dash.data('rp_' + k);
-  if (d.status !== 'ok' || !d.data || !d.data.tabelas) return { status: d.status === 'ok' ? 'error' : d.status };
+  if (d.status !== 'ok') return { status: d.status === 'error' ? 'error' : d.status, motivo: d.status === 'error' ? 'arquivo do Replay não encontrado ou ilegível' : null };
+  const val = rpValidaPacote(d.data, k);
+  if (!val.ok) return { status: 'error', motivo: val.motivo };
   const P = d.data; const D = {};
   for (const [n, t] of Object.entries(P.tabelas)) {
     const c = t.c;
@@ -30,6 +63,7 @@ function rpPacote(k) {
     }
     D.replay_frames = { status: 'ok', data: rows };
   }
+  D.rounds_ok = val.rounds;
   D.meta = { partida: +P.partida, mapa: P.mapa, radar: P.radar, escala: +P.escala, pro: !!P.pro, times: P.times || null, titulo: P.titulo || '' };
   RP_CACHE.set(k, D);
   return { status: 'ok', D };
@@ -67,13 +101,26 @@ const rpMmss = (s) => { s = Math.max(0, Math.ceil(+(+s).toFixed(6))); return `${
 //   plant incerto (round terminou por bomba sem horário): decorrido;
 // - depois do fim do round: "+x,x s" após o fim.
 const rpFimValido = (v) => { const n = v === '' || v == null ? NaN : +v; return isFinite(n) && n > 0 ? n : null; };
+/** média em centésimos, meia unidade para cima, em microssegundos inteiros: igual a media_centesimos (Python) */
+window.csMediaCentesimos = (vs) => { const m = vs.map((v) => Math.round(v * 1e6)); const n = m.length; return Math.floor((m.reduce((a, b) => a + b, 0) + 5000 * n) / (10000 * n)) / 100; };
 window.csDuracaoRound = (k) => {
   const d = window.dash && dash.data('rounds_deb');
   const RD = d && d.status === 'ok' ? d.data : null;
   if (!RD || k == null) return null;
-  const tr = RD.filter((x) => String(x.partida) === String(k) && x.motivo === 'time_ran_out').map((x) => rpFimValido(x.t_fim)).filter((x) => x != null);
+  // só registros com round inteiro positivo e fim válido (mesma regra de referencia_relogio)
+  const tr = RD.filter((x) => String(x.partida) === String(k) && x.motivo === 'time_ran_out' && rpInt(x.r) != null && rpInt(x.r) >= 1)
+    .map((x) => rpFimValido(x.t_fim)).filter((x) => x != null);
   if (!tr.length || Math.max(...tr) - Math.min(...tr) > 0.1 + 1e-9) return null;
-  return Math.round(100 * tr.reduce((a, b) => a + b, 0) / tr.length) / 100;
+  return window.csMediaCentesimos(tr);
+};
+/** plant do round (mesma regra de estado_plant, Python): registrado só com horário finito, ≥ 0 e até o fim conhecido;
+ *  registro com horário inválido ou round terminado por bomba sem horário = incerto; sem registro = não houve */
+window.csEstadoPlant = (v, motivo, fim) => {
+  const vazio = v == null || (typeof v === 'string' && !v.trim());
+  const n = vazio ? NaN : rpNum(v);
+  if (isFinite(n) && n >= 0 && (fim == null || n <= fim)) return { estado: 'registrado', t: n };
+  if (!vazio || String(motivo || '').startsWith('bomb_')) return { estado: 'incerto', t: null };
+  return { estado: 'nao_houve', t: null };
 };
 /** contexto de um round para a referência: {plant: {estado, t}, t_fim, round_s} a partir de rounds_deb (a mesma fonte
  *  da Central). Sem a linha do round, plant/fim ficam desconhecidos e o relógio mostra decorrido. */
@@ -82,9 +129,8 @@ window.csRelogioCtx = (k, r) => {
   const RD = d && d.status === 'ok' ? d.data : null;
   const x = RD && RD.find((q) => String(q.partida) === String(k) && +q.r === +r);
   if (!x) return { plant: null, t_fim: null, round_s: null };
-  const pt = x.plant === '' || x.plant == null ? NaN : +x.plant;
-  const plant = isFinite(pt) ? { estado: 'registrado', t: pt } : { estado: String(x.motivo || '').startsWith('bomb_') ? 'incerto' : 'nao_houve', t: null };
-  return { plant, t_fim: rpFimValido(x.t_fim), round_s: window.csDuracaoRound(k) };
+  const fim = rpFimValido(x.t_fim);
+  return { plant: window.csEstadoPlant(x.plant, x.motivo, fim), t_fim: fim, round_s: window.csDuracaoRound(k) };
 };
 /** {relogio (texto do relógio grande e do killfeed), decorrido, oficial, tipo, txt} para o instante t */
 window.csRelogioRef = (t, ctx) => {
@@ -416,7 +462,33 @@ function rpAtualiza(el, st) {
     }
     if (!st.k) { st.clkR.textContent = 'Carregando…'; return; }
     const pk = rpPacote(st.k);
-    if (pk.status === 'error') { st.clkR.textContent = 'Não foi possível carregar o replay.'; return; }
+    if (pk.status === 'error') {
+      // nada da partida anterior fica na tela: camadas, listas e cabeçalho são limpos e o motivo aparece
+      st.idx = null; st.render = null; st.erro = pk.motivo || 'arquivo do Replay ilegível';
+      for (const g of [st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) if (g) g.selectAll('*').remove();
+      if (st.feed) { st.feed.replaceChildren(); st.feedKey = ''; }
+      if (st.colL) st.colL.replaceChildren(); if (st.colR) st.colR.replaceChildren(); if (st.marks) st.marks.replaceChildren();
+      if (st.img) st.img.attr('href', '');
+      st.D = null; st.maxR = 0;   // os dados da partida anterior deixam de ser usados por qualquer parte da tela
+      st.root.setAttribute('data-erro', st.erro);
+      const msg = `Replay indisponível para a partida #${st.k}: ${st.erro}.`;
+      st.clkR.textContent = msg;
+      if (st.clkT) st.clkT.textContent = '—';
+      if (st.tempo) st.tempo.textContent = '—';
+      if (st.range) { st.range.value = 0; st.range.style.setProperty('--p', '0%'); }
+      let caixa = st.mapBox && st.mapBox.querySelector('.rp2-erro');
+      if (!caixa && st.mapBox) { caixa = rpEl('div', 'rp2-erro'); caixa.setAttribute('role', 'alert'); st.mapBox.append(caixa); }
+      if (caixa) caixa.textContent = msg;
+      if (window.rpErroTopo) window.rpErroTopo(st);   // cabeçalho (onda15): partida pedida, sem rounds da anterior
+      // linha do tempo e controles: nada da partida anterior e nada que tente tocar um replay que não existe
+      if (st.root) st.root.querySelectorAll('.rp2-play, .rp2-range, .rp15-salto').forEach((b) => { b.disabled = true; });
+      if (st.root) st.root.querySelectorAll('.rp2-curva, .rp2-mmarks').forEach((g) => g.replaceChildren());
+      window.rpPendente = null;
+      return;
+    }
+    st.erro = null; st.root.removeAttribute('data-erro');
+    { const caixa = st.mapBox && st.mapBox.querySelector('.rp2-erro'); if (caixa) caixa.remove(); }
+    if (st.root) st.root.querySelectorAll('.rp2-play, .rp2-range, .rp15-salto').forEach((b) => { b.disabled = false; });
     if (pk.status !== 'ok') { st.clkR.textContent = `Carregando a partida #${st.k}…`; return; }
     const D = pk.D;
     st.root.setAttribute('data-source', 'rp_' + st.k + ' replays_pro');
@@ -553,7 +625,7 @@ function rpRender(st) {
   const fim = o.ev.find((e) => ['defuse', 'explode'].includes(e.tipo) && +e.t <= T);
   // relógio grande: referência comum (window.csRelogioRef); sem rounds_deb da partida, plant pelos eventos do Replay
   const ctxR = window.csRelogioCtx(st.k, st.r);
-  if (!ctxR.plant && plant) ctxR.plant = { estado: 'registrado', t: +plant.t };
+  if (!ctxR.plant && plant) ctxR.plant = window.csEstadoPlant(plant.t, 'bomb_', null);
   const refR = window.csRelogioRef(T, ctxR);
   st.clkT.textContent = refR.relogio;
   st.clk.title = refR.tipo === 'round' ? `${refR.oficial} no relógio do round (${refR.decorrido} decorridos)` : refR.tipo === 'pos_plant' ? `${refR.relogio} (${refR.decorrido} de round)` : refR.tipo === 'pos_fim' ? refR.txt : `${refR.decorrido} de round: sem duração do round confirmada nesta partida`;
