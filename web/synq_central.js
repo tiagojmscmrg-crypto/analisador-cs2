@@ -169,32 +169,42 @@
   }
   function abrirReplay(k, r, tEvento, origemBtn) {
     // só abre a partida pedida e só se o Replay dela existe neste PC (nunca cai em outra demo)
-    if (!S.dado || !S.dado.partida || +S.dado.partida.id !== +k || !S.dado.tem_replay) return false;
+    if (!S.dado || !S.dado.partida || +S.dado.partida.id !== +k || !S.dado.tem_replay || !(S.dado.replay_rounds || []).includes(+r)) return false;
     // origem para o "← Voltar" do Replay. O alvo é o botão que abriu: ao voltar, o foco retorna a ele.
     const rv = origemBtn || document.querySelector('#synq .synq-play');
     const todos = [...document.querySelectorAll('#synq .synq-b-rv')];
     if (window.csNav) window.csNav.origem = { aba: 'synq', partida: null, rolagem: (document.scrollingElement || document.documentElement).scrollTop, listas: [],
       alvo: rv && todos.includes(rv) ? { si: 0, cls: 'synq-b-rv', idx: todos.indexOf(rv), chave: rv.textContent.replace(/\s+/g, ' ').trim().slice(0, 120), texto: 'Central pessoal' } : null };
     window.abMostrar('replay');
-    const t = Math.max(0, +tEvento - RECUO);   // recuo aplicado uma única vez, limitado ao início do round
+    const t = tEvento == null ? 0 : Math.max(0, +tEvento - RECUO);   // recuo aplicado uma única vez, limitado ao início do round
     if (window.rpIrPara) window.rpIrPara(+r, +t.toFixed(2), +k, true);
     const b = document.querySelector('#replay .rp5-btv'); if (b) b.textContent = '← Voltar para Central pessoal';
-    window.synqUltimoReplay = { k: +k, r: +r, t_evento: +tEvento, t_aberto: +t.toFixed(2) };
+    window.synqUltimoReplay = { k: +k, r: +r, t_evento: tEvento == null ? null : +tEvento, t_aberto: +t.toFixed(2) };
     return true;
   }
   window.SYNQ = { abrirReplay, irDestino, recarregar: carrega, relogio, estado: S, arrumaRounds };
 
   const nomeEv = (e) => ({ morte: `morte para ${e.outro}`, abate: `abate em ${e.outro}`, abate_aliado: `abate em aliado (${e.outro}); não conta`, abate_incerto: `abate em ${e.outro} (equipe incerta; não conta)` })[e.tipo] || e.tipo;
-  /** instante a rever num round: a sua morte, senão o primeiro evento seu, senão o início do round */
-  const instante = (a) => { const e = a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]; return e ? e.t : 0; };
+  /** instante a rever num round: a sua morte, senão o primeiro evento seu; null = sem lance atribuível */
+  const instante = (a) => { const e = a && (a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]); return e ? e.t : null; };
+  /** O que o "Rever" faz, numa regra só para rótulos, títulos e leitores de tela: sem lance → início do round;
+   *  lance antes de 5 s → início do round (o recuo não passa do início); lance aos 5 s ou depois → 5 s antes. */
+  function trecho(t) {
+    if (t == null) return { abre: 0, curto: 'início do round', titulo: 'Abre o Replay no início do round: não há lance seu atribuível.' };
+    if (t < RECUO) return { abre: 0, curto: 'início do round', titulo: `Abre o Replay no início do round: o lance é aos ${fmt(t)}, antes de ${RECUO} s.` };
+    return { abre: t - RECUO, curto: `${RECUO} s antes do lance`, titulo: `Abre o Replay ${RECUO} s antes do lance (${fmt(t)}).` };
+  }
   const indisp = (motivo) => { const s = el('span', 'synq-ind', 'indisponível'); s.title = motivo || ''; return s; };
-  const MOTIVO_SEM_RP = 'O Replay desta partida não foi encontrado neste PC.';
-  /** botão que abre o Replay; sem Replay da partida fica desativado com o motivo (nunca abre outra demo) */
+  const motivoSemRp = () => `Replay indisponível para esta partida${S.dado && S.dado.replay_motivo ? ` (${S.dado.replay_motivo})` : ''}.`;
+  const temTrecho = (r) => !!(S.dado && S.dado.tem_replay && (S.dado.replay_rounds || []).includes(+r));
+  const motivoRound = (r) => (S.dado && S.dado.tem_replay ? `O Replay não tem quadros do R${r}.` : motivoSemRp());
+  /** botão que abre o Replay; sem trecho reproduzível do round fica desativado com o motivo (nunca abre outra demo).
+   *  `aria` = nome do botão para leitores de tela; o que o botão faz (trecho) vai junto. */
   function botaoRever(cls, texto, r, t, aria) {
-    const D = S.dado; const b = el('button', cls, texto); b.type = 'button'; b.dataset.r = r; b.dataset.t = t;
-    if (aria) b.setAttribute('aria-label', aria);
-    if (!D.tem_replay) { b.disabled = true; b.title = MOTIVO_SEM_RP; return b; }
-    b.title = t > 0 ? `Abre o Replay ${RECUO} s antes do lance` : 'Abre o Replay no início do round';
+    const D = S.dado; const b = el('button', cls, texto); b.type = 'button'; b.dataset.r = r; b.dataset.t = t == null ? '' : t;
+    const tr = trecho(t);
+    if (!temTrecho(r)) { b.disabled = true; b.title = motivoRound(r); b.setAttribute('aria-label', `${aria || texto} · ${b.title}`); return b; }
+    b.title = tr.titulo; b.setAttribute('aria-label', `${aria || texto} · ${tr.titulo}`);
     b.onclick = () => abrirReplay(D.partida.id, r, t, b);
     return b;
   }
@@ -264,7 +274,8 @@
     if (D.partida.placar_confere === false) sub1.append(document.createTextNode(' (não confere com os rounds)'));
     c1e.append(el('div', 'synq-rot', '01 / COMO ESTOU JOGANDO?'), el('h3', null, J.nome || '—'), sub1);
     if (cobertura) c1e.append(el('p', 'synq-av', `Eventos indisponíveis: ${cobertura.cobertura.split(':')[0]}. Os indicadores não são zero; veja "Origem dos dados e limites".`));
-    if (!D.tem_replay) c1e.append(el('p', 'synq-av synq-semrp', `${MOTIVO_SEM_RP} Os atalhos para rever estão desativados.`));
+    if (!D.tem_replay) c1e.append(el('p', 'synq-av synq-semrp', `${motivoSemRp()} Os atalhos para rever estão desativados.`));
+    else if (rows.some((a) => !a.replay)) c1e.append(el('p', 'synq-av synq-semrp', `O Replay não tem quadros de ${rows.filter((a) => !a.replay).map((a) => 'R' + a.r).join(', ')}: esses atalhos estão desativados.`));
     const st = el('div', 'synq-stats');
     const stat = (valor, rot, det, t, motivo) => { const d = el('div'); if (valor == null) d.append(indisp(motivo)); else d.append(el('b', null, valor)); d.append(el('span', null, rot)); if (det) d.append(el('small', null, det)); if (t) d.title = t; st.append(d); };
     const ab = E.abates; const mo = E.mortes; const rca = E.rounds_com_abate; const sob = E.sobrevivencia;
@@ -277,19 +288,20 @@
     if (alvo) {
       S.r = alvo.r;
       const ev = alvo.eventos.find((e) => e.tipo === 'morte') || alvo.eventos[0];
-      const tEv = ev ? ev.t : 0;
+      const tEv = ev ? ev.t : null;
       const ac = el('div', 'synq-acoes');
-      const rv = botaoRever('synq-b synq-b-rv synq-play', ev ? `▶ Rever R${alvo.r}` : `▶ Rever R${alvo.r} do início`, alvo.r, tEv);
-      if (D.tem_replay && ev) rv.title = `Abre o Replay ${RECUO} s antes de: ${ev.tipo === 'morte' ? 'sua morte' : 'seu abate'} (${relogio(tEv, alvo).txt})`;
+      const doInicio = tEv == null || tEv < RECUO;
+      const rv = botaoRever('synq-b synq-b-rv synq-play', doInicio ? `▶ Rever R${alvo.r} do início` : `▶ Rever R${alvo.r}`, alvo.r, tEv, `Rever round ${alvo.r}${ev ? (ev.tipo === 'morte' ? ', sua morte' : ', seu abate') : ''}`);
       const pf = el('button', 'synq-b', 'Perfil →'); pf.type = 'button'; pf.onclick = () => irDestino('profile');
       ac.append(rv, pf); c1e.append(ac);
       if (!ev) c1e.append(el('p', 'synq-nota', alvo.cobertura ? 'Eventos deste jogador indisponíveis: o Replay começa no início do round.' : `Sem abate nem morte sua no R${alvo.r}: o Replay começa no início do round.`));
+      else if (doInicio) c1e.append(el('p', 'synq-nota', `O lance é aos ${fmt(tEv)}: o Replay começa no início do round.`));
       if (alvo.eventos.length) {
         const ul = el('ul', 'synq-evs'); ul.setAttribute('aria-label', `Seus eventos no round ${alvo.r}`);
         alvo.eventos.forEach((e) => {
           const li = el('li');
           const b = botaoRever('synq-lnk synq-b-rv', `${relogio(e.t, alvo).txt} · ${nomeEv(e)}${e.tipo === 'morte' && e.troca ? ' (trocada)' : ''}`, alvo.r, e.t);
-          if (D.tem_replay) b.title = `${num(e.t, 3)} s desde o fim do freeze time${e.pos ? '' : ' · sem posição confiável no radar (o Replay abre normalmente)'}`;
+          if (!b.disabled) b.title = `${trecho(e.t).titulo} ${num(e.t, 3)} s desde o fim do freeze time${e.pos ? '' : '; sem posição confiável no radar'}.`;
           li.append(b); ul.append(li);
         });
         c1e.append(ul);
@@ -310,7 +322,7 @@
         const li = el('span', 'synq-leg'); li.append(el('i', 'synq-lk'), document.createTextNode('abate'), el('i', 'synq-lm'), document.createTextNode('morte'));
         if (alvo.eventos.some((e) => e.pos && e.tipo !== 'morte' && e.tipo !== 'abate')) li.append(el('i', 'synq-lo'), document.createTextNode('aliado/incerto'));
         leg.append(li);
-        if (sem) leg.append(el('span', 'synq-lg', D.tem_replay ? `${sem} evento(s) sem posição confiável (não desenhados)` : 'sem Replay: posições indisponíveis'));
+        if (sem) leg.append(el('span', 'synq-lg', D.tem_replay ? `${sem} evento(s) sem posição confiável (não desenhados)` : 'Replay indisponível: posições indisponíveis'));
         fig.append(svg, leg); c1d.append(fig);
       }
     }
@@ -336,9 +348,13 @@
     const op = (cls, t, d, fn, motivo) => { const b = el('button', 'synq-b synq-op ' + cls); b.type = 'button'; b.append(el('b', null, t + ' →'), el('span', null, d)); if (fn) b.onclick = () => fn(b); else { b.disabled = true; b.title = motivo || ''; } lista2.append(b); return b; };
     op('synq-op-dest', 'Treino individual', 'Momentos das suas partidas: o Replay para antes da decisão e você responde.', () => irDestino('individualJ'));
     const aR = rows.find((x) => x.r === rRever);
-    const bR = op('synq-b-rv', 'Rever um round', rRever ? `R${rRever}${casoMorte && casoMorte.rounds[0] === rRever ? ' · morte sem troca' : ''} · ${D.tem_replay ? `${RECUO} s antes do lance` : 'Replay indisponível'}` : 'Nenhum round neste recorte.',
-      rRever && D.tem_replay ? (btn) => abrirReplay(D.partida.id, rRever, aR ? instante(aR) : 0, btn) : null, D.tem_replay ? 'Nenhum round neste recorte.' : MOTIVO_SEM_RP);
-    if (rRever) bR.dataset.r = rRever;
+    const tR = instante(aR); const trR = trecho(tR);
+    const pode = rRever && temTrecho(rRever);
+    const bR = op('synq-b-rv', 'Rever um round', rRever ? `R${rRever}${casoMorte && casoMorte.rounds[0] === rRever ? ' · morte sem troca' : ''} · ${pode ? trR.curto : 'Replay indisponível'}` : 'Nenhum round neste recorte.',
+      pode ? (btn) => abrirReplay(D.partida.id, rRever, tR, btn) : null, rRever ? motivoRound(rRever) : 'Nenhum round neste recorte.');
+    if (rRever) { bR.dataset.r = rRever; bR.dataset.t = tR == null ? '' : tR; }
+    bR.setAttribute('aria-label', `Rever um round${rRever ? ` · R${rRever}` : ''} · ${pode ? trR.titulo : bR.title}`);
+    if (pode) bR.title = trR.titulo;
     op('', 'Decisões de equipe', 'IGL Academy: escolha a call antes de ver o que aconteceu.', () => irDestino('igl0'));
     c2.append(lista2);
 
@@ -354,7 +370,7 @@
         const dt = el('details', 'synq-rds'); dt.dataset.caso = c.id;
         dt.append(el('summary', null, `Rever rounds (${c.rounds.length})`));
         const rr = el('div', 'synq-rr'); rr.setAttribute('role', 'group'); rr.setAttribute('aria-label', `${c.nome}: rounds para rever`);
-        c.rounds.forEach((r) => { const a = rows.find((x) => x.r === r); const b = botaoRever('synq-b synq-rv synq-b-rv', `▶ R${r}`, r, a ? instante(a) : 0, `Rever round ${r} (${c.nome})`); const o = b.onclick; if (o) b.onclick = () => { S.r = r; o(); }; rr.append(b); });
+        c.rounds.forEach((r) => { const a = rows.find((x) => x.r === r); const b = botaoRever('synq-b synq-rv synq-b-rv', `▶ R${r}`, r, instante(a), `Rever round ${r} (${c.nome})`); const o = b.onclick; if (o) b.onclick = () => { S.r = r; o(); }; rr.append(b); });
         dt.append(rr); c3.append(dt);
       }
     });
@@ -394,7 +410,7 @@
     item('troca', `um aliado abate quem te matou em até ${D.janela_troca_s} s (inclusive). Morte por aliado, mundo ou suicídio não se aplica; equipe desconhecida deixa a troca incerta e fora da base. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
     item('situações', 'as ocorrências não comprovam erro individual; rounds que não podem ser avaliados ficam fora do denominador.');
     item('radar', 'um ponto só é desenhado quando um único evento do Replay tem o mesmo round, autor, vítima e instante (±0,05 s).');
-    item('Replay', `abre ${RECUO} s antes do evento, uma única vez, nunca antes do início do round; sem evento seu, abre no início do round.`);
+    item('Replay', `abre ${RECUO} s antes do lance, uma única vez; lance antes de ${RECUO} s ou sem lance seu: início do round. Só rounds com quadros no Replay podem ser revistos${D.tem_replay ? '' : ` (${motivoSemRp()})`}.`);
     if (D.conciliacao) { const c = D.conciliacao; item('placar × rounds', `placar da partida: ${c.placar_abates} abates e ${c.placar_mortes} mortes; nos rounds: ${c.rounds_abates} e ${c.rounds_mortes}; fora do tempo de round: ${c.fora_do_round_abates} abate(s) e ${c.fora_do_round_mortes} morte(s)${c.abates_aliado ? `; ${c.abates_aliado} abate(s) em aliado não contam` : ''}.`); }
     item('série', 'rounds com abate ÷ rounds verificáveis em cada partida pessoal deste SteamID, nos dois lados; a média é ponderada pelos rounds. Partidas sem eventos atribuíveis aparecem como × e ficam fora da média. Exemplos e demos profissionais ficam fora.');
   }

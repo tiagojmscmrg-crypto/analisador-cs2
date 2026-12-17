@@ -51,8 +51,15 @@ _LIDOS = {}   # f -> (mtime_ns, tamanho, conteúdo); poucos arquivos (a partida 
 _LIDOS_MAX = 6
 
 
+class _Ilegivel:
+    """Marca de arquivo que existe mas não pôde ser lido (vazio, JSON inválido, erro de disco)."""
+    def __init__(self, erro):
+        self.erro = erro
+
+
 def _ler(f, extrai):
-    """Lê um arquivo de dados uma vez enquanto ele não mudar (data de modificação + tamanho). Nunca grava."""
+    """Lê um arquivo de dados uma vez enquanto ele não mudar (data de modificação + tamanho). Nunca grava.
+    Erro de leitura não interrompe a Central: `extrai` recebe um _Ilegivel e decide o que devolver."""
     from ..motor.pacote import ler_json
     try:
         st = os.stat(f)
@@ -62,7 +69,11 @@ def _ler(f, extrai):
     c = _LIDOS.get(f)
     if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
         return c[2]
-    v = extrai(ler_json(f))
+    try:
+        d = ler_json(f)
+    except Exception as e:   # noqa: BLE001 — qualquer falha de leitura vira "ilegível", nunca exceção na Central
+        d = _Ilegivel(f'{type(e).__name__}: {e}'[:200])
+    v = extrai(d)
     _LIDOS[f] = (st.st_mtime_ns, st.st_size, v)
     while len(_LIDOS) > _LIDOS_MAX:
         _LIDOS.pop(next(iter(_LIDOS)))
@@ -70,13 +81,71 @@ def _ler(f, extrai):
 
 
 def _deb(pasta, k):
-    """Tabelas do deb_<k>.json. Quem usa não altera o conteúdo (é compartilhado pelo cache)."""
+    """Tabelas do deb_<k>.json (None se ausente ou ilegível). Quem usa não altera o conteúdo (é compartilhado pelo cache)."""
     return _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: d.get('tabelas', d) if isinstance(d, dict) else None)
 
 
+def _int(v):
+    """Inteiro exato (aceita 3, 3.0, '3'); None para vazio, fração, texto ou não finito."""
+    n = _num(v)
+    return int(n) if n is not None and n == n and abs(n) != float('inf') and float(n).is_integer() else None
+
+
+# Tabelas que o player do Replay (web/js/replay3.js, rpAtualiza) lê sem verificar: se faltar uma, o player quebra.
+TABELAS_PLAYER = ('replay_eventos', 'replay_tiros', 'replay_util', 'replay_cegueira', 'replay_traj', 'replay_estado', 'replay_jogadores', 'replay_rounds')
+
+
+def _info_replay(d, k):
+    """O que o player consegue reproduzir de um rp_<k>.json, espelhando rpPacote/rpIndex/rpAplicaPendente:
+    - formato atual: `quadros` [r, p, tm, t0, dt, xs, ys, yaw, hp, (z)]; se a chave existir (mesmo vazia), o player
+      usa só ela. Formato antigo: sem `quadros`, a tabela `replay_frames` (colunas r, t, …) dentro de `tabelas`.
+    - um round só é reproduzível se tiver ao menos um segmento válido (t0 e dt > 0 numéricos, listas xs/ys/yaw/hp do
+      mesmo tamanho e não vazias); rpAplicaPendente ignora pedidos para rounds sem quadros.
+    - segmento estruturalmente quebrado (não é lista, listas ausentes) faz o player lançar exceção: Replay inteiro fora."""
+    nada = lambda motivo: dict(ok=False, motivo=motivo, rounds=set(), eventos=[])   # noqa: E731
+    if isinstance(d, _Ilegivel):
+        return nada('arquivo do Replay ilegível')
+    if not isinstance(d, dict) or not isinstance(d.get('tabelas'), dict):
+        return nada('arquivo do Replay sem tabelas')
+    if d.get('partida') not in (None, '') and str(_int(d.get('partida'))) != str(k):
+        return nada('arquivo do Replay de outra partida')
+    T = d['tabelas']
+    if any(not isinstance(T.get(n), dict) or not isinstance(T[n].get('c'), list) or not isinstance(T[n].get('v'), list) for n in TABELAS_PLAYER):
+        return nada('arquivo do Replay incompleto')
+    rounds = set()
+    if 'quadros' in d and d['quadros'] is not None:
+        Q = d['quadros']
+        if not isinstance(Q, list):
+            return nada('quadros do Replay malformados')
+        for q in Q:
+            if not isinstance(q, list) or len(q) < 9 or not all(isinstance(q[i], list) for i in (5, 6, 7, 8)):
+                return nada('quadros do Replay malformados')
+            r, t0, dt = _int(q[0]), _num(q[3]), _num(q[4])
+            n = len(q[5])
+            if r is not None and r >= 1 and t0 is not None and dt is not None and dt > 0 and n > 0 and len(q[6]) == len(q[7]) == len(q[8]) == n:
+                rounds.add(r)
+    else:
+        F = T.get('replay_frames')
+        if isinstance(F, dict) and isinstance(F.get('c'), list):
+            for f in _tab(F):
+                r = _int(f.get('r'))
+                if r is not None and r >= 1 and _num(f.get('t')) is not None:
+                    rounds.add(r)
+    if not rounds:
+        return nada('Replay sem quadros reproduzíveis')
+    return dict(ok=True, motivo=None, rounds=rounds, eventos=_tab(T.get('replay_eventos')))
+
+
+def info_replay(pasta, k):
+    """{ok, motivo, rounds (reproduzíveis), eventos} do Replay da partida; arquivo ausente → ok False."""
+    v = _ler(os.path.join(pasta, 'rp', f'rp_{k}.json'), lambda d: _info_replay(d, k))
+    return v if v is not None else dict(ok=False, motivo='arquivo do Replay não encontrado neste PC', rounds=set(), eventos=[])
+
+
 def _eventos_replay(pasta, k):
-    """Linhas de replay_eventos do rp_<k>.json, ou None se o Replay da partida não existir."""
-    return _ler(os.path.join(pasta, 'rp', f'rp_{k}.json'), lambda d: _tab((d.get('tabelas') or {}).get('replay_eventos')) if isinstance(d, dict) else [])
+    """Linhas de replay_eventos de um Replay reproduzível, ou None."""
+    i = info_replay(pasta, k)
+    return i['eventos'] if i['ok'] else None
 
 
 def _bool(v):
@@ -193,10 +262,11 @@ def rounds_do_jogador(T, js, sid):
     nomes_rep = {p['nome'] for p in js if p['ambiguo']}
     nome = j['nome']
     rds = _tab(T.get('rounds_deb'))
-    ks = [k for k in _tab(T.get('kills_all')) if _bool(k.get('valida')) is not False]
+    # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
+    ks = [k for k in _tab(T.get('kills_all')) if _bool(k.get('valida')) is not False and _int(k.get('r')) is not None and _num(k.get('t')) is not None]
     out = []
-    for rd in sorted(rds, key=lambda x: int(x['r'])):
-        r = int(rd['r'])
+    for rd in sorted((x for x in rds if _int(x.get('r')) is not None), key=lambda x: _int(x['r'])):
+        r = _int(rd['r'])
         lado_meu = rd.get('lado') if rd.get('lado') in ('CT', 'TR') else None
         g = _bool(rd.get('ganhou'))
         if j['equipe'] == 'meu':
@@ -214,16 +284,16 @@ def rounds_do_jogador(T, js, sid):
             plant = dict(t=None, estado='incerto')
         else:
             plant = dict(t=None, estado='nao_houve')
-        base = dict(r=r, lado=lado, resultado=None if venceu is None else ('V' if venceu else 'D'), plant=plant, t_fim=_num(rd.get('t_fim')),
+        base = dict(r=r, lado=lado, resultado=None if venceu is None else ('V' if venceu else 'D'), plant=plant, t_fim=_fim_valido(rd.get('t_fim')),
                     motivo=motivo or None, cobertura=cob)
         if cob:
             out.append(dict(base, abates=None, abates_incertos=None, morreu=None, eventos=[]))
             continue
-        kr = sorted((k for k in ks if int(k['r']) == r), key=lambda k: float(k['t']))
+        kr = sorted((k for k in ks if _int(k['r']) == r), key=lambda k: _num(k['t']))
         eventos, abates, incertos, morte = [], 0, 0, None
         primeira = kr[0] if kr else None
         for k in kr:
-            t = float(k['t'])
+            t = float(_num(k['t']))
             a_, v_ = k.get('a') or '', k.get('v') or ''
             if a_ == nome and v_ != nome:
                 eq_v = eqn.get(v_)
@@ -309,10 +379,9 @@ def posicoes_eventos(pasta, k, rows, js=None):
     idx = {}
     for e in E:
         if e.get('tipo') == 'kill':
-            try:
-                idx.setdefault(int(e['r']), []).append(e)
-            except (TypeError, ValueError, KeyError):
-                continue
+            r = _int(e.get('r'))
+            if r is not None:
+                idx.setdefault(r, []).append(e)
     for a in rows:
         for ev in a['eventos']:
             cand = [e for e in idx.get(a['r'], []) if (e.get('a') or '') == ev['autor'] and (e.get('v') or '') == ev['vitima']
@@ -361,38 +430,73 @@ def estatisticas(rows):
     )
 
 
+def _fim_valido(v):
+    """t_fim do round. O motor grava 0 quando não sabe o fim (debrief: `t_fim=_n(fim) or 0`): 0, negativo, vazio ou
+    não finito = desconhecido (None)."""
+    n = _num(v)
+    return n if n is not None and n == n and 0 < n < float('inf') else None
+
+
 def referencia_relogio(T, pasta=None, k=None):
     """Referência de tempo da partida. Os instantes `t` contam do fim do freeze time (round_freeze_end) e vêm da demo
     com 0,01 s de resolução; o fim do round é `t_fim` (evento de término). O aplicativo NÃO guarda as regras do
     servidor (mp_roundtime, mp_c4timer), então separamos:
     - oficial.round_s: duração do round confirmada pela própria partida (rounds terminados por tempo, motivo
-      time_ran_out, todos no mesmo instante). É o que permite mostrar o relógio regressivo do round.
-    - oficial.bomba_s: sempre None. O intervalo observado entre os eventos de plant e explosão NÃO é o temporizador
-      oficial da bomba (pode incluir atrasos dos eventos), então depois do plant mostramos tempo decorrido.
-    - observado: medições entre eventos, só para informação (origem dos dados), nunca usadas como regra."""
+      time_ran_out, com fim válido, todos no mesmo instante ±0,1 s). Permite o relógio regressivo do round.
+    - oficial.bomba_s: sempre None. O intervalo entre os eventos de plant e explosão NÃO é o temporizador oficial.
+    - observado: medições, só para informação. Pares plant/explosão só contam com exatamente um plant e uma explosão
+      no round, round existente na partida e plant antes da explosão; o resto é descartado e contado.
+    Dados auxiliares malformados nunca interrompem a Central."""
     rds = _tab(T.get('rounds_deb'))
-    tr = [_num(r.get('t_fim')) for r in rds if r.get('motivo') == 'time_ran_out' and _num(r.get('t_fim')) is not None]
-    obs = dict(round_por_tempo_n=len(tr), round_por_tempo_s=None, plant_explosao_n=0, plant_explosao_s=None, plant_explosao_variacao_s=None)
+    nums = [_int(r.get('r')) for r in rds]
+    validos = {n for n in nums if n is not None and n >= 1}
+    fins = [_fim_valido(r.get('t_fim')) for r in rds]
+    tr = [f for r, f in zip(rds, fins) if r.get('motivo') == 'time_ran_out' and f is not None]
+    obs = dict(rounds_n=len(rds), rounds_com_fim_n=sum(1 for f in fins if f is not None), round_por_tempo_n=len(tr), round_por_tempo_s=None,
+               plant_explosao_n=0, plant_explosao_s=None, plant_explosao_variacao_s=None, plant_explosao_descartados=0)
     if tr:
         obs['round_por_tempo_s'] = round(sum(tr) / len(tr), 2)
     E = _eventos_replay(pasta, k) if pasta is not None and k is not None else None
     if E:
-        pl = {}
+        pares, descart = {}, 0
         for e in E:
-            if e.get('tipo') == 'plant' and _num(e.get('t')) is not None:
-                pl.setdefault(int(e['r']), _num(e['t']))
-        ds = [_num(e['t']) - pl[int(e['r'])] for e in E if e.get('tipo') == 'explode' and _num(e.get('t')) is not None and int(e['r']) in pl]
+            tipo = e.get('tipo')
+            if tipo not in ('plant', 'explode'):
+                continue
+            r, t = _int(e.get('r')), _num(e.get('t'))
+            if r is None or r not in validos or t is None or t != t or abs(t) == float('inf') or t < 0:
+                descart += 1
+                continue
+            pares.setdefault(r, {'plant': [], 'explode': []})[tipo].append(t)
+        ds = []
+        for par in pares.values():
+            if not par['explode']:
+                continue   # plant sem explosão: nada a medir (não é descarte)
+            if len(par['plant']) == 1 and len(par['explode']) == 1 and par['plant'][0] < par['explode'][0]:
+                ds.append(par['explode'][0] - par['plant'][0])
+            else:
+                descart += 1
+        obs['plant_explosao_descartados'] = descart
         if ds:
             obs.update(plant_explosao_n=len(ds), plant_explosao_s=round(sum(ds) / len(ds), 2), plant_explosao_variacao_s=round(max(ds) - min(ds), 3))
     round_s = obs['round_por_tempo_s'] if tr and _ate(max(tr) - min(tr), 0.1) else None
-    origem = ('instantes desde o fim do freeze time (resolução da demo: 0,01 s). '
+    origem = ('instantes desde o fim do freeze time (resolução da demo: 0,01 s); '
+              + f"fim do round conhecido em {obs['rounds_com_fim_n']} de {obs['rounds_n']} rounds. "
               + (f"Relógio do round: {len(tr)} round(s) terminaram por tempo em {round_s} s nesta partida." if round_s
                  else ('Relógio do round: rounds terminados por tempo em instantes diferentes; sem referência segura.' if tr
                        else 'Relógio do round: nenhum round terminou por tempo nesta partida; sem referência segura.'))
               + ' Depois do plant: tempo decorrido desde o plant (a demo não guarda o temporizador da bomba'
-              + (f"; o intervalo observado entre plant e explosão foi {obs['plant_explosao_s']} s em {obs['plant_explosao_n']} round(s), o que é uma medição entre eventos, não a regra" if obs['plant_explosao_n'] else '')
+              + (f"; o intervalo observado entre plant e explosão foi {obs['plant_explosao_s']} s em {obs['plant_explosao_n']} round(s), uma medição entre eventos, não a regra" if obs['plant_explosao_n'] else '')
+              + (f"; {obs['plant_explosao_descartados']} registro(s) de plant/explosão inválidos descartados" if obs['plant_explosao_descartados'] else '')
               + ').')
     return dict(oficial=dict(round_s=round_s, bomba_s=None), observado=obs, origem=origem)
+
+
+def _relogio_seguro(T, pasta, k):
+    try:
+        return referencia_relogio(T, pasta, k)
+    except Exception as e:   # noqa: BLE001 — dado auxiliar: a Central continua com tempo decorrido
+        return dict(oficial=dict(round_s=None, bomba_s=None), observado={}, origem=f'referência de tempo indisponível ({type(e).__name__}); tempo decorrido.')
 
 
 def conciliar(T, js, sid, rows):
@@ -439,7 +543,10 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
     jsel = pedido or eu or (validos[0] if validos else None)
     sel = jsel['id'] if jsel else None
     rows = (rounds_do_jogador(T, js, sel) or []) if sel else []
-    tem_replay = posicoes_eventos(pasta, alvo['id'], rows, js)
+    ir = info_replay(pasta, alvo['id'])
+    tem_replay = posicoes_eventos(pasta, alvo['id'], rows, js) and ir['ok']
+    for a in rows:
+        a['replay'] = bool(tem_replay and a['r'] in ir['rounds'])
     filtrados = [a for a in rows if not lado or a['lado'] == lado]
     v = sum(1 for a in rows if a['resultado'] == 'V')
     d = sum(1 for a in rows if a['resultado'] == 'D')
@@ -458,7 +565,7 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
         casos.append(dict(id=c, nome=n, rounds=[r for r, x in av if x], den=sum(1 for _, x in av if x is not None),
                           sem_cobertura=sum(1 for _, x in av if x is None), pergunta=q, regra=regra))
     return dict(
-        versao_contrato=3,
+        versao_contrato=4,
         partidas=escolhivel,
         exemplo=alvo['tipo'] == 'exemplo',
         partida=dict(alvo, rounds=len(rows), placar_equipe=placar_equipe, placar_confere=(f'{v}-{d}' == placar_equipe) if placar_equipe and not any(a['resultado'] is None for a in rows) else None),
@@ -467,8 +574,8 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
         rounds=filtrados, estatisticas=estatisticas(filtrados), conciliacao=None if lado else conc, casos=casos,
         evolucao=serie,
         evolucao_resumo=resumo_serie(serie),
-        relogio=referencia_relogio(T, pasta, alvo['id']),
-        origem=ORIGEM, janela_troca_s=JANELA_TROCA, recuo_replay_s=RECUO_REPLAY, tem_replay=tem_replay,
+        relogio=_relogio_seguro(T, pasta, alvo['id']),
+        origem=ORIGEM, janela_troca_s=JANELA_TROCA, recuo_replay_s=RECUO_REPLAY, tem_replay=tem_replay, replay_motivo=ir['motivo'] or (None if tem_replay else 'Replay sem quadros reproduzíveis'), replay_rounds=sorted(ir['rounds']) if tem_replay else [],
     )
 
 

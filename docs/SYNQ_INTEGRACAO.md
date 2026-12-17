@@ -1,4 +1,4 @@
-# SYNQ — integração no aplicativo Windows (primeira fatia + Centrais 1.1 e 1.2)
+# SYNQ — integração no aplicativo Windows (primeira fatia + Centrais 1.1, 1.2 e 1.2.1)
 
 Branch `synq-central-1`, a partir de `main` em `09d3a86` (0.1.46 pronta, **não publicada**). Referência: protótipo
 `SYNQ-Central-2.2C-4.html`, `LEIA-ME.md`, `teste.py` e `SYNQ-Tokens.css` (pacote SYNQ-Integracao-2.2C-4, SHA-256 dos
@@ -148,8 +148,9 @@ A Central mostra a conciliação só quando há diferença: "Placar da partida: 
 
 ### Regra de tempo
 O aplicativo não guarda os convars do servidor (mp_roundtime, mp_c4timer). A referência é medida na própria partida:
-`time_ran_out` → duração do round (13 rounds em 6 das 10 partidas, todos em 115,0 s); plant → explosão em
-`replay_eventos` (28 explosões em 9 partidas, todas em **41,0 s**, não 40). A Central usa o valor medido; sem medição
+`time_ran_out` → duração do round (10 rounds em 6 das 10 partidas, todos em 115,0 s — *corrigido na 1.2.1: a 1.1
+informou 13 por erro de contagem*); plant → explosão em `replay_eventos` (28 explosões em 9 partidas na 1.1; na 1.2.1,
+com os pares inválidos descartados, 19 pares válidos, todos em **41,0 s**, não 40). A Central usa o valor medido; sem medição
 (4 partidas sem round por tempo; 1 sem explosão) ou com valores divergentes, mostra tempo decorrido. Na fixture
 sintética não há referência, então tudo aparece como decorrido. O instante aberto é conferido no estado do player
 (`rpSt.r`, `rpSt.t`), não só no registro de navegação.
@@ -233,3 +234,53 @@ partida 8 R11 e partida 10 R3: abate póstumo da vítima). Posições: 2921 de 2
   metade; prorrogações juntas); sem lado ou metade grande demais, linhas equilibradas. Placar sem quebra.
 - Cartão 02 sem texto de implementação; "Treino individual" em destaque. Cartão 03: contagem e barra sempre visíveis,
   rounds em "Rever rounds (n)" sob demanda, cada um com o seu atalho. Explicações longas em "Origem dos dados e limites".
+
+## 10. SYNQ Central 1.2.1 — terceira revisão independente
+### Antes e depois
+| Teste | Antes (7230086) | Depois |
+|---|---|---|
+| `test_synq_121.py` (4, do revisor, sem alteração) | **3 falhas + 1 erro** (sem quadros, outra partida, explosão antes do plant; plant sem round derrubava a Central) | ok |
+| 50 anteriores (8 + 5 + 20 + 5 + 12) | ok | ok |
+| `test_synq_replay.py` (17, novo) | — | ok |
+| `test_synq_tela.py` | ok | ok (ampliado) |
+
+A referência `ajustes.patch` aplica sem conflito; foi usada como base e adaptada (a mensagem nova de Replay
+indisponível quebraria a verificação antiga do próprio teste de tela, e a verificação da partida não cobria os rounds).
+
+### Replay reproduzível por round
+`info_replay` espelha o player (`rpPacote`, `rpIndex`, `rpAplicaPendente`):
+- arquivo ausente, vazio ou ilegível, sem `tabelas`, de outra partida (`partida` ≠ k; "1" e 1 são iguais) ou sem
+  uma das tabelas que o player lê sem verificar → Replay indisponível, com o motivo;
+- `quadros` presente (mesmo vazio) é o que o player usa; sem `quadros`, o formato antigo `tabelas.replay_frames`;
+- segmento estruturalmente quebrado (listas ausentes) faria o player lançar exceção → Replay inteiro indisponível;
+- um round só pode ser revisto se tiver ao menos um segmento válido (t0 e dt > 0, listas do mesmo tamanho, não
+  vazias). O player ignora pedidos para rounds sem quadros; a Central agora desativa esses atalhos com
+  "O Replay não tem quadros do R#" e `abrirReplay` recusa o pedido;
+- falta de posição de um evento não descarta o Replay. Na cópia real: 10 de 10 Replays válidos, 201 de 201 rounds.
+
+### Medições de tempo
+- Pares plant/explosão: só com exatamente um plant e uma explosão no round, round inteiro existente na partida,
+  tempos válidos e não negativos, plant antes da explosão. Os demais são descartados e contados. Na cópia real:
+  19 pares válidos (todos 41,0 s) e 7 registros descartados; os descartados têm tempo negativo (eventos da
+  transição entre rounds, p. ex. a explosão do R9 registrada no R10, 21 s antes do fim do freeze) ou plant repetido.
+  Antes, esses registros entravam na medição. 41 s continua sendo só observação.
+- Fim do round: o motor grava 0 quando não conhece o fim (`debrief.py`: `t_fim=_n(fim) or 0`); 0, vazio, negativo
+  ou não finito = desconhecido. Cobertura na cópia real: 201 de 201 rounds com fim; 10 rounds por tempo, todos em
+  115,0 s. A cobertura aparece em "Origem dos dados e limites".
+- Linhas com round ou tempo ilegível em `kills_all`/`rounds_deb` são ignoradas; falha na referência de tempo deixa
+  a Central em tempo decorrido. Nenhum dado auxiliar interrompe a Central.
+
+### Rever: uma regra só
+Sem lance atribuível → início do round; lance antes de 5 s → início do round ("o lance é aos 0:02"); lance aos 5 s
+ou depois → 5 s antes do lance. A mesma regra gera o texto do botão, o título, o rótulo acessível, o cartão 02 e
+os rounds de Situações. Testado no player (rpSt) com o lance aos 2, 5 e 7 s e sem lance. O aviso de Replay
+indisponível continua ("Replay indisponível para esta partida (motivo)").
+
+### Proposta (não implementada): série progressiva para bases grandes
+Cache só em memória, como pedido. Para centenas de partidas, a proposta é:
+1. `/api/synq/central` responde sem a série (`evolucao_estado: "carregando"`, `evolucao_resumo: null`).
+2. O cartão 04 mostra "Calculando a série… n de N partidas" e chama `/api/synq/serie?jogador=&desde=` em páginas
+   (p. ex. 50 partidas por vez, mais recentes primeiro), cada página preenchendo o resumo em memória.
+3. Enquanto houver páginas, nenhuma média é mostrada como completa: "parcial: n de N partidas" ou nada.
+4. Ao fim, `evolucao_estado: "completa"` e o resumo ponderado de sempre; trocar de jogador cancela as páginas
+   pendentes. Nada em disco.
