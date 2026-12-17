@@ -29,6 +29,14 @@ CARTOES = """()=>{const a=[...document.querySelectorAll('#synq .synq-grid>articl
   return a.length===4 && a.every(r=>r.width>0&&r.height>0) && !a.some((r,i)=>a.slice(i+1).some(t=>r.x<t.right-1&&t.x<r.right-1&&r.y<t.bottom-1&&t.y<r.bottom-1))}"""
 
 
+EQUIPES = """()=>{const X=rpSt.x15||{}; const vis=(e)=>!!e&&!e.hidden&&e.getBoundingClientRect().width>0;
+    const c=document.querySelector('#replay .rp2-erro'); const d=c&&c.querySelector('details');
+    return {hA:X.hA?X.hA.textContent:null, hB:X.hB?X.hB.textContent:null, hAvis:vis(X.hA), hBvis:vis(X.hB),
+      placar:[rpSt.nL,rpSt.sL,rpSt.nR,rpSt.sR].map(n=>n?n.textContent:''), erro:rpSt.root.getAttribute('data-erro'),
+      titulo:c?(c.querySelector('.rp2-erro-t')||{}).textContent||'':null, det:d?d.textContent:null, aberto:d?d.open:null,
+      det_vis:d?d.querySelector('.rp2-erro-m').checkVisibility():null}}"""
+
+
 VISIVEL = """(sel)=>[...document.querySelectorAll(sel)].some(e=>{const r=e.getBoundingClientRect(); return r.width>0&&r.height>0&&e.checkVisibility({checkVisibilityCSS:true})})"""
 
 
@@ -551,6 +559,7 @@ def main():
                     n_erros = len(erros)
                     a = replay_em(2, 1, 5)    # primeiro um Replay válido (partida 2)…
                     rotulos_antes = pg.evaluate("()=>rpSt.gRot.selectAll('text').size()")
+                    eq_a = pg.evaluate(EQUIPES)   # referência: equipes e placar da partida válida
                     b = replay_em(1, 2, 5)    # …depois o recusado (partida 1)
                     if not (a['k'] == 2 and a['idx'] and a['erro'] is None and a['caixa'] is None and a['mapa'] == 'Dust2' and a['faixa'] > 0):
                         falhas.append(f'{nome}: Replay válido da partida 2 não abriu: {a}')
@@ -576,9 +585,31 @@ def main():
                     ocult = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp4-cur, #replay .rp5-alvo, #replay .rp2-curva, #replay .rp2-mmarks')].map(e=>getComputedStyle(e).visibility)")
                     if not ctl or not all(ctl) or any(v != 'hidden' for v in ocult):
                         falhas.append(f'{nome}: controles ou camadas da linha do tempo ativos no Replay recusado: {ctl} {ocult}')
+                    # equipes no erro: títulos e placares da partida anterior ocultos; mensagem amigável; motivo técnico preservado
+                    eq_b = pg.evaluate(EQUIPES)
+                    fechado_ok = eq_b['aberto'] is False and eq_b['det_vis'] is False
+                    if eq_b['det'] is not None:
+                        pg.click('#replay .rp2-erro summary')
+                        pg.wait_for_timeout(100)
+                    eq_b2 = pg.evaluate(EQUIPES)
+                    pg.evaluate("()=>rpAtualiza(rpSt.el, rpSt)")   # novo desenho com o erro na tela (ex.: outra tabela terminou de carregar)
+                    pg.wait_for_timeout(100)
+                    if not pg.evaluate("()=>!!document.querySelector('#replay .rp2-erro details')?.open"):
+                        falhas.append(f'{nome}: "Detalhes técnicos" fechou sozinho num novo desenho')
+                    if not (eq_a['hAvis'] and eq_a['hBvis'] and eq_a['hA'] and eq_a['placar'][0]):
+                        falhas.append(f'{nome}: equipes ausentes no Replay válido antes do erro: {eq_a}')
+                    if not (not eq_b['hAvis'] and not eq_b['hBvis'] and eq_b['hA'] == '' and eq_b['hB'] == '' and eq_b['placar'] == ['', '', '', '']
+                            and eq_b['erro'] == motivo and 'Não foi possível abrir o Replay da partida #1' in eq_b['titulo'] and motivo not in eq_b['titulo']
+                            and fechado_ok and eq_b2['aberto'] and eq_b2['det_vis'] and 'Detalhes técnicos' in eq_b2['det']
+                            and f'Replay indisponível para a partida #1: {motivo}.' in eq_b2['det']):
+                        falhas.append(f'{nome}: equipes/mensagem no Replay recusado: {eq_b} | aberto: {eq_b2}')
                     c2 = replay_em(2, 1, 5)   # e de volta a uma partida válida: tudo reativado
                     if rotulos_antes and not pg.evaluate("()=>rpSt.gRot.selectAll('text').size()"):
                         falhas.append(f'{nome}: rótulos ausentes após recuperação')
+                    eq_c = pg.evaluate(EQUIPES)   # recuperação: títulos e placar de novo, iguais aos de antes do erro
+                    if not (eq_c['hAvis'] and eq_c['hBvis'] and eq_c['hA'] == eq_a['hA'] and eq_c['hB'] == eq_a['hB'] and eq_c['placar'] == eq_a['placar']
+                            and eq_c['erro'] is None and eq_c['titulo'] is None):
+                        falhas.append(f'{nome}: equipes depois da recuperação: {eq_c} (antes do erro: {eq_a})')
                     ctl2 = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp2-play, #replay .rp2-range, #replay .rp15-salto')].map(b=>b.disabled)")
                     off = pg.evaluate("()=>document.querySelectorAll('#replay [data-erro-off]').length")
                     if not (c2['k'] == 2 and c2['idx'] and c2['caixa'] is None and c2['erro'] is None and c2['mapa'] == 'Dust2' and ctl2 and not any(ctl2) and off == 0):

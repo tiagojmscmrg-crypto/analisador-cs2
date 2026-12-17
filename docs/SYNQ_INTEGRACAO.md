@@ -111,7 +111,10 @@ No aplicativo de desenvolvimento, a Central abre sozinha; "Usar a navegação an
 - Plano de hoje, Coach pessoal, Identidade competitiva, Perfil IGL e Diagnóstico (ainda abrem o módulo mais próximo).
 - Radar de frequências do perfil, regularidade, início × fim e padrões com seleção de situação/round do protótipo.
 - Metas e registro manual (com importação revisada de `synq.personal.3e2` / `synq.targets.v1`).
-- O Replay e o resto do aplicativo continuam com 115 s / 40 s fixos no relógio (só a Central usa a referência medida).
+- Relógios: a Central, o Replay e o killfeed usam a referência medida (`csRelogioRef`, seção 10); as **demais abas** (Debrief, Coach,
+  Treinar decisões e outras que usam `csRelogio`) continuam com 115 s / 40 s fixos — padronizar fica para decisão.
+- Aba **Duelos** no celular: largura excedente anterior à SYNQ (`.rl-b` com 413 px fixos; 53 px a mais em 360 px e 23 px em 390 px),
+  registrada como conhecida no teste de tela (seção 10).
 - SYNQ-Tokens.css segue como proposta não aprovada e não é aplicado; marca e fontes SYNQ só na navegação e na Central.
 - Testar no WebView2 do executável e com a escala real do Windows (candidata isolada, sob autorização).
 
@@ -428,3 +431,24 @@ casos) e fantasmas; o teste de equipes passa nos dois códigos (o defeito era da
 
 Revisão interna: plugin Code Review adaptado ao diff local (sem PR; sem CLAUDE.md no repositório). Os dois revisores de bugs não
 encontraram problemas de alta confiança, então não houve validação de achados.
+
+## 14. Replay indisponível: títulos das equipes e mensagem (autorizado após a revisão de 76aa3c3)
+- **Antes (76aa3c3):** no Replay recusado, os títulos das colunas ("SEU TIME · TR" / "ADVERSÁRIOS · CT", `onda15` `X.hA/hB`) e os
+  nomes/placares do cabeçalho antigo (`st.nL/sL/nR/sR`) continuavam com os valores da partida anterior; a caixa mostrava só o
+  texto técnico.
+- **Agora:** no erro, `rpErroTopo` esvazia e oculta os títulos, e `poeTimes` não os redesenha enquanto há erro (mesmo com
+  redimensionamento ou troca de orientação); `nL/sL/nR/sR` são esvaziados e `st.cards` volta a `null`. Numa partida válida, o
+  primeiro desenho refaz cartões e títulos (lado do round atual) e `goto` refaz nomes e placar.
+- **Mensagem:** título "Não foi possível abrir o Replay da partida #k.", explicação curta e "Detalhes técnicos" (`<details>`,
+  fechado por padrão, acessível pelo teclado) com o texto técnico original. O motivo continua em `data-erro`, no topo
+  (`.rp2-clock-r`) e nos detalhes. A caixa só é refeita quando o motivo muda (os detalhes abertos não fecham num novo
+  desenho). Caixa centralizada sobre o mapa, com altura limitada e rolagem; em telas de até 600 px, margens e fonte menores.
+- **Teste permanente** (`test_synq_tela.py`, casos "linha nula" e "tabela extra nula"): títulos e placar visíveis na partida
+  válida; ocultos e vazios no erro; mensagem sem o texto técnico no título; detalhes fechados, que abrem e mostram o motivo
+  exato; continuam abertos num novo desenho; na recuperação, títulos e placar iguais aos de antes do erro. No código de 76aa3c3
+  o teste falha (títulos e placar residuais, sem mensagem amigável).
+- **Encontrado e não corrigido (anterior, fora do pedido):** sem o arquivo `rp_k.json`, a camada de dados devolve
+  `status: 'missing'` e o Replay fica em "Carregando a partida #k…" sem a caixa de erro. A Central já desativa o Rever nesse
+  caso; o caminho é escolher a partida no seletor do próprio Replay. Proposta: tratar `missing` (depois de a lista de
+  partidas confirmar que o arquivo não existe) como erro "arquivo do Replay não encontrado". Também anterior: com eventos
+  sem a coluna `arma` (só na fixture; a exportação real tem `arma`), o destaque do abate desenha o ícone da arma enorme.
