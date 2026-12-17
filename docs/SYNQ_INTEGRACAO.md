@@ -1,4 +1,4 @@
-# SYNQ — integração no aplicativo Windows (primeira fatia + Central 1.1)
+# SYNQ — integração no aplicativo Windows (primeira fatia + Centrais 1.1 e 1.2)
 
 Branch `synq-central-1`, a partir de `main` em `09d3a86` (0.1.46 pronta, **não publicada**). Referência: protótipo
 `SYNQ-Central-2.2C-4.html`, `LEIA-ME.md`, `teste.py` e `SYNQ-Tokens.css` (pacote SYNQ-Integracao-2.2C-4, SHA-256 dos
@@ -13,7 +13,7 @@ arquivos conferidos com `SHA256SUMS.txt`). Nada foi compilado, instalado, public
 | Resultado | `won` por round; `uncertain` qualifica o horário do plant | `rounds_deb.ganhou` (pode faltar), `plant` (horário ou vazio), `motivo` | `resultado: null` (ausente) ≠ `plant.estado: incerto` (terminou por bomba sem horário) |
 | Troca | resposta do aliado em (0, 5] s | coluna `kills_all.trocado` | regra do protótipo recalculada; 3 diferenças em 1461 mortes (seção 8) |
 | Abates/mortes | todos os abates com autor ≠ vítima | placar exclui abates em aliado; `valida = False` fora do round | abate em aliado registrado mas não contado; fora do round mostrado em "conciliação". **100 de 100** jogador×partida fecham com o placar do aplicativo |
-| Relógio | 115 s e 40 s fixos | 115/40 fixos (`rpMmss`, winprob) | referência **medida na partida** (seção 8); sem referência → tempo decorrido |
+| Relógio | 115 s e 40 s fixos | 115/40 fixos (`rpMmss`, `csRelogio`, winprob) | decorrido com a mesma função do Replay; regressivo do round só quando a partida comprova a duração; depois do plant, decorrido (seção 9) |
 | Recuo do Replay | 5 s, só no player, limitado a 0 | cada tela aplica o seu (3–5 s) | Central aplica 5 s **uma vez** em `SYNQ.abrirReplay` |
 | Navegação | barra superior com 6 áreas e 21 destinos | barra lateral HUD com 17 telas | 6 áreas na barra lateral; "Outros módulos" + opção de voltar à navegação anterior |
 | Armazenamento | `localStorage` de `file://` | servidor local `http://127.0.0.1` (outra origem) | as chaves do protótipo **não são visíveis** no aplicativo (origem diferente) |
@@ -167,3 +167,69 @@ sintética não há referência, então tudo aparece como decorrido. O instante 
 - Cartão 03: cada round de cada situação tem "▶ R#" que abre o Replay nesse round.
 - Cartão 04: "Série do jogador: todas as partidas pessoais, CT e TR"; partida filtrada marcada; partidas sem
   cobertura aparecem como × e ficam fora da média.
+
+## 9. SYNQ Central 1.2 — segunda revisão independente
+### Antes e depois (repositório completo)
+| Teste | Antes (646500f) | Depois |
+|---|---|---|
+| `test_synq.py` (8) · `test_synq_revisao.py` (5) · `test_synq_dados.py` (19 → 20) | ok | ok |
+| `test_synq_12.py` (5, do revisor, sem alteração) | **4 falhas** (borda 10,55 s, troca 12,1→17,1 s, autor sem equipe, série com 31 partidas) | ok |
+| `test_synq_limites.py` (12, novo) | — | ok |
+| `test_synq_tela.py` | ok | ok (ampliado) |
+
+`test_synq_dados.test_referencia_de_relogio_medida_na_partida` mudou de propósito: antes esperava `bomba_s = 41`; agora
+41 s é só observação (`observado.plant_explosao_s`) e `oficial.bomba_s` é sempre None.
+
+### Dados
+- Referência `ajustes-12.patch` aplicada (`git apply --check` sem conflito) e validada no repositório completo:
+  `_ate()` inclui a borda com tolerância de 1e-9 (erro de representação), sem arredondar tempos; troca em (0, 5] s;
+  autor da morte ou vítima sem equipe conhecida → troca `incerto`, fora só da base de "morte sem troca" (a morte
+  continua registrada e na sobrevivência); mundo, suicídio e aliado → `nao_aplicavel`.
+- Limites testados: posição em 10,45/10,50/10,55 s (dentro) e 10,449/10,551 s (fora); troca em 0 s (fora),
+  4,999 s e 5 s (dentro) e 5,001 s (fora); 12,1 → 17,1 s (dentro).
+- **Série completa**: o filtro por SteamID vem antes de qualquer limite; a Central usa todas as partidas pessoais.
+  `resumo_partida` calcula os indicadores de todos os jogadores de uma partida uma vez e os mantém **só em memória**
+  enquanto `deb_<k>.json` (data de modificação + tamanho) e o foco não mudarem. Nada é gravado nos dados.
+  `evolucao_resumo` traz total ponderado (soma dos numeradores ÷ soma dos denominadores), partidas válidas, sem
+  cobertura e a última com dados válidos. Partidas sem cobertura aparecem como × e ficam fora da média.
+- O deb e os eventos do Replay da partida aberta também ficam num cache pequeno (6 arquivos) com a mesma invalidação.
+
+### Tempo de resposta (`tests/bench_synq_serie.py`, partidas sintéticas de ~630 KB, chamada direta)
+| Partidas | Sem cache (referência) | Primeira abertura | Trocar lado | Trocar jogador | Outra partida | 1 arquivo mudou |
+|---|---|---|---|---|---|---|
+| 10 | 123 ms | 112 ms | 0 ms | 0 ms | 1 ms | 10 ms |
+| 100 | 1121 ms | 1089 ms | 1 ms | 1 ms | 1 ms | 11 ms |
+| 500 | 5569 ms | 5661 ms | 3 ms | 3 ms | 3 ms | 14 ms |
+
+Cópia real (10 partidas, por HTTP): 528 ms na primeira chamada do servidor, 2–3 ms nas seguintes. Com centenas de
+partidas, a primeira abertura da sessão continua lenta (~11 ms por partida); um cache persistente exigiria gravar um
+arquivo novo na pasta de dados e fica para decisão.
+
+### Conciliação repetida na cópia real (código 1.2)
+Mesmos totais da seção 8 (ajustados: 0 diferenças em abates e mortes). Trocas: 249 houve, 1205 não houve,
+7 não se aplicam, **0 incertas**; as 3 divergências com `trocado` são as mesmas (partida 6 R6: morte por aliado;
+partida 8 R11 e partida 10 R3: abate póstumo da vítima). Posições: 2921 de 2921 eventos com correspondência única.
+
+### Relógio
+- Os instantes contam do fim do freeze time (`round_freeze_end`), com 0,01 s de resolução (arredondamento do leitor
+  de demos, não da Central); o fim é `t_fim` (término do round).
+- Referência comum com o Replay: o tempo decorrido usa a própria `rpMmss` do Replay sobre o mesmo `t`; o teste abre o
+  lance (recuo de 5 s descontado uma vez), leva o player ao instante e compara `.rp2-tempo` com a Central.
+- `oficial.round_s`: regressivo do round só quando os rounds terminados por tempo da própria partida coincidem
+  (6 das 10 partidas reais, 115 s). `oficial.bomba_s`: sempre None; o intervalo plant→explosão (41 s nas partidas
+  reais) aparece só como observação em "Origem dos dados e limites". Depois do plant: "plant +m:ss".
+- **Não alterado**: o relógio grande do Replay e `csRelogio` continuam com 115/40 fixos (mudar isso altera o Replay e
+  várias telas; fica para decisão).
+
+### Interface
+- Replay ausente: todos os atalhos de rever (botão principal, eventos, cartão 02, rounds de Situações) ficam
+  desativados com o motivo; `abrirReplay` recusa partida diferente da aberta ou sem Replay. Sem posição confiável, o
+  acesso ao trecho continua. Sem evento atribuível, "Rever R# do início" e aviso; com eventos indisponíveis, a
+  legenda diz "eventos indisponíveis" (não "sem eventos seus").
+- Modos: `hidden` não era respeitado (`display:flex` das barras). Agora há reforço no CSS e o bloco escondido fica
+  `inert`. No modo SYNQ só a assinatura SYNQ aparece; no clássico, "Analisador CS2" e a lista antiga. O teste confere
+  a visibilidade real, as dimensões e o Tab nos dois modos, em 1366 px e na gaveta de 390 px.
+- Faixa de rounds: uma linha se todos couberem (≥ 34 px); senão, uma linha por metade (a 1ª troca de lado marca a
+  metade; prorrogações juntas); sem lado ou metade grande demais, linhas equilibradas. Placar sem quebra.
+- Cartão 02 sem texto de implementação; "Treino individual" em destaque. Cartão 03: contagem e barra sempre visíveis,
+  rounds em "Rever rounds (n)" sob demanda, cada um com o seu atalho. Explicações longas em "Origem dos dados e limites".

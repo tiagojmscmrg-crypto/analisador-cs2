@@ -29,6 +29,45 @@ CARTOES = """()=>{const a=[...document.querySelectorAll('#synq .synq-grid>articl
   return a.length===4 && a.every(r=>r.width>0&&r.height>0) && !a.some((r,i)=>a.slice(i+1).some(t=>r.x<t.right-1&&t.x<r.right-1&&r.y<t.bottom-1&&t.y<r.bottom-1))}"""
 
 
+VISIVEL = """(sel)=>[...document.querySelectorAll(sel)].some(e=>{const r=e.getBoundingClientRect(); return r.width>0&&r.height>0&&e.checkVisibility({checkVisibilityCSS:true})})"""
+
+
+def confere_modo(pg, modo, falhas):
+    """Barra lateral (1366) e gaveta do celular (390): só um modo visível, uma assinatura, Tab só no modo ativo."""
+    for w, h in ((1366, 768), (390, 844)):
+        pg.set_viewport_size({'width': w, 'height': h})
+        pg.wait_for_timeout(150)
+        if w < 600:
+            if not pg.evaluate("()=>!!document.querySelector('.mn-bt')"):
+                falhas.append('botão de menu do celular ausente em 390 px')
+                continue
+            pg.click('.mn-bt')
+            pg.wait_for_timeout(300)
+        v = {k: pg.evaluate(VISIVEL, sel) for k, sel in (('synq', '.synq-nav'), ('antiga', '.hud-lista'), ('marca_app', '.hud-lat .hud-marca'), ('marca_synq', '.synq-marca'))}
+        quer = dict(synq=modo == 'synq', antiga=modo != 'synq', marca_app=modo != 'synq', marca_synq=modo == 'synq')
+        if v != quer:
+            falhas.append(f'[{w}] modo {modo}: visibilidade {v}, esperado {quer}')
+        if modo == 'synq':
+            vis = pg.evaluate("()=>[...document.querySelectorAll('.synq-area>.synq-ag')].filter(e=>{const r=e.getBoundingClientRect(); return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1}).length")
+            if vis != 6:
+                falhas.append(f'[{w}] {vis} áreas visíveis')
+        # Tab: percorre a barra; nenhum foco pode cair no bloco escondido, e o bloco ativo precisa ser alcançado
+        pg.evaluate("()=>{const a=document.querySelector('.hud-lat'); const b=document.createElement('button'); b.id='tab-ini'; b.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px'; a.prepend(b); b.focus()}")
+        donos = []
+        for _ in range(45):
+            pg.keyboard.press('Tab')
+            donos.append(pg.evaluate("()=>{const e=document.activeElement; return e.closest('.synq-nav')?'synq':e.closest('.hud-lista')?'antiga':e.closest('.hud-lat')?'lat':'fora'}"))
+        pg.evaluate("()=>document.getElementById('tab-ini').remove()")
+        oculto = 'antiga' if modo == 'synq' else 'synq'
+        if oculto in donos or (modo == 'synq' and 'synq' not in donos) or (modo != 'synq' and 'antiga' not in donos):
+            falhas.append(f'[{w}] Tab no modo {modo}: {sorted(set(donos))}')
+        if w < 600:
+            pg.keyboard.press('Escape')
+            pg.wait_for_timeout(200)
+            if pg.evaluate("()=>document.body.classList.contains('mn-aberto')||document.querySelector('.hud-lat').classList.contains('aberta')"):
+                pg.evaluate("()=>{const b=document.querySelector('.mn-bt'); if(b) b.click()}")
+
+
 CAP = os.environ.get('SYNQ_CAPTURAS')   # pasta opcional para as capturas dos cenários simulados
 
 
@@ -72,18 +111,8 @@ def main():
                             falhas.append(f'[{w}] destino {k}: {r}')
                         if not pg.evaluate(SEM_SOBRA):
                             falhas.append(f'[{w}] largura excedente em {k}')
-                # menu do celular: a gaveta mostra as seis áreas
-                pg.set_viewport_size({'width': 390, 'height': 844})
-                pg.evaluate("()=>SYNQ.irDestino('centralN')")
-                if pg.evaluate("()=>!!document.querySelector('.mn-bt')"):
-                    pg.click('.mn-bt')
-                    pg.wait_for_timeout(250)
-                    vis = pg.evaluate("()=>[...document.querySelectorAll('.synq-area>.synq-ag')].filter(e=>{const r=e.getBoundingClientRect(); return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1}).length")
-                    if vis != 6:
-                        falhas.append(f'menu do celular mostra {vis} áreas')
-                    pg.keyboard.press('Escape')
-                else:
-                    falhas.append('botão de menu do celular ausente em 390 px')
+                # menu do celular e barra lateral: visibilidade real, dimensões, assinatura única e Tab (modo SYNQ)
+                confere_modo(pg, 'synq', falhas)
                 # --- Central em várias larguras e fontes
                 pg.evaluate("()=>SYNQ.irDestino('centralN')")
                 for w in (360, 390, 768, 844, 1024, 1366, 1440, 1920, 2560, 3440):
@@ -112,12 +141,15 @@ def main():
                 pg.select_option('#synq-partida', '1')
                 pg.wait_for_function("()=>SYNQ.estado.dado.partida.id===1 && !SYNQ.estado.carregando")
                 txt = pg.inner_text('#synq')
-                for esperado in ('? resultado ausente em R4', 'horário do plant incerto em R2', 'fora do tempo de round'):
-                    if esperado not in txt:
-                        falhas.append(f'Central: falta "{esperado}" em: {txt[-700:]!r}')
+                tudo = pg.evaluate("()=>document.querySelector('#synq').textContent")   # inclui "Origem dos dados e limites" fechado
+                rot = pg.evaluate("()=>Object.fromEntries([...document.querySelectorAll('#synq .synq-r')].map(b=>[b.dataset.r,b.getAttribute('aria-label')]))")
+                for esperado, onde in (('? sem resultado gravado', txt), ('* horário do plant incerto', txt), ('fora do tempo de round', tudo),
+                                       ('resultado ausente', rot.get('4', '')), ('horário do plant incerto', rot.get('2', ''))):
+                    if esperado not in onde:
+                        falhas.append(f'Central: falta "{esperado}" em: {onde[-400:]!r}')
                 # --- Rever: round e instante com recuo de 5 s uma vez, e volta à Central
                 for r_ in (2, 3):
-                    pg.click(f'#synq .synq-r:has(span:text-is("{r_}"))')
+                    pg.click(f'#synq .synq-r[data-r="{r_}"]')
                     pg.wait_for_timeout(100)
                     t_ev = float(pg.get_attribute('#synq .synq-play', 'data-t'))
                     pg.evaluate("()=>{window.synqUltimoReplay=null}")
@@ -137,6 +169,42 @@ def main():
                     pg.wait_for_timeout(300)
                     if pg.evaluate("()=>localStorage.getItem('cs-aba')") != 'synq':
                         falhas.append(f'Voltar do Replay (R{r_}) não retornou à Central')
+                # relógio: referência comum com o Replay. Abre o lance (recuo de 5 s descontado uma vez), leva o player ao
+                # instante do evento e compara o tempo do Replay com o da Central para o MESMO evento
+                pg.evaluate("()=>SYNQ.irDestino('centralN')")
+                pg.wait_for_timeout(200)
+                pg.click('#synq .synq-r[data-r="3"]')
+                pg.wait_for_timeout(100)
+                t_ev = float(pg.get_attribute('#synq .synq-play', 'data-t'))
+                txt_central = pg.evaluate(f"()=>SYNQ.relogio({t_ev}, SYNQ.estado.dado.rounds.find(a=>a.r===3)).decorrido")
+                pg.click('#synq .synq-play')
+                pg.wait_for_function("()=>window.rpSt && window.synqUltimoReplay && +rpSt.r===3", timeout=8000)
+                pg.wait_for_timeout(300)
+                ab = pg.evaluate("()=>+rpSt.t")
+                pg.evaluate("()=>{rpSt.t = rpSt.t + 5; rpSt.render()}")   # desconta o recuo uma única vez
+                pg.wait_for_timeout(150)
+                rp = pg.evaluate("()=>({t:+rpSt.t, tempo:document.querySelector('#replay .rp2-tempo').textContent})")
+                if abs(ab - (t_ev - 5)) > 0.02 or abs(rp['t'] - t_ev) > 0.02 or rp['tempo'] != txt_central:
+                    falhas.append(f'relógio Central × Replay: aberto {ab}, evento {t_ev}, Replay {rp}, Central {txt_central}')
+                ofi = pg.evaluate("()=>[SYNQ.relogio(10.5,{plant:{estado:'nao_houve'},t_fim:60},{oficial:{round_s:115}}).oficial, rpMmss(115-10.5),"
+                                  " SYNQ.relogio(52,{plant:{estado:'registrado',t:40},t_fim:90},{oficial:{round_s:115}}).txt,"
+                                  " SYNQ.relogio(20,{plant:{estado:'nao_houve'},t_fim:60},{oficial:{round_s:null}}).txt]")
+                if ofi[0] != ofi[1] or 'plant +0:12' not in ofi[2] or 'C4' in ofi[2] or ofi[3] != '0:20 de round':
+                    falhas.append(f'relógio de referência: {ofi}')
+                pg.evaluate("()=>SYNQ.irDestino('centralN')")
+                pg.wait_for_timeout(200)
+                # faixa de rounds: uma linha se couber; senão por metade (prorrogações juntas); senão equilibrada
+                lay = pg.evaluate("""()=>{const caso=(n,lados,W)=>{const t=document.createElement('div'); t.className='synq-rounds'; t.style.width=W+'px';
+                    document.querySelector('#synq .synq-c1b').append(t);
+                    t._rows=[...Array(n)].map((_,i)=>{const b=document.createElement('button'); b.className='synq-r'; b.textContent=i+1; return {r:i+1, lado:lados?lados(i):null, _bt:b}});
+                    SYNQ.arrumaRounds(t); const L=[...t.children].map(d=>d.children.length); const min=Math.min(...[...t.querySelectorAll('.synq-r')].map(b=>b.getBoundingClientRect().width));
+                    const sobra=[...t.querySelectorAll('.synq-rl')].some(d=>d.scrollWidth>d.clientWidth+1); t.remove(); return {L, min:Math.round(min), sobra}};
+                  const reg=(i)=>i<12?'CT':i<24?'TR':(Math.floor((i-24)/3)%2?'CT':'TR');
+                  return {um:caso(22,reg,1100), metades:caso(22,reg,700), ot:caso(30,reg,700), ot2:caso(36,reg,700), cel:caso(22,reg,300), sem_lado:caso(22,null,700), cel_ot:caso(30,reg,300)}}""")
+                esp = {'um': [22], 'metades': [12, 10], 'ot': [12, 12, 6], 'ot2': [12, 12, 12], 'cel': [6, 6, 5, 5], 'sem_lado': [11, 11], 'cel_ot': [6, 6, 6, 6, 6]}
+                for k, L in esp.items():
+                    if lay[k]['L'] != L or lay[k]['min'] < 34 or lay[k]['sobra']:
+                        falhas.append(f'faixa de rounds {k}: {lay[k]} (esperado {L})')
                 # recuo limitado ao início: evento antes de 5 s abre em 0
                 pg.evaluate("()=>SYNQ.abrirReplay(1, 1, 3.2)")
                 pg.wait_for_timeout(300)
@@ -146,6 +214,16 @@ def main():
                 pg.wait_for_timeout(300)
                 # --- cada round listado em Situações abre o Replay nesse round (não só o primeiro)
                 pg.evaluate("()=>{SYNQ.estado.sel.lado=null}")
+                if pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-rds')].some(d=>d.open)"):
+                    falhas.append('Situações: rounds abertos por padrão')
+                if pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-caso')].some(c=>!c.querySelector('i em')||!/\\d+\\/\\d+/.test(c.textContent))"):
+                    falhas.append('Situações: contagem ou barra ausente')
+                pg.click('#synq .synq-rds summary')
+                if not pg.is_visible('#synq .synq-rds[open] .synq-rv'):
+                    falhas.append('Situações: rounds não abrem sob demanda')
+                txt2 = pg.inner_text('#synq .synq-treino')
+                if 'plano diário' in txt2 or 'já existem' in txt2 or not pg.evaluate("()=>document.querySelector('#synq .synq-ops .synq-op').classList.contains('synq-op-dest')"):
+                    falhas.append(f'cartão 02: texto de implementação ou ação individual sem destaque: {txt2[:200]!r}')
                 rvs = pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-rv')].map(b=>b.textContent.replace(/[^0-9]/g,''))")
                 if len(rvs) < 3:
                     falhas.append(f'Situações: poucos rounds para rever {rvs}')
@@ -185,7 +263,7 @@ def main():
                     E['v'].insert(0, [dict(r=1, t=10.48, tipo='kill', a='Aliado 2', v='Rival 2', ox=111, oy=222, x=333, y=444)[c] for c in E['c']])
                 edita('rp_1.json', simultaneo)
                 recarrega()
-                pg.click('#synq .synq-r:has(span:text-is("1"))')
+                pg.click('#synq .synq-r[data-r="1"]')
                 pg.wait_for_timeout(150)
                 pos = pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-radar circle')].map(c=>[+c.getAttribute('cx'),+c.getAttribute('cy')])")
                 if pos != [[480, 410]]:
@@ -194,6 +272,20 @@ def main():
                     pg.set_viewport_size({'width': 1366, 'height': 768})
                     pg.evaluate("()=>document.querySelector('#synq .synq-jogo').scrollIntoView()")
                     pg.screenshot(path=os.path.join(CAP, 'sim-eventos-simultaneos-1366x768.png'))
+                def autor_trocado(d):
+                    E = d['tabelas']['replay_eventos']
+                    for v in E['v']:
+                        if v[E['c'].index('a')] == 'Você':
+                            v[E['c'].index('a')] = 'Outro'
+                with open(os.path.join(pasta, 'rp_1.json'), 'w', encoding='utf8') as fh:
+                    fh.write(rp_orig)
+                edita('rp_1.json', autor_trocado)
+                recarrega()
+                pg.click('#synq .synq-r[data-r="1"]')
+                pg.wait_for_timeout(150)
+                sp = pg.evaluate("()=>({pontos:document.querySelectorAll('#synq .synq-radar circle').length, lnk:[...document.querySelectorAll('#synq .synq-lnk')].map(b=>b.disabled), rv:document.querySelector('#synq .synq-play').disabled})")
+                if sp['pontos'] != 0 or not sp['lnk'] or any(sp['lnk']) or sp['rv']:
+                    falhas.append(f'sem posição confiável: acesso ao trecho perdido {sp}')
                 with open(os.path.join(pasta, 'rp_1.json'), 'w', encoding='utf8') as fh:
                     fh.write(rp_orig)
                 edita('deb_1.json', lambda d: d['placar']['v'][1].__setitem__(2, 'Você'))   # Aliado 2 passa a se chamar "Você"
@@ -202,6 +294,9 @@ def main():
                 ind = pg.evaluate("()=>document.querySelectorAll('#synq .synq-ind').length")
                 if ind < 6 or 'nome repetido' not in txt or '0 / 0' in txt or 'indisponível' not in txt:
                     falhas.append(f'nome repetido: {ind} indisponíveis; texto {txt[:400]!r}')
+                t1 = pg.inner_text('#synq .synq-jogo')
+                if 'do início' not in pg.inner_text('#synq .synq-play') or 'começa no início do round' not in t1 or 'sem abate nem morte' in t1 or 'eventos indisponíveis' not in t1:
+                    falhas.append(f'nome repetido: Rever/legenda sem evento atribuível: {t1[:300]!r}')
                 if pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-r small')].map(s=>s.textContent).join('')") != 'VDV?':
                     falhas.append('nome repetido: resultados dos rounds não foram preservados')
                 if CAP:
@@ -212,10 +307,23 @@ def main():
                     fh.write(deb_orig)
                 os.rename(os.path.join(pasta, 'rp_1.json'), os.path.join(pasta, 'rp_1.bak'))
                 recarrega()
-                pg.click('#synq .synq-r:has(span:text-is("2"))')
+                pg.click('#synq .synq-r[data-r="2"]')
                 pg.wait_for_timeout(150)
-                if pg.evaluate("()=>document.querySelectorAll('#synq .synq-radar circle').length") != 0 or 'sem posição confiável' not in pg.inner_text('#synq .synq-radar'):
+                if pg.evaluate("()=>document.querySelectorAll('#synq .synq-radar circle').length") != 0 or 'sem Replay' not in pg.inner_text('#synq .synq-radar'):
                     falhas.append('Replay ausente: pontos desenhados ou aviso ausente')
+                bts = pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-b-rv')].map(b=>[b.className.split(' ')[0], b.disabled, b.title])")
+                if len(bts) < 4 or not all(d and 'não foi encontrado' in t for _, d, t in bts) or not {'synq-b', 'synq-lnk'} <= {c for c, _, _ in bts}:
+                    falhas.append(f'Replay ausente: atalhos não desativados {bts}')
+                if 'não foi encontrado neste PC' not in pg.inner_text('#synq .synq-jogo') or 'Replay indisponível' not in pg.inner_text('#synq .synq-treino'):
+                    falhas.append('Replay ausente: motivo não explicado')
+                pg.evaluate("()=>{window.synqUltimoReplay=null; document.querySelectorAll('#synq .synq-b-rv').forEach(b=>b.click())}")
+                aberto = pg.evaluate("()=>[SYNQ.abrirReplay(1,2,30), SYNQ.abrirReplay(2,1,10), window.synqUltimoReplay, localStorage.getItem('cs-aba')]")
+                if aberto != [False, False, None, 'synq']:
+                    falhas.append(f'Replay ausente: algum atalho abriu o Replay {aberto}')
+                if CAP:
+                    pg.set_viewport_size({'width': 1366, 'height': 768})
+                    pg.evaluate("()=>window.scrollTo(0,0)")
+                    pg.screenshot(path=os.path.join(CAP, 'sim-replay-ausente-1366x768.png'))
                 os.rename(os.path.join(pasta, 'rp_1.bak'), os.path.join(pasta, 'rp_1.json'))
                 recarrega()
                 pg.set_viewport_size({'width': 1366, 'height': 768})
@@ -223,14 +331,20 @@ def main():
                 pg.click('.synq-nav .synq-modo')
                 if not pg.evaluate("()=>document.querySelector('.synq-nav').hidden && !document.querySelector('.hud-lista').hidden"):
                     falhas.append('não voltou à navegação anterior')
+                confere_modo(pg, 'anterior', falhas)
+                pg.set_viewport_size({'width': 1366, 'height': 768})
                 pg.reload()
                 pg.wait_for_timeout(3000)
                 if not pg.evaluate("()=>document.querySelector('.synq-nav').hidden && localStorage.getItem('cs-aba')!=='synq'"):
                     falhas.append('preferência pela navegação anterior não foi mantida')
+                confere_modo(pg, 'anterior', falhas)
+                pg.set_viewport_size({'width': 1366, 'height': 768})
                 pg.click('.hud-lista .synq-modo2')
                 pg.wait_for_timeout(500)
                 if not pg.evaluate("()=>!document.querySelector('.synq-nav').hidden && localStorage.getItem('cs-aba')==='synq'"):
                     falhas.append('não voltou à navegação SYNQ')
+                confere_modo(pg, 'synq', falhas)
+                pg.set_viewport_size({'width': 1366, 'height': 768})
                 # --- escala do Windows simulada
                 for (w, h, dpr) in ((1092, 614, 1.25), (1536, 864, 1.25), (1280, 720, 1.5), (910, 512, 1.5)):
                     q = nav.new_page(viewport={'width': w, 'height': h}, device_scale_factor=dpr)
@@ -249,7 +363,8 @@ def main():
         print('FALHA', f)
     assert not falhas
     print('SYNQ na tela: 21 destinos x 5 larguras (só a área ativa, avisos, sem lacuna), menu do celular, Central em 10 larguras x 2 fontes, placar por jogador, '
-          'Replay com recuo de 5 s e volta, rounds de Situações, eventos simultâneos, nome repetido, Replay ausente, navegação anterior e escala 125%/150% OK')
+          'Replay com recuo de 5 s e volta, relógio igual ao do Replay, faixa de rounds, rounds de Situações sob demanda, eventos simultâneos, sem posição, nome repetido, '
+          'Replay ausente (atalhos desativados), modos com visibilidade real e Tab, navegação anterior e escala 125%/150% OK')
 
 
 if __name__ == '__main__':

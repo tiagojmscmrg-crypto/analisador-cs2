@@ -179,7 +179,7 @@ class Dados(unittest.TestCase):
     # ---------------------------------------------------------------- relógio e conciliação
     def test_referencia_de_relogio_medida_na_partida(self):
         ref = self.central()['relogio']
-        self.assertIsNone(ref['round_s'])   # nenhum round terminou por tempo na fixture
+        self.assertIsNone(ref['oficial']['round_s'])   # nenhum round terminou por tempo na fixture
         self.mudar('deb', lambda d: d['rounds_deb']['v'][2].__setitem__(4, 'time_ran_out'))
         self.mudar('deb', lambda d: d['rounds_deb']['v'][2].__setitem__(5, 115.0))
         def ed(d):
@@ -188,7 +188,14 @@ class Dados(unittest.TestCase):
                 E['v'].append([dict(r=1, t=t, tipo=tipo, x=1, y=1, ox='', oy='', a='', v='')[c] for c in E['c']])
         self.mudar('rp', ed)
         ref = self.central()['relogio']
-        self.assertEqual((ref['round_s'], ref['bomba_s']), (115.0, 41.0))
+        self.assertEqual(ref['oficial'], dict(round_s=115.0, bomba_s=None))   # 41 s observados não viram regra
+        self.assertEqual((ref['observado']['plant_explosao_s'], ref['observado']['plant_explosao_n']), (41.0, 1))
+
+    def test_rounds_por_tempo_divergentes_nao_dao_referencia(self):
+        for i, t in ((1, 115.0), (2, 100.0)):
+            self.mudar('deb', lambda d, i=i: d['rounds_deb']['v'][i].__setitem__(4, 'time_ran_out'))
+            self.mudar('deb', lambda d, i=i, t=t: d['rounds_deb']['v'][i].__setitem__(5, t))
+        self.assertIsNone(self.central()['relogio']['oficial']['round_s'])
 
     def test_conciliacao_bruta_e_ajustada(self):
         c = self.central()['conciliacao']

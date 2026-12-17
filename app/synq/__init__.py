@@ -25,6 +25,7 @@ Precisão e relógio
 Exemplos e demos profissionais nunca entram nas somas pessoais.
 """
 import os
+from math import isclose
 
 ORIGEM = dict(
     placar='tabela placar da partida (SteamID, nome, equipe)',
@@ -35,19 +36,47 @@ JANELA_TROCA = 5.0   # s; mesma regra do protótipo: resposta do aliado em (0, 5
 RECUO_REPLAY = 5.0   # s; aplicado UMA vez, só ao abrir o Replay (synq_central.js), nunca nos dados
 
 
+def _ate(delta, limite):
+    # Inclui a borda decimal sem arredondar timestamps da partida.
+    return delta <= limite or isclose(delta, limite, rel_tol=0.0, abs_tol=1e-9)
+
+
 def _tab(T):
     if isinstance(T, dict) and 'c' in T:
         return [dict(zip(T['c'], v)) for v in T['v']]
     return list(T or [])
 
 
-def _deb(pasta, k):
+_LIDOS = {}   # f -> (mtime_ns, tamanho, conteúdo); poucos arquivos (a partida aberta), só em memória
+_LIDOS_MAX = 6
+
+
+def _ler(f, extrai):
+    """Lê um arquivo de dados uma vez enquanto ele não mudar (data de modificação + tamanho). Nunca grava."""
     from ..motor.pacote import ler_json
-    f = os.path.join(pasta, 'rp', f'deb_{k}.json')
-    if not os.path.exists(f):
+    try:
+        st = os.stat(f)
+    except OSError:
+        _LIDOS.pop(f, None)
         return None
-    d = ler_json(f)
-    return d.get('tabelas', d) if isinstance(d, dict) else None
+    c = _LIDOS.get(f)
+    if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
+        return c[2]
+    v = extrai(ler_json(f))
+    _LIDOS[f] = (st.st_mtime_ns, st.st_size, v)
+    while len(_LIDOS) > _LIDOS_MAX:
+        _LIDOS.pop(next(iter(_LIDOS)))
+    return v
+
+
+def _deb(pasta, k):
+    """Tabelas do deb_<k>.json. Quem usa não altera o conteúdo (é compartilhado pelo cache)."""
+    return _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: d.get('tabelas', d) if isinstance(d, dict) else None)
+
+
+def _eventos_replay(pasta, k):
+    """Linhas de replay_eventos do rp_<k>.json, ou None se o Replay da partida não existir."""
+    return _ler(os.path.join(pasta, 'rp', f'rp_{k}.json'), lambda d: _tab((d.get('tabelas') or {}).get('replay_eventos')) if isinstance(d, dict) else [])
 
 
 def _bool(v):
@@ -209,8 +238,10 @@ def rounds_do_jogador(T, js, sid):
                 if not a_ or a_ == nome or (eqn.get(a_) is not None and eqn.get(a_) == j['equipe']):
                     troca, estado = None, 'nao_aplicavel'            # mundo/queda/suicídio/aliado: não há adversário a trocar
                 else:
-                    cand = [x for x in kr if (x.get('v') or '') == a_ and 0 < float(x['t']) - t <= JANELA_TROCA and (x.get('a') or '') not in ('', nome, a_)]
-                    if a_ in nomes_rep:
+                    cand = [x for x in kr if (x.get('v') or '') == a_ and float(x['t']) > t and _ate(float(x['t']) - t, JANELA_TROCA) and (x.get('a') or '') not in ('', nome, a_)]
+                    if eqn.get(a_) is None or j['equipe'] is None:
+                        troca, estado = None, 'incerto'
+                    elif a_ in nomes_rep:
                         troca, estado = None, ('incerto' if cand else 'nao_houve')
                     else:
                         alia = [x for x in cand if eqn.get(x.get('a')) is not None and eqn.get(x.get('a')) == j['equipe']]
@@ -269,14 +300,12 @@ def posicoes_eventos(pasta, k, rows, js=None):
     autor e vítima na mesma direção e tempo dentro de ±0,05 s. Sem correspondência, com mais de uma correspondência
     ou com coordenada inválida, o evento fica sem posição (`pos` None + `pos_motivo`): nada é desenhado.
     Convenção do replay_eventos: x,y = vítima; ox,oy = autor. Abate (inclusive em aliado) → posição do autor; morte → da vítima."""
-    from ..motor.pacote import ler_json
-    f = os.path.join(pasta, 'rp', f'rp_{k}.json')
-    if not os.path.exists(f):
+    E = _eventos_replay(pasta, k)
+    if E is None:
         for a in rows:
             for ev in a['eventos']:
                 ev['pos'], ev['pos_motivo'] = None, 'sem_replay'
         return False
-    E = _tab(ler_json(f).get('tabelas', {}).get('replay_eventos'))
     idx = {}
     for e in E:
         if e.get('tipo') == 'kill':
@@ -287,7 +316,7 @@ def posicoes_eventos(pasta, k, rows, js=None):
     for a in rows:
         for ev in a['eventos']:
             cand = [e for e in idx.get(a['r'], []) if (e.get('a') or '') == ev['autor'] and (e.get('v') or '') == ev['vitima']
-                    and _num(e.get('t')) is not None and abs(_num(e['t']) - ev['t']) <= TOL_EVENTO]
+                    and _num(e.get('t')) is not None and _ate(abs(_num(e['t']) - ev['t']), TOL_EVENTO)]
             if not cand:
                 ev['pos'], ev['pos_motivo'] = None, 'sem_correspondencia'
                 continue
@@ -333,31 +362,37 @@ def estatisticas(rows):
 
 
 def referencia_relogio(T, pasta=None, k=None):
-    """Regra de tempo da partida, medida na própria demo (o aplicativo não guarda os convars do servidor).
-    - round: rounds terminados por tempo (motivo time_ran_out) dão a duração; sem nenhum, não há referência confiável.
-    - bomba: plant → explosão (replay_eventos), medido nos rounds com os dois eventos; sem explosão, não há referência.
-    Valores divergentes entre rounds da mesma partida também invalidam a referência."""
+    """Referência de tempo da partida. Os instantes `t` contam do fim do freeze time (round_freeze_end) e vêm da demo
+    com 0,01 s de resolução; o fim do round é `t_fim` (evento de término). O aplicativo NÃO guarda as regras do
+    servidor (mp_roundtime, mp_c4timer), então separamos:
+    - oficial.round_s: duração do round confirmada pela própria partida (rounds terminados por tempo, motivo
+      time_ran_out, todos no mesmo instante). É o que permite mostrar o relógio regressivo do round.
+    - oficial.bomba_s: sempre None. O intervalo observado entre os eventos de plant e explosão NÃO é o temporizador
+      oficial da bomba (pode incluir atrasos dos eventos), então depois do plant mostramos tempo decorrido.
+    - observado: medições entre eventos, só para informação (origem dos dados), nunca usadas como regra."""
     rds = _tab(T.get('rounds_deb'))
     tr = [_num(r.get('t_fim')) for r in rds if r.get('motivo') == 'time_ran_out' and _num(r.get('t_fim')) is not None]
-    out = dict(round_s=None, round_n=len(tr), bomba_s=None, bomba_n=0)
-    if tr and max(tr) - min(tr) <= 0.1:
-        out['round_s'] = round(sum(tr) / len(tr), 2)
-    if pasta is not None and k is not None:
-        f = os.path.join(pasta, 'rp', f'rp_{k}.json')
-        if os.path.exists(f):
-            from ..motor.pacote import ler_json
-            E = _tab(ler_json(f).get('tabelas', {}).get('replay_eventos'))
-            pl = {}
-            for e in E:
-                if e.get('tipo') == 'plant' and _num(e.get('t')) is not None:
-                    pl.setdefault(int(e['r']), _num(e['t']))
-            ds = [_num(e['t']) - pl[int(e['r'])] for e in E if e.get('tipo') == 'explode' and _num(e.get('t')) is not None and int(e['r']) in pl]
-            out['bomba_n'] = len(ds)
-            if ds and max(ds) - min(ds) <= 0.1:
-                out['bomba_s'] = round(sum(ds) / len(ds), 2)
-    out['origem'] = (f"round: {out['round_n']} round(s) terminados por tempo" + (f" em {out['round_s']} s" if out['round_s'] else ' (sem referência)') +
-                     f"; bomba: {out['bomba_n']} explosão(ões) medidas desde o plant" + (f" em {out['bomba_s']} s" if out['bomba_s'] else ' (sem referência)'))
-    return out
+    obs = dict(round_por_tempo_n=len(tr), round_por_tempo_s=None, plant_explosao_n=0, plant_explosao_s=None, plant_explosao_variacao_s=None)
+    if tr:
+        obs['round_por_tempo_s'] = round(sum(tr) / len(tr), 2)
+    E = _eventos_replay(pasta, k) if pasta is not None and k is not None else None
+    if E:
+        pl = {}
+        for e in E:
+            if e.get('tipo') == 'plant' and _num(e.get('t')) is not None:
+                pl.setdefault(int(e['r']), _num(e['t']))
+        ds = [_num(e['t']) - pl[int(e['r'])] for e in E if e.get('tipo') == 'explode' and _num(e.get('t')) is not None and int(e['r']) in pl]
+        if ds:
+            obs.update(plant_explosao_n=len(ds), plant_explosao_s=round(sum(ds) / len(ds), 2), plant_explosao_variacao_s=round(max(ds) - min(ds), 3))
+    round_s = obs['round_por_tempo_s'] if tr and _ate(max(tr) - min(tr), 0.1) else None
+    origem = ('instantes desde o fim do freeze time (resolução da demo: 0,01 s). '
+              + (f"Relógio do round: {len(tr)} round(s) terminaram por tempo em {round_s} s nesta partida." if round_s
+                 else ('Relógio do round: rounds terminados por tempo em instantes diferentes; sem referência segura.' if tr
+                       else 'Relógio do round: nenhum round terminou por tempo nesta partida; sem referência segura.'))
+              + ' Depois do plant: tempo decorrido desde o plant (a demo não guarda o temporizador da bomba'
+              + (f"; o intervalo observado entre plant e explosão foi {obs['plant_explosao_s']} s em {obs['plant_explosao_n']} round(s), o que é uma medição entre eventos, não a regra" if obs['plant_explosao_n'] else '')
+              + ').')
+    return dict(oficial=dict(round_s=round_s, bomba_s=None), observado=obs, origem=origem)
 
 
 def conciliar(T, js, sid, rows):
@@ -416,52 +451,101 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
     except (TypeError, ValueError):
         pass
     conc = conciliar(T, js, sel, rows) if sel else None
+    serie = evolucao(ix, pasta, sel) if sel else []
     casos = []
     for c, n, f, q, regra in CASOS:
         av = [(a['r'], f(a)) for a in filtrados]
         casos.append(dict(id=c, nome=n, rounds=[r for r, x in av if x], den=sum(1 for _, x in av if x is not None),
                           sem_cobertura=sum(1 for _, x in av if x is None), pergunta=q, regra=regra))
     return dict(
-        versao_contrato=2,
+        versao_contrato=3,
         partidas=escolhivel,
         exemplo=alvo['tipo'] == 'exemplo',
         partida=dict(alvo, rounds=len(rows), placar_equipe=placar_equipe, placar_confere=(f'{v}-{d}' == placar_equipe) if placar_equipe and not any(a['resultado'] is None for a in rows) else None),
         jogadores=js, jogador=sel, lado=lado or None,
         sem_jogador=None if sel else 'nenhum jogador com SteamID único no placar desta partida',
         rounds=filtrados, estatisticas=estatisticas(filtrados), conciliacao=None if lado else conc, casos=casos,
-        evolucao=evolucao(ix, pasta, sel) if sel else [],
+        evolucao=serie,
+        evolucao_resumo=resumo_serie(serie),
         relogio=referencia_relogio(T, pasta, alvo['id']),
         origem=ORIGEM, janela_troca_s=JANELA_TROCA, recuo_replay_s=RECUO_REPLAY, tem_replay=tem_replay,
     )
 
 
-def evolucao(ix, pasta, sid, limite=30):
-    """Por partida PESSOAL, para o mesmo SteamID, todos os rounds e os dois lados (série do jogador, independente do
-    filtro da Central). Partida sem cobertura (nome repetido, SteamID repetido, tabela ausente) aparece com os
-    indicadores None e o motivo; não entra na média. Exemplos e demos profissionais ficam fora."""
-    out = []
-    for p in [p for p in lista_partidas(ix) if p['tipo'] == 'pessoal'][-limite:]:
-        T = _deb(pasta, p['id'])
-        if T is None:
-            continue
-        linha = next((d.get('linha') for d in ix['demos'].values() if int(d.get('k', -1)) == p['id']), {})
+def resumo_serie(serie):
+    """Total ponderado (soma dos numeradores ÷ soma dos denominadores) só das partidas com dados válidos."""
+    ok = [x for x in serie if x['rounds_com_abate'] is not None]
+    return dict(partidas=len(serie), validas=len(ok), sem_cobertura=len(serie) - len(ok),
+                ultima_valida=ok[-1]['partida'] if ok else None,
+                num=sum(x['rounds_com_abate'] for x in ok), den=sum(x['rounds_com_abate_den'] for x in ok))
+
+
+_RESUMOS = {}   # (pasta, k) -> (assinatura, {SteamID: indicadores}); só em memória, nunca gravado nos dados
+
+
+def _assinatura(pasta, k, linha):
+    f = os.path.join(pasta, 'rp', f'deb_{k}.json')
+    try:
+        st = os.stat(f)
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size, repr((linha or {}).get('foco')))
+
+
+def resumo_partida(pasta, k, linha):
+    """Indicadores da série para TODOS os jogadores de uma partida, calculados uma vez e reutilizados enquanto o
+    arquivo de origem (deb_<k>.json: data de modificação e tamanho) e o foco da partida não mudarem. Trocar de
+    jogador, de lado ou de partida na Central não relê as demos. Retorna {} se a partida não existir."""
+    sig = _assinatura(pasta, k, linha)
+    if sig is None:
+        _RESUMOS.pop((pasta, k), None)
+        return {}
+    c = _RESUMOS.get((pasta, k))
+    if c and c[0] == sig:
+        return c[1]
+    T = _deb(pasta, k)
+    out = {}
+    if T is not None:
         js = jogadores(T, linha, '')
-        j = next((x for x in js if x['id'] == str(sid)), None)
-        if not j:
+        for j in js:
+            if not j['id'] or j['id'] in out:
+                continue
+            if not selecionavel(j):
+                out[j['id']] = dict(rounds=None, abates=None, mortes=None, rounds_com_abate=None, rounds_com_abate_den=None,
+                                    indisponivel=SEM_COBERTURA[j['id_problema']])
+                continue
+            rows = rounds_do_jogador(T, js, j['id']) or []
+            if not rows:
+                continue
+            e = estatisticas(rows)
+            rca = e['rounds_com_abate']
+            ok = rca['den'] > 0
+            out[j['id']] = dict(rounds=len(rows), abates=e['abates']['valor'], mortes=e['mortes']['valor'],
+                                rounds_com_abate=rca['num'] if ok else None, rounds_com_abate_den=rca['den'] if ok else None,
+                                indisponivel=None if ok else (rca['indisponivel'] or 'sem rounds avaliáveis'))
+    _RESUMOS[(pasta, k)] = (sig, out)
+    return out
+
+
+def evolucao(ix, pasta, sid, limite=None):
+    """Série do jogador: TODAS as partidas PESSOAIS em que o SteamID aparece, todos os rounds e os dois lados
+    (independente do filtro da Central), em ordem cronológica. O filtro pelo SteamID vem antes de qualquer limite;
+    `limite` (opcional, não usado pela Central) mantém só as N partidas mais recentes desse jogador.
+    Partida sem cobertura (nome repetido, SteamID vazio/repetido, tabela ausente) aparece com os indicadores None e o
+    motivo; não entra na média. Exemplos e demos profissionais ficam fora."""
+    out = []
+    if not sid:
+        return out
+    linhas = {int(d.get('k', -1)): d.get('linha') for d in ix.get('demos', {}).values() if d.get('estado') == 'ok' and d.get('linha')}
+    for p in lista_partidas(ix):
+        if p['tipo'] != 'pessoal':
             continue
-        base = dict(partida=p['id'], data=p['data'], ano=p['ano'], mapa=p['mapa'])
-        if not selecionavel(j):
-            out.append(dict(base, rounds=None, abates=None, mortes=None, rounds_com_abate=None, rounds_com_abate_den=None, indisponivel=SEM_COBERTURA[j['id_problema']]))
+        r = resumo_partida(pasta, p['id'], linhas.get(p['id'], {})).get(str(sid))
+        if r is None:
             continue
-        rows = rounds_do_jogador(T, js, sid) or []
-        if not rows:
-            continue
-        e = estatisticas(rows)
-        rca = e['rounds_com_abate']
-        ok = rca['den'] > 0
-        out.append(dict(base, rounds=len(rows), abates=e['abates']['valor'], mortes=e['mortes']['valor'],
-                        rounds_com_abate=rca['num'] if ok else None, rounds_com_abate_den=rca['den'] if ok else None,
-                        indisponivel=None if ok else (rca['indisponivel'] or 'sem rounds avaliáveis')))
+        out.append(dict(partida=p['id'], data=p['data'], ano=p['ano'], mapa=p['mapa'], **r))
+    if limite is not None:
+        out = out[-limite:]
     return out
 
 

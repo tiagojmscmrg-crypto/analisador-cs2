@@ -28,19 +28,20 @@
   const num = (v, d = 1) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d });
   const pct = (n, d) => (d ? `${num(100 * n / d)}%` : '—');
   const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  /** Relógio de exibição. `ref` = D.relogio (medido na partida). Restante arredondado para cima só quando a referência
-   *  existe e o instante está dentro dela; senão, tempo decorrido desde o início do round. */
+  /** Relógio de exibição. Referência comum com o Replay: o tempo decorrido usa a MESMA função do Replay (rpMmss, que
+   *  arredonda para cima só na tela) sobre o mesmo instante `t` (segundos desde o fim do freeze time, como na demo).
+   *  O relógio regressivo do round só aparece quando a própria partida comprova a duração (D.relogio.oficial.round_s);
+   *  depois do plant, tempo decorrido desde o plant (o temporizador da bomba não é verificável na demo). */
+  const fmt = (x) => (typeof rpMmss === 'function' ? rpMmss(x) : (() => { const v = Math.max(0, Math.ceil(x)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; })());
   function relogio(t, rd, ref) {
     ref = ref || (S.dado && S.dado.relogio) || {};
-    const p = rd && rd.plant;
-    const dec = () => ({ txt: `+${mmss(Math.max(0, Math.floor(t)))} decorrido`, tipo: 'decorrido' });
-    if (p && p.estado === 'incerto') return dec();
-    if (p && p.estado === 'registrado' && t >= p.t) {
-      if (ref.bomba_s && t - p.t <= ref.bomba_s) return { txt: 'C4 ' + mmss(Math.max(0, Math.ceil(+(ref.bomba_s - (t - p.t)).toFixed(6)))), tipo: 'bomba' };
-      return dec();
-    }
-    if (ref.round_s && t >= 0 && t <= ref.round_s) return { txt: mmss(Math.ceil(+(ref.round_s - t).toFixed(6))), tipo: 'round' };
-    return dec();
+    const of = ref.oficial || {};
+    const dec = fmt(t);
+    const p = rd && rd.plant; const fim = rd && rd.t_fim;
+    if (fim != null && t > fim + 0.05) return { txt: `${dec} (${num(t - fim)} s após o fim)`, curto: dec, tipo: 'pos_fim', decorrido: dec };
+    if (p && p.estado === 'registrado' && t >= p.t) return { txt: `${dec} · plant +${fmt(t - p.t)}`, curto: dec, tipo: 'pos_plant', decorrido: dec };
+    if (of.round_s && (!p || p.estado !== 'incerto') && t >= 0 && t <= of.round_s) return { txt: `${dec} · ${fmt(of.round_s - t)} no relógio`, curto: dec, tipo: 'round', decorrido: dec, oficial: fmt(of.round_s - t) };
+    return { txt: `${dec} de round`, curto: dec, tipo: 'decorrido', decorrido: dec };
   }
 
   // ---------------------------------------------------------------- navegação SYNQ
@@ -129,11 +130,15 @@
     return true;
   }
   function troca(m) { ls.set(LSN, m); aplicaModo(); if (m === 'synq') irDestino('centralN'); }
+  // Um modo de cada vez: o atributo hidden é reforçado no CSS (as regras display:flex das barras o anulavam) e o
+  // bloco escondido fica inerte (fora do Tab). Modo SYNQ: só a assinatura SYNQ; modo clássico: "Analisador CS2".
   function aplicaModo() {
     const m = modo(); document.body.classList.toggle('synq-on', m === 'synq');
     const lista = document.querySelector('.hud-lat .hud-lista');
-    if (navEl) navEl.hidden = m !== 'synq';
-    if (lista) lista.hidden = m === 'synq';
+    const marcaApp = document.querySelector('.hud-lat .hud-marca');
+    if (navEl) { navEl.hidden = m !== 'synq'; navEl.inert = m !== 'synq'; }
+    if (lista) { lista.hidden = m === 'synq'; lista.inert = m === 'synq'; }
+    if (marcaApp) marcaApp.hidden = m === 'synq';
   }
   function marcaNav() {
     if (!navEl) return;
@@ -163,23 +168,61 @@
       .catch(() => { S.dado = { erro: 'Não foi possível ler os dados locais.' }; S.carregando = false; desenha(); });
   }
   function abrirReplay(k, r, tEvento, origemBtn) {
+    // só abre a partida pedida e só se o Replay dela existe neste PC (nunca cai em outra demo)
+    if (!S.dado || !S.dado.partida || +S.dado.partida.id !== +k || !S.dado.tem_replay) return false;
     // origem para o "← Voltar" do Replay. O alvo é o botão que abriu: ao voltar, o foco retorna a ele.
     const rv = origemBtn || document.querySelector('#synq .synq-play');
-    const todos = [...document.querySelectorAll('#synq .synq-b')];
+    const todos = [...document.querySelectorAll('#synq .synq-b-rv')];
     if (window.csNav) window.csNav.origem = { aba: 'synq', partida: null, rolagem: (document.scrollingElement || document.documentElement).scrollTop, listas: [],
-      alvo: rv && todos.includes(rv) ? { si: 0, cls: 'synq-b', idx: todos.indexOf(rv), chave: rv.textContent.replace(/\s+/g, ' ').trim().slice(0, 120), texto: 'Central pessoal' } : null };
+      alvo: rv && todos.includes(rv) ? { si: 0, cls: 'synq-b-rv', idx: todos.indexOf(rv), chave: rv.textContent.replace(/\s+/g, ' ').trim().slice(0, 120), texto: 'Central pessoal' } : null };
     window.abMostrar('replay');
     const t = Math.max(0, +tEvento - RECUO);   // recuo aplicado uma única vez, limitado ao início do round
     if (window.rpIrPara) window.rpIrPara(+r, +t.toFixed(2), +k, true);
     const b = document.querySelector('#replay .rp5-btv'); if (b) b.textContent = '← Voltar para Central pessoal';
     window.synqUltimoReplay = { k: +k, r: +r, t_evento: +tEvento, t_aberto: +t.toFixed(2) };
+    return true;
   }
-  window.SYNQ = { abrirReplay, irDestino, recarregar: carrega, relogio, estado: S };
+  window.SYNQ = { abrirReplay, irDestino, recarregar: carrega, relogio, estado: S, arrumaRounds };
 
   const nomeEv = (e) => ({ morte: `morte para ${e.outro}`, abate: `abate em ${e.outro}`, abate_aliado: `abate em aliado (${e.outro}); não conta`, abate_incerto: `abate em ${e.outro} (equipe incerta; não conta)` })[e.tipo] || e.tipo;
-  /** instante a rever num round: a sua morte, senão o primeiro evento seu, senão o início */
+  /** instante a rever num round: a sua morte, senão o primeiro evento seu, senão o início do round */
   const instante = (a) => { const e = a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]; return e ? e.t : 0; };
   const indisp = (motivo) => { const s = el('span', 'synq-ind', 'indisponível'); s.title = motivo || ''; return s; };
+  const MOTIVO_SEM_RP = 'O Replay desta partida não foi encontrado neste PC.';
+  /** botão que abre o Replay; sem Replay da partida fica desativado com o motivo (nunca abre outra demo) */
+  function botaoRever(cls, texto, r, t, aria) {
+    const D = S.dado; const b = el('button', cls, texto); b.type = 'button'; b.dataset.r = r; b.dataset.t = t;
+    if (aria) b.setAttribute('aria-label', aria);
+    if (!D.tem_replay) { b.disabled = true; b.title = MOTIVO_SEM_RP; return b; }
+    b.title = t > 0 ? `Abre o Replay ${RECUO} s antes do lance` : 'Abre o Replay no início do round';
+    b.onclick = () => abrirReplay(D.partida.id, r, t, b);
+    return b;
+  }
+
+  /** Faixa de rounds: uma linha se todos couberem legíveis (≥ 34 px); senão, uma linha por metade (a 1ª troca de lado
+   *  marca a metade; prorrogações juntas) e, quando a metade não cabe ou o lado é desconhecido, linhas equilibradas. */
+  const MIN_R = 34; const GAP_R = 5;
+  function arrumaRounds(tira) {
+    const rows = tira._rows || []; const n = rows.length; if (!n) return;
+    const W = tira.clientWidth; if (!W) return;
+    const max = Math.max(1, Math.floor((W + GAP_R) / (MIN_R + GAP_R)));
+    const equil = (lst) => { const k = Math.ceil(lst.length / max); const c = Math.ceil(lst.length / k); const o = []; for (let i = 0; i < lst.length; i += c) o.push(lst.slice(i, i + c)); return o; };
+    let linhas;
+    if (n <= max) linhas = [rows];
+    else if (rows.every((a) => a.lado) && rows.findIndex((a) => a.lado !== rows[0].lado) > 0) {
+      // a 1ª troca de lado dá o tamanho da metade (12 no MR12); prorrogações seguem juntas, qualquer que seja o lado
+      const h = rows.findIndex((a) => a.lado !== rows[0].lado);
+      linhas = [...equil(rows.slice(0, h)), ...equil(rows.slice(h, 2 * h))];
+      if (rows.length > 2 * h) linhas.push(...equil(rows.slice(2 * h)));
+    } else linhas = equil(rows);
+    const cols = Math.max(...linhas.map((l) => l.length));
+    const chave = linhas.map((l) => l.length).join(',') + '|' + cols;
+    if (tira._chave === chave) return;
+    tira._chave = chave;
+    tira.style.setProperty('--synq-cols', cols);
+    tira.replaceChildren(...linhas.map((l) => { const d = el('div', 'synq-rl'); l.forEach((a) => d.append(a._bt)); return d; }));
+  }
+  const roRounds = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => es.forEach((e) => arrumaRounds(e.target))) : null;
 
   function desenha() {
     const s = secao('synq'); s.replaceChildren();
@@ -216,13 +259,16 @@
     // 01 Como estou jogando?
     const c1 = el('article', 'synq-card synq-jogo'); g.append(c1);
     const c1e = el('div', 'synq-c1e'); const c1d = el('div', 'synq-c1d'); const c1b = el('div', 'synq-c1b'); c1.append(c1e, c1d, c1b);
-    c1e.append(el('div', 'synq-rot', '01 / COMO ESTOU JOGANDO?'), el('h3', null, J.nome || '—'),
-      el('p', 'synq-sub', `Partida filtrada: ${recorte} · ${rows.length} rounds · placar do time ${D.partida.placar_equipe || 'desconhecido'}${D.partida.placar_confere === false ? ' (não confere com os rounds)' : ''}`));
-    if (cobertura) c1e.append(el('p', 'synq-av', `Eventos indisponíveis para este jogador: ${cobertura.cobertura}. Lado, resultado e placar continuam visíveis; os indicadores abaixo não são zero, estão indisponíveis.`));
+    const sub1 = el('p', 'synq-sub', `Partida filtrada: ${recorte} · ${rows.length} rounds · `);
+    sub1.append(el('span', 'synq-nw', `placar do time ${D.partida.placar_equipe || 'desconhecido'}`));
+    if (D.partida.placar_confere === false) sub1.append(document.createTextNode(' (não confere com os rounds)'));
+    c1e.append(el('div', 'synq-rot', '01 / COMO ESTOU JOGANDO?'), el('h3', null, J.nome || '—'), sub1);
+    if (cobertura) c1e.append(el('p', 'synq-av', `Eventos indisponíveis: ${cobertura.cobertura.split(':')[0]}. Os indicadores não são zero; veja "Origem dos dados e limites".`));
+    if (!D.tem_replay) c1e.append(el('p', 'synq-av synq-semrp', `${MOTIVO_SEM_RP} Os atalhos para rever estão desativados.`));
     const st = el('div', 'synq-stats');
     const stat = (valor, rot, det, t, motivo) => { const d = el('div'); if (valor == null) d.append(indisp(motivo)); else d.append(el('b', null, valor)); d.append(el('span', null, rot)); if (det) d.append(el('small', null, det)); if (t) d.title = t; st.append(d); };
     const ab = E.abates; const mo = E.mortes; const rca = E.rounds_com_abate; const sob = E.sobrevivencia;
-    stat(ab.valor == null ? null : `${ab.valor} / ${mo.valor}`, 'Abates / mortes', ab.valor == null ? null : `em ${ab.rounds} de ${E.rounds.valor} rounds${ab.incertos ? ` · ${ab.incertos} abate(s) de equipe incerta fora` : ''}`,
+    stat(ab.valor == null ? null : `${ab.valor} / ${mo.valor}`, 'Abates / mortes', ab.valor == null ? null : `em ${ab.rounds} de ${E.rounds.valor} rounds${ab.incertos ? ` · ${ab.incertos} de equipe incerta fora` : ''}`,
       `Unidade: abates e mortes nos rounds. Origem: ${ab.origem}.`, ab.indisponivel);
     stat(rca.den ? pct(rca.num, rca.den) : null, 'Rounds com abate', rca.den ? `${rca.num} de ${rca.den} rounds${rca.sem_cobertura ? ` · ${rca.sem_cobertura} sem cobertura` : ''}` : null, 'Rounds com ao menos um abate ÷ rounds em que isso pode ser verificado.', rca.indisponivel);
     stat(sob.den ? pct(sob.num, sob.den) : null, 'Sobrevivência', sob.den ? `${sob.num} de ${sob.den} rounds${sob.desconhecidos ? ` · ${sob.desconhecidos} desconhecidos` : ''}` : null, `Rounds sem morte ÷ rounds com estado final conhecido. ${sob.origem}.`, sob.indisponivel);
@@ -233,14 +279,19 @@
       const ev = alvo.eventos.find((e) => e.tipo === 'morte') || alvo.eventos[0];
       const tEv = ev ? ev.t : 0;
       const ac = el('div', 'synq-acoes');
-      const rv = el('button', 'synq-b synq-play', `▶ Rever R${alvo.r}`); rv.type = 'button'; rv.dataset.r = alvo.r; rv.dataset.t = tEv;
-      rv.title = ev ? `Abre o Replay ${RECUO} s antes de: ${ev.tipo === 'morte' ? 'sua morte' : 'seu abate'} (${relogio(tEv, alvo).txt})` : 'Abre o Replay no início do round';
-      rv.onclick = () => abrirReplay(D.partida.id, alvo.r, tEv, rv);
+      const rv = botaoRever('synq-b synq-b-rv synq-play', ev ? `▶ Rever R${alvo.r}` : `▶ Rever R${alvo.r} do início`, alvo.r, tEv);
+      if (D.tem_replay && ev) rv.title = `Abre o Replay ${RECUO} s antes de: ${ev.tipo === 'morte' ? 'sua morte' : 'seu abate'} (${relogio(tEv, alvo).txt})`;
       const pf = el('button', 'synq-b', 'Perfil →'); pf.type = 'button'; pf.onclick = () => irDestino('profile');
       ac.append(rv, pf); c1e.append(ac);
+      if (!ev) c1e.append(el('p', 'synq-nota', alvo.cobertura ? 'Eventos deste jogador indisponíveis: o Replay começa no início do round.' : `Sem abate nem morte sua no R${alvo.r}: o Replay começa no início do round.`));
       if (alvo.eventos.length) {
         const ul = el('ul', 'synq-evs'); ul.setAttribute('aria-label', `Seus eventos no round ${alvo.r}`);
-        alvo.eventos.forEach((e) => { const li = el('li'); const b = el('button', 'synq-lnk', `${relogio(e.t, alvo).txt} · ${nomeEv(e)}${e.tipo === 'morte' && e.troca ? ' (trocada)' : ''}`); b.type = 'button'; b.title = `${num(e.t, 3)} s desde o início do round${e.pos ? '' : ' · sem posição confiável no Replay'}`; b.onclick = () => abrirReplay(D.partida.id, alvo.r, e.t, b); li.append(b); ul.append(li); });
+        alvo.eventos.forEach((e) => {
+          const li = el('li');
+          const b = botaoRever('synq-lnk synq-b-rv', `${relogio(e.t, alvo).txt} · ${nomeEv(e)}${e.tipo === 'morte' && e.troca ? ' (trocada)' : ''}`, alvo.r, e.t);
+          if (D.tem_replay) b.title = `${num(e.t, 3)} s desde o fim do freeze time${e.pos ? '' : ' · sem posição confiável no radar (o Replay abre normalmente)'}`;
+          li.append(b); ul.append(li);
+        });
         c1e.append(ul);
       }
       // mini-radar proporcional com os eventos do round (posições do Replay; sem posição confiável = não desenhado)
@@ -254,76 +305,69 @@
         });
         const sem = alvo.eventos.filter((e) => !e.pos).length;
         const leg = el('figcaption');
-        leg.append(el('span', 'synq-lg', `R${alvo.r} · ${alvo.lado || '?'} · ${ev ? (ev.tipo === 'morte' ? 'morte ' : 'abate ') + relogio(tEv, alvo).txt : 'sem eventos seus'}${alvo.plant.estado === 'incerto' ? ' · horário do plant incerto' : ''}`));
+        const qual = ev ? (ev.tipo === 'morte' ? 'morte ' : 'abate ') + relogio(tEv, alvo).txt : (alvo.cobertura ? 'eventos indisponíveis' : 'sem abate nem morte sua');
+        leg.append(el('span', 'synq-lg', `R${alvo.r} · ${alvo.lado || '?'} · ${qual}${alvo.plant.estado === 'incerto' ? ' · horário do plant incerto' : ''}`));
         const li = el('span', 'synq-leg'); li.append(el('i', 'synq-lk'), document.createTextNode('abate'), el('i', 'synq-lm'), document.createTextNode('morte'));
         if (alvo.eventos.some((e) => e.pos && e.tipo !== 'morte' && e.tipo !== 'abate')) li.append(el('i', 'synq-lo'), document.createTextNode('aliado/incerto'));
         leg.append(li);
-        if (sem) leg.append(el('span', 'synq-lg', `${sem} evento(s) sem posição confiável no Replay (não desenhados)`));
+        if (sem) leg.append(el('span', 'synq-lg', D.tem_replay ? `${sem} evento(s) sem posição confiável (não desenhados)` : 'sem Replay: posições indisponíveis'));
         fig.append(svg, leg); c1d.append(fig);
       }
     }
     const tira = el('div', 'synq-rounds'); tira.setAttribute('role', 'group'); tira.setAttribute('aria-label', 'Rounds');
     rows.forEach((a) => {
       const res = a.resultado || '?';
-      const b = el('button', `synq-r r${res === '?' ? 'X' : res}`); b.type = 'button'; b.setAttribute('aria-pressed', String(alvo && a.r === alvo.r));
-      b.setAttribute('aria-label', `Round ${a.r} · ${({ V: 'vitória', D: 'derrota', '?': 'resultado ausente' })[res]}${a.plant.estado === 'incerto' ? ' · horário do plant incerto' : ''}`);
-      b.append(el('span', null, String(a.r)), el('small', null, res)); b.onclick = () => { S.r = a.r; desenha(); const x = document.querySelector('#synq .synq-play'); if (x) x.focus({ preventScroll: true }); };
-      tira.append(b);
+      const b = el('button', `synq-r r${res === '?' ? 'X' : res}`); b.type = 'button'; b.dataset.r = a.r; b.setAttribute('aria-pressed', String(!!alvo && a.r === alvo.r));
+      b.setAttribute('aria-label', `Round ${a.r} · ${({ V: 'vitória', D: 'derrota', '?': 'resultado ausente' })[res]}${a.lado ? ' · ' + a.lado : ''}${a.plant.estado === 'incerto' ? ' · horário do plant incerto' : ''}`);
+      b.append(el('span', null, String(a.r) + (a.plant.estado === 'incerto' ? '*' : '')), el('small', null, res)); b.onclick = () => { S.r = a.r; desenha(); const x = document.querySelector('#synq .synq-play'); if (x) x.focus({ preventScroll: true }); };
+      a._bt = b;
     });
-    c1b.append(tira);
-    const inc = rows.filter((a) => a.plant.estado === 'incerto').map((a) => 'R' + a.r);
-    const aus = rows.filter((a) => !a.resultado).map((a) => 'R' + a.r);
-    const ref = D.relogio || {};
-    c1b.append(el('small', 'synq-nota', `V vitória · D derrota${aus.length ? ' · ? resultado ausente em ' + aus.join(', ') : ''}${inc.length ? ' · horário do plant incerto em ' + inc.join(', ') + ' (relógio mostrado como tempo decorrido)' : ''} · Selecione um round para rever.`));
-    if (!ref.round_s || !ref.bomba_s) c1b.append(el('small', 'synq-nota', `Relógio: ${!ref.round_s ? 'nenhum round desta partida terminou por tempo, então o relógio do round aparece como tempo decorrido' : ''}${!ref.round_s && !ref.bomba_s ? '; ' : ''}${!ref.bomba_s ? 'sem explosão medida nesta partida, o tempo após o plant aparece como decorrido' : ''}.`));
-    if (D.conciliacao && (D.conciliacao.fora_do_round_mortes || D.conciliacao.fora_do_round_abates || D.conciliacao.abates_aliado)) {
-      const c = D.conciliacao;
-      c1b.append(el('small', 'synq-nota synq-conc', `Placar da partida: ${c.placar_abates} abates e ${c.placar_mortes} mortes. Nos rounds: ${c.rounds_abates} e ${c.rounds_mortes}. Diferença: ${c.fora_do_round_abates} abate(s) e ${c.fora_do_round_mortes} morte(s) fora do tempo de round${c.abates_aliado ? `; ${c.abates_aliado} abate(s) em aliado não contam` : ''}.`));
-    }
+    tira._rows = rows; c1b.append(tira);
+    requestAnimationFrame(() => arrumaRounds(tira)); if (roRounds) roRounds.observe(tira);
+    const inc = rows.some((a) => a.plant.estado === 'incerto'); const aus = rows.some((a) => !a.resultado);
+    c1b.append(el('small', 'synq-nota', `V vitória · D derrota${aus ? ' · ? sem resultado gravado' : ''}${inc ? ' · * horário do plant incerto' : ''} · selecione um round`));
 
     // 02 O que treinar hoje? — só ações que existem; nenhum plano personalizado é sugerido
     const c2 = el('article', 'synq-card synq-treino'); g.append(c2);
-    c2.append(el('div', 'synq-rot', '02 / O QUE TREINAR HOJE?'), el('h3', null, 'Escolha um treino'),
-      el('p', 'synq-sub', 'Ainda não há plano diário automático. Estas ações já existem no aplicativo.'));
+    c2.append(el('div', 'synq-rot', '02 / O QUE TREINAR HOJE?'), el('h3', null, 'Escolha um treino'));
     const casoMorte = (D.casos || []).find((c) => c.id === 'morte_sem_troca');
     const rRever = (casoMorte && casoMorte.rounds[0]) || (alvo && alvo.r);
-    const ops = [
-      ['Treinar decisões', 'IGL Academy: responda antes de ver o que aconteceu.', () => irDestino('igl0')],
-      ['Rever um round', rRever ? `R${rRever}${casoMorte && casoMorte.rounds[0] === rRever ? ' · morte sem troca' : ''}: abre o Replay ${RECUO} s antes do lance.` : 'Sem round para rever neste recorte.',
-        rRever ? (btn) => { const a = rows.find((x) => x.r === rRever); abrirReplay(D.partida.id, rRever, a ? instante(a) : 0, btn); } : null],
-      ['Academy individual', 'Treino do aplicativo; o treino cego só recebe dados até o corte.', () => irDestino('individualJ')],
-    ];
     const lista2 = el('div', 'synq-ops');
-    ops.forEach(([t, d, fn]) => { const b = el('button', 'synq-b synq-op'); b.type = 'button'; b.append(el('b', null, t + ' →'), el('span', null, d)); if (fn) b.onclick = () => fn(b); else b.disabled = true; lista2.append(b); });
+    const op = (cls, t, d, fn, motivo) => { const b = el('button', 'synq-b synq-op ' + cls); b.type = 'button'; b.append(el('b', null, t + ' →'), el('span', null, d)); if (fn) b.onclick = () => fn(b); else { b.disabled = true; b.title = motivo || ''; } lista2.append(b); return b; };
+    op('synq-op-dest', 'Treino individual', 'Momentos das suas partidas: o Replay para antes da decisão e você responde.', () => irDestino('individualJ'));
+    const aR = rows.find((x) => x.r === rRever);
+    const bR = op('synq-b-rv', 'Rever um round', rRever ? `R${rRever}${casoMorte && casoMorte.rounds[0] === rRever ? ' · morte sem troca' : ''} · ${D.tem_replay ? `${RECUO} s antes do lance` : 'Replay indisponível'}` : 'Nenhum round neste recorte.',
+      rRever && D.tem_replay ? (btn) => abrirReplay(D.partida.id, rRever, aR ? instante(aR) : 0, btn) : null, D.tem_replay ? 'Nenhum round neste recorte.' : MOTIVO_SEM_RP);
+    if (rRever) bR.dataset.r = rRever;
+    op('', 'Decisões de equipe', 'IGL Academy: escolha a call antes de ver o que aconteceu.', () => irDestino('igl0'));
     c2.append(lista2);
 
-    // 03 Onde estou errando?
+    // 03 Onde estou errando? — contagens e barras sempre visíveis; rounds sob demanda, cada um com seu atalho
     const c3 = el('article', 'synq-card synq-casos'); g.append(c3);
-    c3.append(el('div', 'synq-rot', '03 / ONDE ESTOU ERRANDO?'), el('h3', null, 'Situações para rever'),
-      el('p', 'synq-sub', `Partida filtrada (${recorte}). As ocorrências não comprovam erro individual.`));
+    c3.append(el('div', 'synq-rot', '03 / ONDE ESTOU ERRANDO?'), el('h3', null, 'Situações para rever'), el('p', 'synq-sub', `Partida filtrada · ${recorte}`));
     (D.casos || []).forEach((c) => {
-      const w = el('div', 'synq-caso'); w.title = `${c.regra}. ${c.pergunta}`;
+      const w = el('div', 'synq-caso'); w.dataset.caso = c.id; w.title = `${c.regra}. ${c.pergunta}`;
       const barra = el('i'); const pr = el('em'); pr.style.width = `${c.den ? 100 * c.rounds.length / c.den : 0}%`; barra.append(pr);
       w.append(el('span', null, c.nome), barra, c.den ? el('b', null, `${c.rounds.length}/${c.den}`) : indisp(cobertura && cobertura.cobertura));
       c3.append(w);
-      if (c.sem_cobertura && c.den) c3.append(el('small', 'synq-nota', `${c.sem_cobertura} round(s) não puderam ser avaliados e ficaram fora do denominador.`));
       if (c.rounds.length) {
+        const dt = el('details', 'synq-rds'); dt.dataset.caso = c.id;
+        dt.append(el('summary', null, `Rever rounds (${c.rounds.length})`));
         const rr = el('div', 'synq-rr'); rr.setAttribute('role', 'group'); rr.setAttribute('aria-label', `${c.nome}: rounds para rever`);
-        c.rounds.forEach((r) => { const a = rows.find((x) => x.r === r); const b = el('button', 'synq-b synq-rv', `▶ R${r}`); b.type = 'button'; b.setAttribute('aria-label', `Rever round ${r} (${c.nome})`); b.title = `Abre o Replay ${RECUO} s antes do lance`; b.onclick = () => { S.r = r; abrirReplay(D.partida.id, r, a ? instante(a) : 0, b); }; rr.append(b); });
-        c3.append(rr);
+        c.rounds.forEach((r) => { const a = rows.find((x) => x.r === r); const b = botaoRever('synq-b synq-rv synq-b-rv', `▶ R${r}`, r, a ? instante(a) : 0, `Rever round ${r} (${c.nome})`); const o = b.onclick; if (o) b.onclick = () => { S.r = r; o(); }; rr.append(b); });
+        dt.append(rr); c3.append(dt);
       }
     });
-    c3.append(el('small', 'synq-nota', `Troca = um aliado abate quem te matou em até ${D.janela_troca_s} s. A coincidência de tempo não prova oportunidade, intenção ou culpa.`));
 
     // 04 Estou evoluindo? — série do jogador em todas as partidas pessoais e nos dois lados
     const c4 = el('article', 'synq-card synq-evo'); g.append(c4);
-    const evs = D.evolucao || []; const ok = evs.filter((x) => x.rounds_com_abate != null);
-    c4.append(el('div', 'synq-rot', '04 / ESTOU EVOLUINDO?'), el('div', 'synq-fonte', `Série do jogador: todas as partidas pessoais, CT e TR (não segue o filtro de partida nem de lado). Exemplos e demos profissionais ficam fora.`));
+    const evs = D.evolucao || []; const R = D.evolucao_resumo || {}; const ok = evs.filter((x) => x.rounds_com_abate != null);
+    c4.append(el('div', 'synq-rot', '04 / ESTOU EVOLUINDO?'), el('div', 'synq-fonte', 'Série do jogador · todas as partidas pessoais · CT e TR'));
     if (ok.length < 2) c4.append(el('p', 'synq-sub', 'São precisas ao menos duas partidas deste jogador com eventos atribuíveis para comparar.'));
     else {
-      const ult = ok[ok.length - 1]; const tot = ok.reduce((a, x) => [a[0] + x.rounds_com_abate, a[1] + x.rounds_com_abate_den], [0, 0]);
+      const ult = evs.find((x) => x.partida === R.ultima_valida) || ok[ok.length - 1];
       c4.append(el('h3', null, `${pct(ult.rounds_com_abate, ult.rounds_com_abate_den)} rounds com abate`),
-        el('p', 'synq-sub', `Última partida (${ult.data} · ${ult.mapa}) · média de ${ok.length} partidas: ${pct(tot[0], tot[1])} (${tot[0]} de ${tot[1]} rounds).`));
+        el('p', 'synq-sub', `Última partida com dados (${ult.data} · ${ult.mapa}) · média de ${R.validas} partidas: ${pct(R.num, R.den)} (${R.num} de ${R.den} rounds)${R.sem_cobertura ? ` · ${R.sem_cobertura} sem cobertura (×)` : ''}.`));
       const W = 400, H = 120; const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, class: 'synq-linha', role: 'img', 'aria-label': 'Rounds com abate por partida: ' + evs.map((x) => `${x.data} ${x.rounds_com_abate == null ? 'indisponível' : pct(x.rounds_com_abate, x.rounds_com_abate_den)}`).join('; ') });
       [0, 50, 100].forEach((v) => { const y = 112 - v; svg.append(sv('line', { x1: 0, x2: W, y1: y, y2: y, class: 'synq-gr' })); const t = sv('text', { x: W - 2, y: y - 3, 'text-anchor': 'end', class: 'synq-ax' }); t.textContent = v + '%'; svg.append(t); });
       const X = (i) => 10 + i * (W - 60) / Math.max(1, evs.length - 1); const Y = (x) => 112 - 100 * x.rounds_com_abate / x.rounds_com_abate_den;
@@ -336,15 +380,23 @@
         const c = sv('circle', { cx: X(i), cy: Y(x), r: x.partida === D.partida.id ? 6 : 4, class: x.partida === D.partida.id ? 'synq-atual' : '' });
         const tt = sv('title'); tt.textContent = `${x.data} · ${x.mapa} · ${x.rounds_com_abate}/${x.rounds_com_abate_den}${x.partida === D.partida.id ? ' · partida filtrada' : ''}`; c.append(tt); svg.append(c);
       });
-      c4.append(svg);
-      const fora = evs.length - ok.length;
-      c4.append(el('small', 'synq-nota', `Rounds com abate ÷ rounds verificáveis de cada partida. Ponto maior = partida filtrada.${fora ? ` ${fora} partida(s) sem eventos atribuíveis (×) ficaram fora da média.` : ''} Não indica causa.`));
+      c4.append(svg, el('small', 'synq-nota', 'Ponto maior = partida filtrada.'));
     }
     const a4 = el('div', 'synq-acoes'); const b4 = el('button', 'synq-b', 'Evolução →'); b4.type = 'button'; b4.onclick = () => irDestino('progressK'); a4.append(b4); c4.append(a4);
+
+    // Origem dos dados e limites — as explicações longas ficam aqui
     const det = el('details', 'synq-orig'); s.append(det); det.append(el('summary', null, 'Origem dos dados e limites'));
-    Object.entries(D.origem || {}).forEach(([k, v]) => det.append(el('p', 'synq-nota', `${k}: ${v}`)));
-    if (D.relogio) det.append(el('p', 'synq-nota', `relógio: ${D.relogio.origem}. A regra do servidor não é guardada pelo aplicativo; ela é medida na própria partida.`));
-    det.append(el('p', 'synq-nota', 'Jogador identificado pelo SteamID. Tempos em segundos desde o início do round, na precisão da demo; o relógio só é arredondado (para cima) na tela. Posições só são desenhadas quando um único evento do Replay tem o mesmo round, autor, vítima e instante. O Replay abre 5 s antes do evento, uma única vez.'));
+    const item = (t, x) => { const p = el('p', 'synq-nota'); p.append(el('b', null, t + ': '), document.createTextNode(x)); det.append(p); };
+    Object.entries(D.origem || {}).forEach(([k, v]) => item(k, v));
+    item('jogador', 'identificado pelo SteamID; os eventos guardam nomes, por isso um nome repetido na partida torna os eventos indisponíveis (nunca zero).');
+    if (cobertura) item('cobertura', cobertura.cobertura);
+    if (D.relogio) item('relógio', D.relogio.origem + ' O relógio só é arredondado (para cima) na tela, com a mesma função do Replay.');
+    item('troca', `um aliado abate quem te matou em até ${D.janela_troca_s} s (inclusive). Morte por aliado, mundo ou suicídio não se aplica; equipe desconhecida deixa a troca incerta e fora da base. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
+    item('situações', 'as ocorrências não comprovam erro individual; rounds que não podem ser avaliados ficam fora do denominador.');
+    item('radar', 'um ponto só é desenhado quando um único evento do Replay tem o mesmo round, autor, vítima e instante (±0,05 s).');
+    item('Replay', `abre ${RECUO} s antes do evento, uma única vez, nunca antes do início do round; sem evento seu, abre no início do round.`);
+    if (D.conciliacao) { const c = D.conciliacao; item('placar × rounds', `placar da partida: ${c.placar_abates} abates e ${c.placar_mortes} mortes; nos rounds: ${c.rounds_abates} e ${c.rounds_mortes}; fora do tempo de round: ${c.fora_do_round_abates} abate(s) e ${c.fora_do_round_mortes} morte(s)${c.abates_aliado ? `; ${c.abates_aliado} abate(s) em aliado não contam` : ''}.`); }
+    item('série', 'rounds com abate ÷ rounds verificáveis em cada partida pessoal deste SteamID, nos dois lados; a média é ponderada pelos rounds. Partidas sem eventos atribuíveis aparecem como × e ficam fora da média. Exemplos e demos profissionais ficam fora.');
   }
 
   // ---------------------------------------------------------------- inicialização

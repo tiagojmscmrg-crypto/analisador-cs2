@@ -53,6 +53,8 @@ jobs:
         run: |
           python tests/test_synq_revisao.py
           python tests/test_synq_dados.py
+          python tests/test_synq_12.py
+          python tests/test_synq_limites.py
       - name: SYNQ — navegação, Central e Replay na tela
         run: python tests/test_synq_tela.py
       - name: Fase 4 e Academy 2.0 (regiões, controle, calor, padrões, ritmo, seleção sem pistas, memória, guiado, backup)

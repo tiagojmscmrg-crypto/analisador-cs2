@@ -13,6 +13,8 @@
   --synq-ouro:#F4E651;--synq-ouro2:#F0CD74;--synq-linha:#273440;--synq-sup:#101923;--synq-sup2:#151F2A}
 
 /* ---------------------------------------------------------------- navegação */
+/* o atributo hidden precisa vencer as regras display:flex das barras (antes a lista antiga aparecia no modo SYNQ) */
+.hud-lat [hidden],.synq-nav[hidden],.hud-lista[hidden]{display:none!important}
 .synq-nav{display:flex;flex-direction:column;gap:0;padding-bottom:8px;font-family:var(--synq-ui)}
 .synq-marca{display:flex;align-items:center;gap:8px;padding:14px 20px 8px;color:var(--synq-ouro)}
 .synq-marca .synq-logo{width:26px;height:26px;flex:none}
@@ -84,7 +86,8 @@ body.synq-on .synq-modo2{display:none}
 .synq-evs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .synq-lnk{background:none;border:0;color:#8FC8F2;padding:3px 0;cursor:pointer;text-align:left;font:500 13px var(--synq-ui)}
 .synq-lnk:hover,.synq-lnk:focus-visible{text-decoration:underline}
-.synq-rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));gap:5px}
+.synq-rounds{--synq-cols:12;display:flex;flex-direction:column;gap:5px}
+.synq-rl{display:grid;grid-template-columns:repeat(var(--synq-cols),minmax(0,1fr));gap:5px}
 .synq-r{min-width:0;min-height:44px;border:1px solid #2F3D4B;border-radius:6px;background:transparent;color:var(--texto,#EEF2F5);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:500 13px var(--synq-ui)}
 .synq-r small{font:500 10px var(--synq-mono)}
 .synq-r.rV{border-color:#2B6A52;background:#122A23;color:#4FD6A2}.synq-r.rD{border-color:#7A3540;background:#2A1519;color:#FF8A94}.synq-r.rX{border-style:dashed;color:var(--apoio,#B6C1CC)}
@@ -108,8 +111,22 @@ body.synq-on .synq-modo2{display:none}
 .synq-av{border-left:3px solid var(--synq-ouro2);padding:6px 10px;background:#1C1A12;margin:4px 0;font-size:14px}
 .synq-erro{color:#FF8A94}
 .synq-nota{display:block;font-size:12.5px;color:var(--apoio,#B6C1CC);line-height:1.45;margin:2px 0}
-@media (max-width:600px){.synq-filtros select{flex:1 1 100%}.synq-hist{margin-left:0}.synq-rounds{grid-template-columns:repeat(auto-fill,minmax(34px,1fr))}}
+@media (max-width:600px){.synq-filtros select{flex:1 1 100%}.synq-hist{margin-left:0}}
 /* telas muito largas: a área útil fica limitada e centralizada; a escala dos textos cresce pouco (clamp acima) */
 @media (min-width:2200px){#synq.synq-sec{font-size:1.0625rem}}
 /* barra superior do aplicativo em telas muito estreitas com fonte ampliada: o atalho de teclado sai, o botão fica */
 @media (max-width:420px){.hud-busca kbd{display:none}}
+
+/* 1.2 */
+.synq-nw{white-space:nowrap}
+.synq-b:disabled,.synq-lnk:disabled{opacity:.5;cursor:not-allowed;text-decoration:none}
+.synq-semrp{border-left-color:#7FA8CC;background:#121B25}
+.synq-op-dest{border-color:var(--synq-ouro2);background:#211E0E}
+.synq-op-dest b{color:var(--synq-ouro)}
+.synq-rds{margin:-2px 0 4px}
+.synq-rds summary{cursor:pointer;font:500 13px var(--synq-ui);color:#8FC8F2;padding:4px 0;list-style:none}
+.synq-rds summary::-webkit-details-marker{display:none}
+.synq-rds summary::before{content:'▸ '}.synq-rds[open] summary::before{content:'▾ '}
+.synq-rds summary:focus-visible{outline:1px solid var(--synq-ouro);outline-offset:2px}
+.synq-rds .synq-rr{padding:4px 0 6px}
+.synq-orig .synq-nota b{font-weight:600;color:var(--texto,#EEF2F5)}
