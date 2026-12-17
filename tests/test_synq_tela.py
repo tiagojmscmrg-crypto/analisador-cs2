@@ -460,6 +460,54 @@ def main():
                     fh.write(deb_orig)
                 pg.reload()
                 pg.wait_for_function("()=>document.querySelector('#synq .synq-grid')", timeout=15000)
+                # --- revisão interna: respostas fora de ordem (o último pedido vence) e foco nos filtros pelo teclado
+                pg.evaluate("()=>SYNQ.irDestino('centralN')")
+                pg.evaluate("""()=>{ if (window.__fetchOrig) return; window.__fetchOrig = window.fetch; window.__atraso = null;
+                    window.fetch = (u, o) => { const p = window.__fetchOrig(u, o); const a = window.__atraso; if (a && String(u).includes('/api/synq/central') && a.test(String(u)))
+                        return p.then((r) => new Promise((ok, err) => { const t = setTimeout(() => ok(r), 1500); if (o && o.signal) o.signal.addEventListener('abort', () => { clearTimeout(t); err(new DOMException('cancelado', 'AbortError')); }); })); return p; }; }""")
+                recarrega()
+                pg.evaluate("()=>{window.__atraso=/partida=1(&|$)/}")
+                pg.select_option('#synq-partida', '1')
+                pg.wait_for_timeout(80)
+                pg.select_option('#synq-partida', '2')
+                pg.wait_for_timeout(2300)
+                o1 = pg.evaluate("()=>({dado:SYNQ.estado.dado.partida.id, sel:document.querySelector('#synq-partida').value, ls:JSON.parse(localStorage.getItem('synq.central.sel')).partida, carregando:SYNQ.estado.carregando})")
+                if o1 != {'dado': 2, 'sel': '2', 'ls': 2, 'carregando': False}:
+                    falhas.append(f'respostas fora de ordem (partida): {o1}')
+                pg.evaluate("()=>{window.__atraso=/central\\?(?!.*lado=)/}")
+                for rot in ('TR', 'Ambos', 'CT'):
+                    pg.click(f'#synq .synq-sw button:text-is("{rot}")')
+                    pg.wait_for_timeout(60)
+                pg.wait_for_timeout(2300)
+                o2 = pg.evaluate("""()=>({lado:SYNQ.estado.dado.lado, ct:[...document.querySelectorAll('#synq .synq-sw button')].find(b=>b.textContent==='CT').getAttribute('aria-pressed'),
+                    recorte:document.querySelector('#synq .synq-jogo .synq-sub').textContent.includes('só CT'), ls:JSON.parse(localStorage.getItem('synq.central.sel')).lado})""")
+                if o2 != {'lado': 'CT', 'ct': 'true', 'recorte': True, 'ls': 'CT'}:
+                    falhas.append(f'respostas fora de ordem (lado): {o2}')
+                pg.evaluate("()=>{window.__atraso=null; window.fetch=window.__fetchOrig; delete window.__fetchOrig}")
+                recarrega({'lado': None})
+                # foco: a seta num select fechado troca a opção; depois de recarregar, o foco continua no select e a próxima seta avança de novo
+                pg.focus('#synq-jogador')
+                v0 = pg.input_value('#synq-jogador')
+                pg.keyboard.press('ArrowDown')
+                pg.wait_for_function("()=>!SYNQ.estado.carregando")
+                pg.wait_for_timeout(150)
+                f1 = pg.evaluate("()=>[document.activeElement.id, document.activeElement.value]")
+                pg.keyboard.press('ArrowDown')
+                pg.wait_for_function("()=>!SYNQ.estado.carregando")
+                pg.wait_for_timeout(150)
+                f2 = pg.evaluate("()=>[document.activeElement.id, document.activeElement.value]")
+                if f1[0] != 'synq-jogador' or f2[0] != 'synq-jogador' or len({v0, f1[1], f2[1]}) != 3:
+                    falhas.append(f'foco no filtro de jogador: antes {v0}, depois {f1}, {f2}')
+                pg.focus('#synq .synq-sw button:text-is("CT")')
+                pg.keyboard.press('Enter')
+                pg.wait_for_function("()=>!SYNQ.estado.carregando && SYNQ.estado.dado.lado==='CT'")
+                pg.wait_for_timeout(150)
+                f3 = pg.evaluate("()=>document.activeElement.closest('.synq-sw')?document.activeElement.textContent:document.activeElement.tagName")
+                pg.keyboard.press('Tab')
+                f4 = pg.evaluate("()=>document.activeElement.closest('.synq-sw')?document.activeElement.textContent:document.activeElement.tagName")
+                if f3 != 'CT' or f4 != 'TR':
+                    falhas.append(f'foco nos botões de lado: depois do Enter {f3}, depois do Tab {f4}')
+                recarrega({'lado': None})
                 # --- quarta revisão: o servidor e o player recusam o mesmo arquivo; nada da partida anterior fica na tela
                 def recarrega_pagina():
                     pg.reload()
@@ -495,13 +543,26 @@ def main():
                             and b['jogadores'] == 0 and b['colunas'] == 0 and b['feed'] == 0 and b['relogio'] == '—' and b['tempo'] == '—'
                             and b['mapa'] == 'Mirage' and b['round'] == 'REPLAY INDISPONÍVEL' and b['faixa'] == 0 and b['caixa'] and motivo in b['caixa']) or len(erros) != n_erros:
                         falhas.append(f'{nome}: Replay recusado mostra outra coisa: {b}; erros {erros[n_erros:][:2]}')
+                    n_e2 = len(erros)
+                    resto = pg.evaluate("""()=>{ const R=document.querySelector('#replay');
+                        const ativos=[...R.querySelectorAll('button, select, input')].filter(b=>!b.disabled && b!==rpSt.selP && !b.closest('.rp15-selbt, .rp15-sel, .rp5-volta') && !b.classList.contains('rp15-selbt') && b.getBoundingClientRect().width>0).map(b=>b.className||b.tagName);
+                        const coach=(rpSt.coachEl||{}).textContent||''; const wp=rpSt.wp?rpSt.wp.hidden:true; const rounds=rpSt.selR?rpSt.selR.options.length:0;
+                        // tudo o que antes lançava TypeError: chamadas diretas e cliques em qualquer controle que restou
+                        const exc=[]; const tenta=(n,f)=>{try{f()}catch(e){exc.push(n+': '+e.message)}};
+                        tenta('render',()=>rpSt.render()); tenta('goto',()=>rpSt.goto(2)); R.querySelectorAll('button').forEach(b=>tenta('clique '+(b.className||b.textContent),()=>b.click()));
+                        if (rpSt.selR) tenta('selR',()=>rpSt.selR.dispatchEvent(new Event('change')));
+                        return {ativos, coach, wp, rounds, exc, toast: !!document.querySelector('.up-toast.er')}; }""")
+                    pg.wait_for_timeout(300)
+                    if resto['ativos'] or resto['exc'] or 'Coach indisponível' not in resto['coach'] or not resto['wp'] or resto['rounds'] or resto['toast'] or len(erros) != n_e2:
+                        falhas.append(f'{nome}: restos da partida anterior no erro do Replay: {resto}; erros {erros[n_e2:][:3]}')
                     ctl = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp2-play, #replay .rp2-range, #replay .rp15-salto')].map(b=>b.disabled)")
                     ocult = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp4-cur, #replay .rp5-alvo, #replay .rp2-curva, #replay .rp2-mmarks')].map(e=>getComputedStyle(e).visibility)")
                     if not ctl or not all(ctl) or any(v != 'hidden' for v in ocult):
                         falhas.append(f'{nome}: controles ou camadas da linha do tempo ativos no Replay recusado: {ctl} {ocult}')
                     c2 = replay_em(2, 1, 5)   # e de volta a uma partida válida: tudo reativado
                     ctl2 = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp2-play, #replay .rp2-range, #replay .rp15-salto')].map(b=>b.disabled)")
-                    if not (c2['k'] == 2 and c2['idx'] and c2['caixa'] is None and c2['erro'] is None and c2['mapa'] == 'Dust2' and ctl2 and not any(ctl2)):
+                    off = pg.evaluate("()=>document.querySelectorAll('#replay [data-erro-off]').length")
+                    if not (c2['k'] == 2 and c2['idx'] and c2['caixa'] is None and c2['erro'] is None and c2['mapa'] == 'Dust2' and ctl2 and not any(ctl2) and off == 0):
                         falhas.append(f'{nome}: partida válida depois do erro: {c2} {ctl2}')
                     pg.evaluate("()=>SYNQ.irDestino('centralN')")
                 # formato antigo (sem `quadros`, posições na tabela replay_frames): aceito nos dois lados e o round abre
@@ -520,6 +581,40 @@ def main():
                 if not D['tem'] or D['rounds'] != [1, 2, 3, 4] or not (ant['k'] == 1 and ant['r'] == 3 and ant['idx'] and ant['caixa'] is None and ant['jogadores'] > 0) or len(erros) != n_erros:
                     falhas.append(f'formato antigo: Central {D}, Replay {ant}, erros {erros[n_erros:][:2]}')
                 pg.evaluate("()=>SYNQ.irDestino('centralN')")
+                with open(os.path.join(pasta, 'rp_1.json'), 'w', encoding='utf8') as fh:
+                    fh.write(rp_orig)
+
+                # sem a linha do round em rounds_deb (como nas demos profissionais): o plant vem dos eventos do Replay em
+                # TODOS os lugares — relógio grande, killfeed (inclusive depois do onda13), marcadores e lista de eventos
+                def sem_linha_r1(d):
+                    R = d['rounds_deb']
+                    R['v'] = [v for v in R['v'] if v[R['c'].index('r')] != 1]
+
+                def plant_e_kill(d):
+                    E = d['tabelas']['replay_eventos']
+                    for kw in (dict(r=1, t=40.0, tipo='plant', x=500, y=500, ox='', oy='', a='Rival 1', v=''),
+                               dict(r=1, t=50.0, tipo='kill', x=520, y=520, ox=530, oy=530, a='Aliado 2', v='Rival 2')):
+                        E['v'].append([kw.get(c_, '') for c_ in E['c']])
+                with open(os.path.join(pasta, 'deb_1.json'), 'w', encoding='utf8') as fh:
+                    fh.write(deb_orig)
+                edita('deb_1.json', sem_linha_r1)
+                edita('rp_1.json', plant_e_kill)
+                recarrega_pagina()
+                replay_em(1, 1, 52)
+                pg.evaluate("()=>{rpSt.t=52; rpSt.render()}")
+                pg.wait_for_timeout(400)   # o onda13 reescreve o killfeed no quadro seguinte
+                pg.evaluate("()=>{rpSt.render()}")
+                pg.wait_for_timeout(200)
+                sl = pg.evaluate("""()=>({grande:document.querySelector('#replay .rp2-clock-t').textContent,
+                    killfeed:[...document.querySelectorAll('#replay .rp2-kt')].map(e=>e.textContent),
+                    marcas:[...document.querySelectorAll('#replay .tl-mk')].map(m=>m.title).join(' | '),
+                    lista:[...document.querySelectorAll('#replay .rp15-et')].map(e=>e.textContent).join(' | '),
+                    ctx:JSON.stringify(csRelogioCtx(1,1))})""")
+                if sl['grande'] != 'plant +0:12' or 'plant +0:10' not in sl['killfeed'] or 'plant +0:10' not in sl['marcas'] or '"registrado"' not in sl['ctx']:
+                    falhas.append(f'sem linha do round em rounds_deb: {sl}')
+                pg.evaluate("()=>SYNQ.irDestino('centralN')")
+                with open(os.path.join(pasta, 'deb_1.json'), 'w', encoding='utf8') as fh:
+                    fh.write(deb_orig)
                 with open(os.path.join(pasta, 'rp_1.json'), 'w', encoding='utf8') as fh:
                     fh.write(rp_orig)
 
@@ -612,7 +707,7 @@ def main():
     assert not falhas
     print('SYNQ na tela: 21 destinos x 5 larguras (só a área ativa, avisos, sem lacuna), menu do celular, Central em 10 larguras x 2 fontes, placar por jogador, '
           'Replay com recuo de 5 s e volta, relógio igual ao do Replay, faixa de rounds, rounds de Situações sob demanda, eventos simultâneos, sem posição, nome repetido, '
-          'arquivos recusados iguais no servidor e no player (sem restos da partida anterior), formato antigo aberto no player, plant −1, duração sem round e 115,00/115,01 nas duas telas, relógio grande, killfeed e Central no mesmo instante (regressivo, plant, incerto, pós-fim), Replay ausente, vazio e parcial (atalhos desativados por round), lance aos 2/5/7 s no player, modos com visibilidade real e Tab, navegação anterior e escala 125%/150% OK')
+          'respostas fora de ordem e foco nos filtros, plant sem linha em rounds_deb em todo o Replay, arquivos recusados iguais no servidor e no player (sem restos nem controles ativos da partida anterior), formato antigo aberto no player, plant −1, duração sem round e 115,00/115,01 nas duas telas, relógio grande, killfeed e Central no mesmo instante (regressivo, plant, incerto, pós-fim), Replay ausente, vazio e parcial (atalhos desativados por round), lance aos 2/5/7 s no player, modos com visibilidade real e Tab, navegação anterior e escala 125%/150% OK')
 
 
 if __name__ == '__main__':

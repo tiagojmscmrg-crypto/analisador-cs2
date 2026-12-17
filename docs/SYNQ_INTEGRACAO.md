@@ -362,3 +362,48 @@ entravam na medição" estavam errados.
 
 ### Fora do escopo (tarefas separadas)
 Aba Duelos no celular (excedente de largura anterior) e relógios das outras abas (`csRelogio`, 115/40 fixos).
+
+## 12. Revisão interna de código (antes da revisão independente)
+Executada com o plugin **Code Review** (Anthropic), adaptado ao diff local `main...synq-central-1` sem PR, como
+autorizado: o passo do PR (fechado, rascunho, comentários) não se aplica e nada foi postado no GitHub. Não há
+CLAUDE.md no repositório, então os dois revisores de conformidade não tiveram regra para conferir. Os dois revisores de
+bugs (um só no diff, outro no código introduzido com o contexto do repositório, com os 12 pontos de atenção pedidos)
+rodaram em paralelo, e cada achado passou por um validador independente, que reproduziu o problema no navegador ou no
+node antes de entrar na lista. A partir desta etapa, a revisão interna roda antes de cada entrega; a revisão
+independente continua obrigatória depois.
+
+| # | Gravidade | Confiança | Arquivo e função | Problema | Evidência de reprodução |
+|---|---|---|---|---|---|
+| 1 | Média | Alta | `web/synq_central.js`, `carrega()` | Respostas fora de ordem: a última resposta a chegar, e não a do último pedido, virava a Central e era gravada como seleção | Resposta da partida 1 atrasada 1,5 s: escolher 1 e depois 2 terminava na partida 1 (gravada); TR→Ambos→CT terminava com CT marcado e dados dos dois lados |
+| 2 | Média | Alta | `web/synq_central.js`, `desenha()` | Foco perdido: cada troca de filtro recriava a seção e o foco caía no body; a seta num select fechado só avançava uma opção | `activeElement` = BODY depois de ↓ no jogador e de Enter no CT; Tab recomeçava no primeiro filtro |
+| 3 | Média | Alta | `web/js/replay3.js`, `csRelogioCtx` (+ onda13, `relRp`, onda15/16) | Sem a linha do round em `rounds_deb` (toda demo profissional; deb ausente), só o relógio grande usava o plant dos eventos; killfeed (reescrito pelo onda13), marcadores e listas mostravam decorrido | Demo pro, plant aos 50 s, abate aos 67 s, T = 70 s: relógio "plant +0:20", killfeed "1:07" |
+| 4 | Média | Alta | `web/js/replay3.js`, `rpAtualiza` (erro) | Replay recusado deixava o Coach da partida anterior e controles ativos (‹ ›, Voltar ao evento, Repetir trecho, seletor de rounds) que lançavam TypeError e o aviso "Algo deu errado" | Partida 2 válida, depois a 1 recusada: clicar no Coach/‹ › → "Cannot read properties of null (reading 'get'/'keys')", "st.render is not a function" |
+
+Correções:
+1. Cada pedido recebe um número; só a resposta do último é aplicada e gravada; o anterior é cancelado
+   (AbortController). Enquanto carrega, os filtros mostram a escolha (não os dados antigos), os cartões ficam
+   esmaecidos e um `role=status` anuncia "Carregando o recorte escolhido…" (`aria-busy` na seção).
+2. Os filtros têm `data-foco`; o foco é devolvido ao mesmo controle depois de cada redesenho (seta avança opção por
+   opção; Enter no CT e Tab vai para TR).
+3. `csRelogioCtx` usa os eventos do Replay carregado quando falta a linha do round: um único plant com horário finito
+   ≥ 0 = registrado; mais de um ou só horários inválidos = incerto; nenhum = não houve. Todas as telas do Replay
+   passam a receber o mesmo contexto (o ajuste que só o relógio grande fazia foi removido).
+4. No erro: `st.render` e `st.goto` viram funções vazias; Coach esvaziado com aviso; chance de vitória oculta;
+   seletor de rounds vazio; todos os controles do Replay desativados, menos a troca de partida e os botões de voltar;
+   tudo é reativado ao abrir uma partida válida.
+
+Testes permanentes (em `tests/test_synq_tela.py`): os quatro cenários falham no código anterior (99f541e) com os
+sintomas da tabela e passam no corrigido.
+
+Não confirmados (não corrigidos como defeito): `ResizeObserver` da faixa de rounds sem `unobserve` (o revisor não
+conseguiu demonstrar retenção); `rpFimValido` usa `+v` (diverge de `rpNum` só com hexadecimal/booleano em `t_fim`).
+
+### Pontos verificados sem achado
+Rota `/api/synq` (parâmetros só selecionam entre partidas conhecidas; caminhos montados com o número interno; a
+interface usa `textContent`); pacotes embarcados (`pro_901`, exemplo) passam na validação; `_deb` compatível com as
+tabelas em lista; paridade Python × JS das regras de validação, plant, duração, média e números.
+
+### Windows e WebView2 (não testado no executável)
+APIs usadas pela Central e pelo Replay e o suporte no WebView2 (Chromium evergreen): `inert` (Chromium 102),
+container queries (105), `AbortController`, `ResizeObserver`, `focus({preventScroll})` — todas disponíveis. Sem teste
+no executável, na escala real do Windows nem com leitor de tela.
