@@ -128,7 +128,17 @@ window.csRelogioCtx = (k, r) => {
   const d = window.dash && dash.data('rounds_deb');
   const RD = d && d.status === 'ok' ? d.data : null;
   const x = RD && RD.find((q) => String(q.partida) === String(k) && +q.r === +r);
-  if (!x) return { plant: null, t_fim: null, round_s: null };
+  if (!x) {
+    // sem a linha do round em rounds_deb (demos profissionais, deb ausente ou ainda carregando): o plant vem dos
+    // eventos do Replay já carregado. Um único plant com horário finito ≥ 0 = registrado; mais de um ou só horários
+    // inválidos = incerto; nenhum = não houve. Assim relógio grande, killfeed, linha do tempo e listas usam o mesmo.
+    const D = RP_CACHE.get(+k) || RP_CACHE.get(String(k));
+    const ev = D && D.replay_eventos && Array.isArray(D.replay_eventos.data) ? D.replay_eventos.data : [];
+    const pl = ev.filter((e) => e.tipo === 'plant' && rpInt(e.r) === +r);
+    const ok = pl.filter((e) => isFinite(rpNum(e.t)) && rpNum(e.t) >= 0);
+    const plant = ok.length === 1 ? { estado: 'registrado', t: rpNum(ok[0].t) } : pl.length ? { estado: 'incerto', t: null } : { estado: 'nao_houve', t: null };
+    return { plant, t_fim: null, round_s: null };
+  }
   const fim = rpFimValido(x.t_fim);
   return { plant: window.csEstadoPlant(x.plant, x.motivo, fim), t_fim: fim, round_s: window.csDuracaoRound(k) };
 };
@@ -480,15 +490,27 @@ function rpAtualiza(el, st) {
       if (!caixa && st.mapBox) { caixa = rpEl('div', 'rp2-erro'); caixa.setAttribute('role', 'alert'); st.mapBox.append(caixa); }
       if (caixa) caixa.textContent = msg;
       if (window.rpErroTopo) window.rpErroTopo(st);   // cabeçalho (onda15): partida pedida, sem rounds da anterior
-      // linha do tempo e controles: nada da partida anterior e nada que tente tocar um replay que não existe
-      if (st.root) st.root.querySelectorAll('.rp2-play, .rp2-range, .rp15-salto').forEach((b) => { b.disabled = true; });
-      if (st.root) st.root.querySelectorAll('.rp2-curva, .rp2-mmarks').forEach((g) => g.replaceChildren());
+      // nada da partida anterior e nada que tente tocar um replay que não existe:
+      // - render/goto viram funções vazias (Coach, onda13/15/16 e atalhos chamam st.render()/st.goto() sem verificar);
+      // - Coach, chance de vitória, seletor de rounds, curva e marcas são esvaziados;
+      // - todo controle do Replay fica desativado, menos a troca de partida e os botões de voltar.
+      st.render = () => {}; st.goto = () => {}; st.play = false;
+      if (st.coachEl) { st.coachEl.replaceChildren(); const n = rpEl('p', 'rp2-erro-coach', 'Coach indisponível: o Replay desta partida não pôde ser aberto.'); st.coachEl.append(n); }
+      if (st.wp) st.wp.hidden = true;
+      if (st.selR) st.selR.replaceChildren();
+      if (st.root) {
+        st.root.querySelectorAll('.rp2-curva, .rp2-mmarks').forEach((g) => g.replaceChildren());
+        st.root.querySelectorAll('button, select, input').forEach((b) => {
+          if (b === st.selP || b.closest('.rp15-selbt, .rp15-sel, .rp5-volta') || b.classList.contains('rp15-selbt') || b.disabled) return;
+          b.disabled = true; b.dataset.erroOff = '1';
+        });
+      }
       window.rpPendente = null;
       return;
     }
     st.erro = null; st.root.removeAttribute('data-erro');
     { const caixa = st.mapBox && st.mapBox.querySelector('.rp2-erro'); if (caixa) caixa.remove(); }
-    if (st.root) st.root.querySelectorAll('.rp2-play, .rp2-range, .rp15-salto').forEach((b) => { b.disabled = false; });
+    if (st.root) st.root.querySelectorAll('[data-erro-off]').forEach((b) => { b.disabled = false; delete b.dataset.erroOff; });
     if (pk.status !== 'ok') { st.clkR.textContent = `Carregando a partida #${st.k}…`; return; }
     const D = pk.D;
     st.root.setAttribute('data-source', 'rp_' + st.k + ' replays_pro');
@@ -624,8 +646,7 @@ function rpRender(st) {
   const plant = o.ev.find((e) => e.tipo === 'plant' && +e.t <= T);
   const fim = o.ev.find((e) => ['defuse', 'explode'].includes(e.tipo) && +e.t <= T);
   // relógio grande: referência comum (window.csRelogioRef); sem rounds_deb da partida, plant pelos eventos do Replay
-  const ctxR = window.csRelogioCtx(st.k, st.r);
-  if (!ctxR.plant && plant) ctxR.plant = window.csEstadoPlant(plant.t, 'bomb_', null);
+  const ctxR = window.csRelogioCtx(st.k, st.r);   // inclui o plant dos eventos quando falta a linha do round
   const refR = window.csRelogioRef(T, ctxR);
   st.clkT.textContent = refR.relogio;
   st.clk.title = refR.tipo === 'round' ? `${refR.oficial} no relógio do round (${refR.decorrido} decorridos)` : refR.tipo === 'pos_plant' ? `${refR.relogio} (${refR.decorrido} de round)` : refR.tipo === 'pos_fim' ? refR.txt : `${refR.decorrido} de round: sem duração do round confirmada nesta partida`;
