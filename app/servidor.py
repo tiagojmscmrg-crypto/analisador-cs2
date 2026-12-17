@@ -171,7 +171,10 @@ def _deb(nome):
             except (OSError, ValueError):
                 continue
             for n in DEB:
-                tudo[n].extend(d.get(n, []))
+                v = d.get(n, [])
+                if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
+                    v = [dict(zip(v['c'], x)) for x in v.get('v') or [] if isinstance(x, list)]
+                tudo[n].extend(v if isinstance(v, list) else [])
         try:
             _agrupa_lineups(tudo['lineups'])
         except Exception:

@@ -335,6 +335,8 @@
       a._bt = b;
     });
     tira._rows = rows; c1b.append(tira);
+    const linha0 = el('div', 'synq-rl'); rows.forEach((a) => linha0.append(a._bt)); tira.style.setProperty('--synq-cols', rows.length || 1); tira.append(linha0);   // já visível antes do arranjo
+    arrumaRounds(tira);
     requestAnimationFrame(() => arrumaRounds(tira)); if (roRounds) roRounds.observe(tira);
     const inc = rows.some((a) => a.plant.estado === 'incerto'); const aus = rows.some((a) => !a.resultado);
     c1b.append(el('small', 'synq-nota', `V vitória · D derrota${aus ? ' · ? sem resultado gravado' : ''}${inc ? ' · * horário do plant incerto' : ''} · selecione um round`));
