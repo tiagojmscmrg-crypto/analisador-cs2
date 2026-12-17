@@ -48,14 +48,14 @@ def _rp(k, radar, kills, rounds, nome_eu):
         fim = float(rd['t_fim'] or 60.0)
         n = int(fim / 0.25) + 2
         for p in range(5):
-            tm = 2 if p < 3 else 3
+            tm = 3 if (p < 3) == (rd['lado'] == 'CT') else 2
             quadros.append([rd['r'], p, tm, 0.0, 0.25, [300.0 + 60 * p] * n, [500.0] * n, [0] * n, [100] * n])
     jog = [[0, nome_eu, 'True'], [1, 'Aliado 2', 'False'], [2, 'Aliado 3', 'False'], [3, 'Rival 1', 'False'], [4, 'Rival 2', 'False']]
     ev = [dict(r=x['r'], t=x['t'], tipo='kill', x=500 + i * 10, y=400, ox=480 + i * 10, oy=410, a=x['a'], v=x['v']) for i, x in enumerate(kills) if x.get('valida', True) is not False]
     return {'partida': k, 'mapa': radar, 'radar': radar, 'escala': 5.0, 'quadros': quadros,
             'tabelas': {'replay_eventos': _t(['r', 't', 'tipo', 'x', 'y', 'ox', 'oy', 'a', 'v'], ev),
                         'replay_jogadores': {'c': ['p', 'nome', 'eu'], 'v': jog},
-                        'replay_rounds': _t(['r', 'side', 'won'], [dict(r=rd['r'], side=rd['lado'], won=rd['ganhou']) for rd in rounds]),
+                        'replay_rounds': _t(['r', 'side', 'won'], [dict(r=rd['r'], side='T' if rd['lado'] == 'TR' else rd['lado'], won=rd['ganhou']) for rd in rounds]),
                         **{n: {'c': c, 'v': []} for n, c in VAZIAS.items()}}}
 
 

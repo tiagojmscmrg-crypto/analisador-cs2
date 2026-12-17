@@ -407,3 +407,24 @@ tabelas em lista; paridade Python × JS das regras de validação, plant, duraç
 APIs usadas pela Central e pelo Replay e o suporte no WebView2 (Chromium evergreen): `inert` (Chromium 102),
 container queries (105), `AbortController`, `ResizeObserver`, `focus({preventScroll})` — todas disponíveis. Sem teste
 no executável, na escala real do Windows nem com leitor de tela.
+
+## 13. Fechamento (revisão independente de 89a8465)
+Pacote SYNQ-Fechamento-89a8465 (substitui o SYNQ-Fechamento-Replay): sintomas reproduzidos antes da correção, patch
+de referência revisado e aplicado (o `replay3.js` também na fonte do gerador; o arquivo gerado bate byte a byte com o patch).
+
+| # | Arquivo e função | Sintoma em 89a8465 | Correção |
+|---|---|---|---|
+| 1 | `web/synq_central.js`, `abrirReplay` / `desenhaTudo` | Durante o carregamento da partida 2, os cartões da 1 aceitavam clique e `abrirReplay(1, …)` retornava `true` (a partida 1 tem Replay nos rounds 1–4) | `abrirReplay` recusa enquanto carrega; a grade fica `inert`; os filtros continuam ativos |
+| 2 | `web/js/replay3.js`, `st.trocar` e erro em `rpAtualiza` | Replay recusado mantinha os 24 rótulos de regiões da partida anterior; depois de um erro **ou de uma troca simples entre partidas válidas**, os fantasmas (jogador sem posição) não voltavam: `gFant` apontava para um grupo removido | `gRot` também é esvaziado; `gFant` volta a `null` e é recriado no próximo desenho |
+| 3 | `tests/synq_fixture.py` | O dono tinha `tm=2` também nos rounds CT e `side` vinha como `TR` (o player espera `T`): todos os rounds apareciam como CT e "Você" ficava na coluna do adversário | `tm` segue o lado do round (2 = TR, 3 = CT) e `side` usa `T`, como na exportação real |
+
+O item 3 era só da fixture: o player está certo. Confirmado numa cópia dos dados reais (partidas 1, 5, 9 e 10; um round CT e um TR de
+cada): "Você" e os 4 aliados ficam na coluna sob o nome do time foco; `side` real = `T`/`CT` e o `tm` do dono acompanha o lado.
+
+Testes permanentes em `tests/test_synq_tela.py`: grade `inert`, `abrirReplay` e clique real recusados durante o carregamento (com
+Replay disponível na partida mostrada) e filtros ativos; rótulos ausentes no erro e de volta na recuperação; fantasma 1 → 0 → 1 depois de
+erro e depois de troca simples; equipes em rounds CT e TR. No código de 89a8465 com os testes novos falham grade, Rever, rótulos (2
+casos) e fantasmas; o teste de equipes passa nos dois códigos (o defeito era da fixture).
+
+Revisão interna: plugin Code Review adaptado ao diff local (sem PR; sem CLAUDE.md no repositório). Os dois revisores de bugs não
+encontraram problemas de alta confiança, então não houve validação de achados.

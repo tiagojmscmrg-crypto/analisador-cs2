@@ -469,6 +469,20 @@ def main():
                 pg.evaluate("()=>{window.__atraso=/partida=1(&|$)/}")
                 pg.select_option('#synq-partida', '1')
                 pg.wait_for_timeout(80)
+                if not pg.evaluate("()=>SYNQ.estado.carregando && document.querySelector('#synq .synq-grid')?.inert"):
+                    falhas.append('Cartões antigos acessíveis durante troca de partida')
+                # a partida mostrada TEM Replay nesses rounds: a recusa vem do carregamento, não da falta de Replay
+                dur = pg.evaluate("""()=>{const D=SYNQ.estado.dado; const b=[...document.querySelectorAll('#synq .synq-b-rv')].find(x=>!x.disabled); const r=b&&b.getBoundingClientRect();
+                    return {tem:D.tem_replay, rounds:D.replay_rounds.length, abre:SYNQ.abrirReplay(D.partida.id, D.replay_rounds[0], 10), aba:localStorage.getItem('cs-aba'), bt:r?[r.x+r.width/2,r.y+r.height/2]:null,
+                      filtros:[...document.querySelectorAll('#synq-partida,#synq-jogador,.synq-sw button')].map(e=>e.disabled||!!e.closest('[inert]'))}}""")
+                if dur['bt']:
+                    pg.mouse.click(*dur['bt'])
+                    pg.wait_for_timeout(150)
+                dur['aba_clique'] = pg.evaluate("()=>localStorage.getItem('cs-aba')")
+                if not (dur['tem'] and dur['rounds'] and dur['abre'] is False and dur['aba'] != 'replay' and dur['bt'] and dur['aba_clique'] != 'replay' and not any(dur['filtros'])):
+                    falhas.append(f'Rever durante o carregamento: {dur}')
+                if dur['aba_clique'] == 'replay' or dur['aba'] == 'replay':
+                    pg.evaluate("()=>SYNQ.irDestino('centralN')")
                 pg.select_option('#synq-partida', '2')
                 pg.wait_for_timeout(2300)
                 o1 = pg.evaluate("()=>({dado:SYNQ.estado.dado.partida.id, sel:document.querySelector('#synq-partida').value, ls:JSON.parse(localStorage.getItem('synq.central.sel')).partida, carregando:SYNQ.estado.carregando})")
@@ -536,9 +550,12 @@ def main():
                         falhas.append(f'{nome}: Central {D}')
                     n_erros = len(erros)
                     a = replay_em(2, 1, 5)    # primeiro um Replay válido (partida 2)…
+                    rotulos_antes = pg.evaluate("()=>rpSt.gRot.selectAll('text').size()")
                     b = replay_em(1, 2, 5)    # …depois o recusado (partida 1)
                     if not (a['k'] == 2 and a['idx'] and a['erro'] is None and a['caixa'] is None and a['mapa'] == 'Dust2' and a['faixa'] > 0):
                         falhas.append(f'{nome}: Replay válido da partida 2 não abriu: {a}')
+                    if pg.evaluate("()=>rpSt.gRot.selectAll('*').size()"):
+                        falhas.append(f'{nome}: rótulos da partida anterior no Replay recusado')
                     if not (b['k'] == 1 and not b['idx'] and b['erro'] == motivo and 'Replay indisponível para a partida #1' in b['aviso'] and motivo in b['aviso']
                             and b['jogadores'] == 0 and b['colunas'] == 0 and b['feed'] == 0 and b['relogio'] == '—' and b['tempo'] == '—'
                             and b['mapa'] == 'Mirage' and b['round'] == 'REPLAY INDISPONÍVEL' and b['faixa'] == 0 and b['caixa'] and motivo in b['caixa']) or len(erros) != n_erros:
@@ -560,11 +577,56 @@ def main():
                     if not ctl or not all(ctl) or any(v != 'hidden' for v in ocult):
                         falhas.append(f'{nome}: controles ou camadas da linha do tempo ativos no Replay recusado: {ctl} {ocult}')
                     c2 = replay_em(2, 1, 5)   # e de volta a uma partida válida: tudo reativado
+                    if rotulos_antes and not pg.evaluate("()=>rpSt.gRot.selectAll('text').size()"):
+                        falhas.append(f'{nome}: rótulos ausentes após recuperação')
                     ctl2 = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp2-play, #replay .rp2-range, #replay .rp15-salto')].map(b=>b.disabled)")
                     off = pg.evaluate("()=>document.querySelectorAll('#replay [data-erro-off]').length")
                     if not (c2['k'] == 2 and c2['idx'] and c2['caixa'] is None and c2['erro'] is None and c2['mapa'] == 'Dust2' and ctl2 and not any(ctl2) and off == 0):
                         falhas.append(f'{nome}: partida válida depois do erro: {c2} {ctl2}')
                     pg.evaluate("()=>SYNQ.irDestino('centralN')")
+                # fantasmas: Rival 2 fica sem posição a partir de 8 s no R1 da partida 2; o fantasma volta depois de um erro e de uma troca simples
+                with open(os.path.join(pasta, 'rp_2.json'), encoding='utf8') as fh:
+                    rp2_orig = fh.read()
+
+                def sem_pos(d):
+                    for q in d['quadros']:
+                        if q[0] == 1 and q[1] == 4:
+                            q[5] = [x if i < 32 else None for i, x in enumerate(q[5])]
+                            q[6] = [y if i < 32 else None for i, y in enumerate(q[6])]
+                edita('rp_2.json', sem_pos)
+                recarrega_pagina()            # o Replay já lido fica em cache na página
+                FANT = "()=>({k:+rpSt.k, fant:document.querySelectorAll('#replay g.fant').length, viva:!!(rpSt.gFant&&rpSt.gFant.node().isConnected)})"
+                fx = []
+                for k_ in (2, 1, 2):          # rp_1 ainda recusado aqui (último caso do laço acima)
+                    replay_em(k_, 1, 12)
+                    fx.append(pg.evaluate(FANT))
+                with open(os.path.join(pasta, 'rp_1.json'), 'w', encoding='utf8') as fh:
+                    fh.write(rp_orig)
+                recarrega_pagina()
+                for k_ in (2, 1, 2):          # troca entre partidas válidas
+                    replay_em(k_, 1, 12)
+                    fx.append(pg.evaluate(FANT))
+                if [x['fant'] for x in fx] != [1, 0, 1, 1, 0, 1] or not all(x['viva'] for x in fx if x['k'] == 2):
+                    falhas.append(f'fantasmas depois de erro/troca: {fx}')
+                with open(os.path.join(pasta, 'rp_2.json'), 'w', encoding='utf8') as fh:
+                    fh.write(rp2_orig)
+                # equipes: "Você" e os aliados sob o nome do time foco nas duas metades (CT à esquerda, TR à direita)
+                recarrega_pagina()
+                eq = []
+                for k_, r_, lado in ((1, 1, 'CT'), (1, 3, 'TR'), (2, 1, 'TR')):
+                    pg.evaluate(f"()=>{{abMostrar('replay'); rpIrPara({r_}, 2, {k_}, true)}}")
+                    pg.wait_for_timeout(700)
+                    e = pg.evaluate("""()=>{const col=(c)=>c.closest('.rp2-col.l')?'L':'R'; const eu=document.querySelector('#replay .rp2-card.eu');
+                        const foco=rpSt.D.meta.times?rpSt.D.meta.times.foco:'Seu time';
+                        return {rl:document.querySelector('#replay .rp15-rl').textContent, eu:eu?col(eu):null, foco:rpSt.nL.textContent===foco?'L':rpSt.nR.textContent===foco?'R':null,
+                          aliados:[...document.querySelectorAll('#replay .rp2-card')].filter(c=>/Aliado/.test(c.textContent)).map(col),
+                          rivais:[...document.querySelectorAll('#replay .rp2-card')].filter(c=>/Rival/.test(c.textContent)).map(col)}}""")
+                    lc = 'L' if lado == 'CT' else 'R'
+                    if not (f'· {lado} ·' in e['rl'] and e['eu'] == lc and e['foco'] == lc and e['aliados'] == [lc, lc] and e['rivais'] and all(x != lc for x in e['rivais'])):
+                        eq.append((k_, r_, lado, e))
+                if eq:
+                    falhas.append(f'equipes no Replay: {eq}')
+                pg.evaluate("()=>SYNQ.irDestino('centralN')")
                 # formato antigo (sem `quadros`, posições na tabela replay_frames): aceito nos dois lados e o round abre
                 def antigo(d):
                     linhas = []
