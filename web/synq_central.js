@@ -32,17 +32,19 @@
    *  arredonda para cima só na tela) sobre o mesmo instante `t` (segundos desde o fim do freeze time, como na demo).
    *  O relógio regressivo do round só aparece quando a própria partida comprova a duração (D.relogio.oficial.round_s);
    *  depois do plant, tempo decorrido desde o plant (o temporizador da bomba não é verificável na demo). */
-  const fmt = (x) => (typeof rpMmss === 'function' ? rpMmss(x) : (() => { const v = Math.max(0, Math.ceil(x)); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; })());
+  const fmt = (x) => (typeof rpMmss === 'function' ? rpMmss(x) : (() => { const v = Math.max(0, Math.ceil(+(+x).toFixed(6))); return `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}`; })());
   function relogio(t, rd, ref) {
     ref = ref || (S.dado && S.dado.relogio) || {};
-    const of = ref.oficial || {};
-    const dec = fmt(t);
-    const p = rd && rd.plant; const fim = rd && rd.t_fim;
+    const ctx = { plant: rd && rd.plant, t_fim: rd && rd.t_fim, round_s: (ref.oficial || {}).round_s || null };
+    if (window.csRelogioRef) { const x = window.csRelogioRef(t, ctx); return { txt: x.txt, curto: x.decorrido, tipo: x.tipo, decorrido: x.decorrido, oficial: x.oficial, relogio: x.relogio }; }
+    // sem o Replay carregado (não deveria acontecer no aplicativo): mesma regra, local
+    const dec = fmt(t); const p = ctx.plant; const fim = ctx.t_fim;
     if (fim != null && t > fim + 0.05) return { txt: `${dec} (${num(t - fim)} s após o fim)`, curto: dec, tipo: 'pos_fim', decorrido: dec };
-    if (p && p.estado === 'registrado' && t >= p.t) return { txt: `${dec} · plant +${fmt(t - p.t)}`, curto: dec, tipo: 'pos_plant', decorrido: dec };
-    if (of.round_s && (!p || p.estado !== 'incerto') && t >= 0 && t <= of.round_s) return { txt: `${dec} · ${fmt(of.round_s - t)} no relógio`, curto: dec, tipo: 'round', decorrido: dec, oficial: fmt(of.round_s - t) };
-    return { txt: `${dec} de round`, curto: dec, tipo: 'decorrido', decorrido: dec };
+    if (p && p.estado === 'registrado' && t >= p.t) return { txt: `${dec} · plant +${fmt(t - p.t)}`, curto: dec, tipo: 'pos_plant', decorrido: dec, relogio: `plant +${fmt(t - p.t)}` };
+    if (ctx.round_s && (!p || p.estado !== 'incerto') && t >= 0 && t <= ctx.round_s) return { txt: `${dec} · ${fmt(ctx.round_s - t)} no relógio`, curto: dec, tipo: 'round', decorrido: dec, oficial: fmt(ctx.round_s - t), relogio: fmt(ctx.round_s - t) };
+    return { txt: `${dec} de round`, curto: dec, tipo: 'decorrido', decorrido: dec, relogio: dec };
   }
+
 
   // ---------------------------------------------------------------- navegação SYNQ
   // ext(aba do aplicativo, ação extra, estado, nota, nome do módulo que abre)

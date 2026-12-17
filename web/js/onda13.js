@@ -662,17 +662,18 @@
     try {
       ferramentas(st);
       // relógio: depois do fim do round mostra +segundos; killfeed com o relógio certo (pós-plant e pós-fim)
-      const rel = window.csRelogio(st.k, st.r, st.t);
-      if (st.clk && st.clkT) {
-        st.clk.title = rel.txt;
-        st.clk.classList.toggle('fim', rel.fase === 'pos-fim');
-        if (rel.fase === 'pos-fim') { st.clkT.textContent = rel.curto; st.clk.classList.remove('c4'); }
+      // relógio grande e killfeed: referência comum com a Central (window.csRelogioRef, em replay3.js)
+      const ctx = window.csRelogioCtx ? window.csRelogioCtx(st.k, st.r) : null;
+      const rel = ctx ? window.csRelogioRef(st.t, ctx) : null;
+      if (st.clk && st.clkT && rel) {
+        st.clk.classList.toggle('fim', rel.tipo === 'pos_fim');
+        if (rel.tipo === 'pos_fim') { st.clkT.textContent = rel.relogio; st.clk.title = rel.txt; st.clk.classList.remove('c4'); }
       }
       if (st.feed && st.feedKey !== RX.feedKey && o && o.ev) {
         RX.feedKey = st.feedKey;
         const rec = o.ev.filter((e) => e.tipo === 'kill' && +e.t <= st.t && st.t - +e.t < 6).slice(-5);
         const rows = st.feed.querySelectorAll('.rp2-k');
-        if (rows.length === rec.length) rows.forEach((row, i) => { const sp = row.querySelector('.rp2-kt'); if (sp) sp.textContent = window.csRelogio(st.k, st.r, +rec[i].t).curto; });
+        if (rows.length === rec.length && ctx) rows.forEach((row, i) => { const sp = row.querySelector('.rp2-kt'); if (sp) sp.textContent = window.csRelogioRef(+rec[i].t, ctx).relogio; });
       }
       if (RX.loop && +st.k === RX.loop.k && +st.r === RX.loop.r && T >= RX.loop.b) { st.t = RX.loop.a; }
       const m = TR.m;

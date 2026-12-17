@@ -13,7 +13,8 @@
   const carrega = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
   const salva = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* */ } };
   const tabela = (n) => { try { const d = dash.data(n); return d && d.status === 'ok' ? d.data : null; } catch (e) { return null; } };
-  const rel = (st, r, t) => (window.csRelogio ? window.csRelogio(st.k, r, t).curto : n1(t) + ' s');
+  // tela do Replay: mesma referência de tempo do relógio grande, do killfeed e da Central (csRelogioRef, em replay3.js)
+  const rel = (st, r, t) => (window.csRelogioRef ? window.csRelogioRef(+t, window.csRelogioCtx(st.k, r)).relogio : n1(t) + ' s');
   const X = { dupla: null, lupa: null, som: null, intencao: carrega('cs-rp16-int', {}) };
 
   // ---------- auxiliares do replay ----------

@@ -13,7 +13,8 @@
   const tabela = (n) => { const d = dash.data(n); return d && d.status === 'ok' ? d.data : null; };
   const bool = (v) => String(v).toLowerCase() === 'true';
   const n1 = (v) => (+v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const rel = (st, r, t) => (window.csRelogio ? window.csRelogio(st.k, r, t).curto : rpMmss(115 - t));
+  // tela do Replay: mesma referência de tempo do relógio grande, do killfeed e da Central (csRelogioRef, em replay3.js)
+  const rel = (st, r, t) => (window.csRelogioRef ? window.csRelogioRef(+t, window.csRelogioCtx(st.k, r)).relogio : rpMmss(115 - t));
   const LS = 'cs-rp15-v1';
   const S = Object.assign({ aba: 'lances', adv: false, painel: true }, carrega(LS, {}), { sel: null, foco: false, dd: false, cam: false });
   if (S.aba === 'times') S.aba = 'lances'; // os times agora ficam sempre ao lado do radar

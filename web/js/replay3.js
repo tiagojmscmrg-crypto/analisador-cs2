@@ -56,7 +56,48 @@ function rpAplicaPendente(st) {
 }
 const RP_COR = { 2: '#F39C34', 3: '#4FB3FF' }; // TR laranja, CT azul (tema HUD)
 const RP_LADO = { 2: 'TR', 3: 'CT' };
-const rpMmss = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+// arredonda para cima só na tela; toFixed(6) evita que um erro de representação (ex.: 12.000000000000002) suba 1 s
+const rpMmss = (s) => { s = Math.max(0, Math.ceil(+(+s).toFixed(6))); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// ===== referência de tempo comum (Replay, killfeed e Central SYNQ) =====
+// t = segundos desde o fim do freeze time (como na demo). Os tempos do motor e os dados não são alterados.
+// - regressivo do round só quando a própria partida comprova a duração: rounds terminados por tempo (time_ran_out),
+//   com fim válido, todos no mesmo instante (±0,1 s); senão, tempo decorrido;
+// - depois de um plant confirmado: "plant +m:ss" (o temporizador da bomba não é verificável na demo);
+//   plant incerto (round terminou por bomba sem horário): decorrido;
+// - depois do fim do round: "+x,x s" após o fim.
+const rpFimValido = (v) => { const n = v === '' || v == null ? NaN : +v; return isFinite(n) && n > 0 ? n : null; };
+window.csDuracaoRound = (k) => {
+  const d = window.dash && dash.data('rounds_deb');
+  const RD = d && d.status === 'ok' ? d.data : null;
+  if (!RD || k == null) return null;
+  const tr = RD.filter((x) => String(x.partida) === String(k) && x.motivo === 'time_ran_out').map((x) => rpFimValido(x.t_fim)).filter((x) => x != null);
+  if (!tr.length || Math.max(...tr) - Math.min(...tr) > 0.1 + 1e-9) return null;
+  return Math.round(100 * tr.reduce((a, b) => a + b, 0) / tr.length) / 100;
+};
+/** contexto de um round para a referência: {plant: {estado, t}, t_fim, round_s} a partir de rounds_deb (a mesma fonte
+ *  da Central). Sem a linha do round, plant/fim ficam desconhecidos e o relógio mostra decorrido. */
+window.csRelogioCtx = (k, r) => {
+  const d = window.dash && dash.data('rounds_deb');
+  const RD = d && d.status === 'ok' ? d.data : null;
+  const x = RD && RD.find((q) => String(q.partida) === String(k) && +q.r === +r);
+  if (!x) return { plant: null, t_fim: null, round_s: null };
+  const pt = x.plant === '' || x.plant == null ? NaN : +x.plant;
+  const plant = isFinite(pt) ? { estado: 'registrado', t: pt } : { estado: String(x.motivo || '').startsWith('bomb_') ? 'incerto' : 'nao_houve', t: null };
+  return { plant, t_fim: rpFimValido(x.t_fim), round_s: window.csDuracaoRound(k) };
+};
+/** {relogio (texto do relógio grande e do killfeed), decorrido, oficial, tipo, txt} para o instante t */
+window.csRelogioRef = (t, ctx) => {
+  ctx = ctx || {};
+  const dec = rpMmss(t); const p = ctx.plant; const fim = ctx.t_fim;
+  const n1 = (v) => (+v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (fim != null && t > fim + 0.05) return { tipo: 'pos_fim', decorrido: dec, oficial: null, relogio: `+${n1(t - fim)}s`, txt: `${dec} (${n1(t - fim)} s após o fim)` };
+  if (p && p.estado === 'registrado' && t >= p.t) { const pp = `plant +${rpMmss(t - p.t)}`; return { tipo: 'pos_plant', decorrido: dec, oficial: null, relogio: pp, txt: `${dec} · ${pp}` }; }
+  if (ctx.round_s && (!p || p.estado !== 'incerto') && t >= 0 && t <= ctx.round_s) {
+    const of = rpMmss(ctx.round_s - t); return { tipo: 'round', decorrido: dec, oficial: of, relogio: of, txt: `${dec} · ${of} no relógio` };
+  }
+  return { tipo: 'decorrido', decorrido: dec, oficial: null, relogio: dec, txt: `${dec} de round` };
+};
 const rpBool = (v) => String(v).toLowerCase() === 'true';
 
 // ícones próprios (silhuetas simples), desenhados em branco
@@ -510,8 +551,14 @@ function rpRender(st) {
   st.tempo.textContent = rpMmss(T);
   const plant = o.ev.find((e) => e.tipo === 'plant' && +e.t <= T);
   const fim = o.ev.find((e) => ['defuse', 'explode'].includes(e.tipo) && +e.t <= T);
-  st.clkT.textContent = plant && !fim ? rpMmss(40 - (T - +plant.t)) : rpMmss(115 - T);
-  st.clk.classList.toggle('c4', !!plant && !fim);
+  // relógio grande: referência comum (window.csRelogioRef); sem rounds_deb da partida, plant pelos eventos do Replay
+  const ctxR = window.csRelogioCtx(st.k, st.r);
+  if (!ctxR.plant && plant) ctxR.plant = { estado: 'registrado', t: +plant.t };
+  const refR = window.csRelogioRef(T, ctxR);
+  st.clkT.textContent = refR.relogio;
+  st.clk.title = refR.tipo === 'round' ? `${refR.oficial} no relógio do round (${refR.decorrido} decorridos)` : refR.tipo === 'pos_plant' ? `${refR.relogio} (${refR.decorrido} de round)` : refR.tipo === 'pos_fim' ? refR.txt : `${refR.decorrido} de round: sem duração do round confirmada nesta partida`;
+  st.clk.classList.toggle('c4', refR.tipo === 'pos_plant');
+  st.clk.classList.toggle('dec', refR.tipo === 'decorrido');
   const quem = (p) => st.names.get(+p) || { nome: '?', eu: false };
   const tmDe = (p) => { const a = o.players.get(+p); return a && a.length ? a[0][5] : 3; };
 
@@ -747,7 +794,7 @@ function rpRender(st) {
     st.feed.replaceChildren(...recentes.map((e) => {
       const row = rpEl('div', 'rp2-k' + (rpBool(e.eu) ? ' eu' : ''));
       const ta = pl.find((d) => d.nome === e.a), tv = pl.find((d) => d.nome === e.v);
-      row.append(rpEl('span', 'rp2-kt', rpMmss(115 - +e.t)));
+      row.append(rpEl('span', 'rp2-kt', window.csRelogioRef(+e.t, ctxR).relogio));
       const a = rpEl('span', 'rp2-kn', e.a || 'mundo'); if (ta) a.style.color = RP_COR[ta.tm]; row.append(a);
       const kc = rpClasse(e.arma) || 'rifle';
       const w = rpIcone(e.arma, kc, 15, 'rp2-kw'); if (w) { w.setAttribute('title', e.arma); row.append(w); }

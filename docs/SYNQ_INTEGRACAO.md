@@ -284,3 +284,34 @@ Cache só em memória, como pedido. Para centenas de partidas, a proposta é:
 3. Enquanto houver páginas, nenhuma média é mostrada como completa: "parcial: n de N partidas" ou nada.
 4. Ao fim, `evolucao_estado: "completa"` e o resumo ponderado de sempre; trocar de jogador cancela as páginas
    pendentes. Nada em disco.
+
+### Achados durante os testes (commit separado de correções)
+- O perfil sintético dos testes grava as tabelas do Debrief no formato compacto `{c, v}`; o adaptador SYNQ lê os
+  dois formatos, mas o carregador geral do aplicativo (`/api/dados/<tabela>`, `servidor._deb`) só lia listas de
+  linhas (o formato das suas demos) e misturava lixo nas tabelas. Agora converte `{c, v}` em linhas; para os dados
+  reais nada muda. Isso fez o perfil sintético alimentar de verdade as outras telas nos testes.
+- Com isso apareceu um problema **anterior e fora da SYNQ**: a aba **Duelos** excede a largura no celular
+  (lista `.rl-b` com 413 px fixos: 53 px a mais em 360 px, 23 px em 390 px). Conferido igual na `main` com a cópia
+  dos dados reais. Não foi corrigido (escopo na Central); o teste de tela registra como aviso conhecido.
+- Corrida na faixa de rounds: os botões só entravam no quadro de animação seguinte; agora a faixa nasce com os
+  rounds e é reorganizada em seguida.
+
+### Relógios do Replay e do killfeed (commit separado, autorizado)
+Referência única `csRelogioRef(t, ctx)` em `replay3.js`, com `csRelogioCtx(k, r)` (lê `rounds_deb`, a mesma fonte da
+Central) e `csDuracaoRound(k)` (mesma regra do servidor: rounds `time_ran_out` com fim válido, ±0,1 s):
+| Situação | Relógio grande e killfeed | Central |
+|---|---|---|
+| duração do round validada na partida | regressivo (ex.: 1:47) | "0:08 · 1:47 no relógio" |
+| sem duração validada | decorrido (ex.: 0:21) | "0:21 de round" |
+| depois de plant confirmado | "plant +0:12" | "0:52 · plant +0:12" |
+| plant incerto | decorrido | decorrido |
+| depois do fim do round | "+1,0s" | "1:11 (1,0 s após o fim)" |
+Na mesma tela do Replay também passaram a usar a referência: marcadores e prévia da linha do tempo e a ficha
+"O que a demo registrou" (`app.js`), a lista de eventos (`onda15.js`) e o laboratório (`onda16.js`). O
+arredondamento de exibição usa `ceil(toFixed(6))` (12,000000000000002 s → 0:12, não 0:13). Tempos do motor e dados
+originais não mudam. **Fora do Replay** (Debrief, Coach, Treinar decisões e outras abas que usam `csRelogio`)
+continua o 115/40 fixo; padronizar essas telas fica para decisão.
+
+Comparação na cópia real (navegador, mesmo instante, 14 eventos em 10 partidas): duração calculada no navegador =
+servidor em 10 de 10 partidas (6 com 115 s, 4 sem referência); relógio grande, killfeed, decorrido e Central
+iguais em 14 de 14 eventos (10 depois do plant, 2 regressivos, 2 decorridos).

@@ -2023,6 +2023,8 @@
 
   // ---- linha do tempo agrupada + prévia ao passar/arrastar
   const ICO_T = { kill: '✕', plant: 'C4', defuse: 'D', explode: '💥', flash: '✦', smoke: '●', he: '◆', molotov: '▲' };
+  // tela do Replay: tempos pela referência comum (csRelogioRef, em replay3.js), como o relógio grande e o killfeed
+  const relRp = (st, t) => (window.csRelogioRef ? window.csRelogioRef(+t, window.csRelogioCtx(st.k, st.r)).relogio : rpMmss(115 - t));
   function marcasApp(st) {
     if (!st.marks || !window.cs15) return;
     st.marks.replaceChildren();
@@ -2035,13 +2037,13 @@
     for (const g of grupos) {
       const m = el('button', 'tl-mk ' + (g.length > 1 ? 'grp' : cls(g[0])), g.length > 1 ? String(g.length) : ICO_T[g[0].tipo] || '•');
       m.type = 'button'; m.style.left = (100 * g[0].t / dur) + '%';
-      m.title = g.map((e) => `${rpMmss(115 - e.t)} ${e.tx}`).join('\n');
+      m.title = g.map((e) => `${relRp(st, e.t)} ${e.tx}`).join('\n');
       m.onclick = (ev) => {
         ev.stopPropagation();
         document.querySelectorAll('.tl-pop').forEach((x) => x.remove());
         if (g.length === 1) { window.cs15.seleciona(g[0]); return; }
         const pop = el('div', 'tl-pop');
-        for (const e of g) { const b = el('button', 'tl-pi'); b.type = 'button'; b.append(el('span', 'tl-pic ' + cls(e), ICO_T[e.tipo] || '•'), el('span', null, `${rpMmss(115 - e.t)} · ${e.tx}`)); b.onclick = (x) => { x.stopPropagation(); pop.remove(); window.cs15.seleciona(e); }; pop.append(b); }
+        for (const e of g) { const b = el('button', 'tl-pi'); b.type = 'button'; b.append(el('span', 'tl-pic ' + cls(e), ICO_T[e.tipo] || '•'), el('span', null, `${relRp(st, e.t)} · ${e.tx}`)); b.onclick = (x) => { x.stopPropagation(); pop.remove(); window.cs15.seleciona(e); }; pop.append(b); }
         m.append(pop);
       };
       st.marks.append(m);
@@ -2063,7 +2065,7 @@
       if (img && img.complete) g.drawImage(img, 0, 0, 150, 150);
       for (const [p, arr] of o.players) { const s_ = rpAt(arr, T); if (!s_ || s_[4] <= 0) continue; const info = st.names.get(p) || {};
         g.beginPath(); g.arc(s_[1] * 150 / 1024, s_[2] * 150 / 1024, info.eu ? 5 : 3.5, 0, 7); g.fillStyle = s_[5] === 3 ? '#5c9cec' : '#e8963c'; g.fill(); if (info.eu) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.stroke(); } }
-      lb.textContent = rpMmss(115 - T);
+      lb.textContent = relRp(st, T);
       tip.style.left = (f * 100) + '%'; tip.hidden = false;
     };
     st.range.addEventListener('pointermove', mostra);
@@ -2121,7 +2123,7 @@
     } else {
       const vz = (v) => !v || v === 'None';
       f.append(x, el('b', null, `O que a demo registrou · ${l.resultado}`));
-      const ir = (rot, t) => { if (t === '' || t == null || isNaN(+t)) return; const b = el('button', 'ch-a', `${rot} (${rpMmss(115 - +t)})`); b.type = 'button'; b.onclick = () => { st.t = Math.max(0, +t - 0.5); st.setPlay && st.setPlay(false); st.render(); }; f.append(b); };
+      const ir = (rot, t) => { if (t === '' || t == null || isNaN(+t)) return; const b = el('button', 'ch-a', `${rot} (${relRp(st, +t)})`); b.type = 'button'; b.onclick = () => { st.t = Math.max(0, +t - 0.5); st.setPlay && st.setPlay(false); st.render(); }; f.append(b); };
       ir('contato', l.t0);
       ir(l.quem_tiro1 === 'eu' ? 'seu 1º tiro' : '1º tiro dele', l.t_tiro1);
       ir('1º dano', l.t_dano1);

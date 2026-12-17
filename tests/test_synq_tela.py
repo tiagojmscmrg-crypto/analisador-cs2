@@ -417,6 +417,49 @@ def main():
                     fh.write(rp_orig)
                 recarrega()
                 pg.set_viewport_size({'width': 1366, 'height': 768})
+                # --- relógios no mesmo instante: Replay (grande, killfeed, decorrido) × Central. R3 passa a terminar por
+                # tempo em 115 s (duração validada na partida); R1 tem plant aos 40 s e fim aos 70 s; R2 tem plant incerto.
+                def por_tempo(d):
+                    R = d['rounds_deb']
+                    for v in R['v']:
+                        if v[R['c'].index('r')] == 3:
+                            v[R['c'].index('motivo')] = 'time_ran_out'
+                            v[R['c'].index('t_fim')] = 115.0
+                edita('deb_1.json', por_tempo)
+                pg.reload()
+                pg.wait_for_function("()=>document.querySelector('#synq .synq-grid')", timeout=15000)
+                recarrega()
+                comp = []
+                for r_, T_, kill in ((3, 8.0, True), (1, 52.0, False), (2, 30.25, True), (1, 71.0, False), (1, 10.5, True)):
+                    pg.evaluate(f"()=>SYNQ.abrirReplay(1, {r_}, {T_})")
+                    pg.wait_for_function(f"()=>window.rpSt && +rpSt.r==={r_}", timeout=8000)
+                    pg.wait_for_timeout(250)
+                    pg.evaluate(f"()=>{{rpSt.t={T_}; rpSt.render()}}")
+                    pg.wait_for_timeout(200)
+                    x = pg.evaluate(f"""()=>{{const row=SYNQ.estado.dado.rounds.find(a=>a.r==={r_}); const c=SYNQ.relogio({T_}, row);
+                        const kt=[...document.querySelectorAll('#replay .rp2-feed .rp2-kt, #replay .rp2-k .rp2-kt')].map(e=>e.textContent);
+                        return {{r:{r_}, T:{T_}, grande:document.querySelector('#replay .rp2-clock-t').textContent, decorrido:document.querySelector('#replay .rp2-tempo').textContent,
+                                killfeed:kt[kt.length-1]||null, marcas:[...document.querySelectorAll('#replay .tl-mk')].map(m=>m.title).join(' | '), central:c.relogio, central_dec:c.decorrido, tipo:c.tipo, c4:document.querySelector('#replay .rp2-clock').classList.contains('c4')}}}}""")
+                    comp.append(x)
+                    if x['grande'] != x['central'] or x['decorrido'] != x['central_dec'] or (kill and x['killfeed'] != x['central']) or x['c4'] != (x['tipo'] == 'pos_plant') or (kill and x['central'] not in x['marcas']):
+                        falhas.append(f'relógios no mesmo instante: {x}')
+                esperado = {(3, 8.0): ('round', '1:47'), (1, 52.0): ('pos_plant', 'plant +0:12'), (2, 30.25): ('decorrido', '0:31'), (1, 71.0): ('pos_fim', '+1,0s'), (1, 10.5): ('round', '1:45')}
+                for x in comp:
+                    if (x['tipo'], x['grande']) != esperado[(x['r'], x['T'])]:
+                        falhas.append(f'relógio esperado {esperado[(x["r"], x["T"])]}: {x}')
+                if CAP:
+                    import json as _j
+                    with open(os.path.join(CAP, 'comparacao-relogios.json'), 'w', encoding='utf8') as fh:
+                        _j.dump(comp, fh, ensure_ascii=False, indent=1)
+                    pg.evaluate("()=>{rpSt.t=8.0; rpSt.r===3||0; rpSt.render()}")
+                prec = pg.evaluate("()=>[rpMmss(0.1*120), csRelogioRef(0.1*120,{}).decorrido, csRelogioRef(40+12.000000000000004,{plant:{estado:'registrado',t:40}}).relogio,"
+                                   " csRelogioRef(115-103.00000000000001,{round_s:115}).relogio, csRelogioRef(14.000000000000002,{round_s:115}).relogio]")
+                if prec != ['0:12', '0:12', 'plant +0:12', '1:43', '1:41']:
+                    falhas.append(f'precisão decimal do relógio: {prec}')
+                with open(os.path.join(pasta, 'deb_1.json'), 'w', encoding='utf8') as fh:
+                    fh.write(deb_orig)
+                pg.reload()
+                pg.wait_for_function("()=>document.querySelector('#synq .synq-grid')", timeout=15000)
                 # --- navegação anterior (opção de retorno) e preferência mantida
                 pg.click('.synq-nav .synq-modo')
                 if not pg.evaluate("()=>document.querySelector('.synq-nav').hidden && !document.querySelector('.hud-lista').hidden"):
@@ -456,7 +499,7 @@ def main():
     assert not falhas
     print('SYNQ na tela: 21 destinos x 5 larguras (só a área ativa, avisos, sem lacuna), menu do celular, Central em 10 larguras x 2 fontes, placar por jogador, '
           'Replay com recuo de 5 s e volta, relógio igual ao do Replay, faixa de rounds, rounds de Situações sob demanda, eventos simultâneos, sem posição, nome repetido, '
-          'Replay ausente, vazio e parcial (atalhos desativados por round), lance aos 2/5/7 s no player, modos com visibilidade real e Tab, navegação anterior e escala 125%/150% OK')
+          'relógio grande, killfeed e Central no mesmo instante (regressivo, plant, incerto, pós-fim), Replay ausente, vazio e parcial (atalhos desativados por round), lance aos 2/5/7 s no player, modos com visibilidade real e Tab, navegação anterior e escala 125%/150% OK')
 
 
 if __name__ == '__main__':
