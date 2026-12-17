@@ -420,7 +420,8 @@ dash.draw('replay', {
     st.trocar = (k) => {
       if (!k || k === st.k) { rpAplicaPendente(st); return; }
       setPlay(false); st.k = k; st.idx = null; st.render = null; st.prob = null;
-      for (const g of [st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) g.selectAll('*').remove();
+      st.gFant = null; // o grupo filho de gPl será removido abaixo
+      for (const g of [st.gRot, st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) g.selectAll('*').remove();
       st.feed.replaceChildren(); st.feedKey = ''; st.colL.replaceChildren(); st.colR.replaceChildren(); st.marks.replaceChildren();
       selP.value = String(k);
       rpAtualiza(el, st);
@@ -475,7 +476,8 @@ function rpAtualiza(el, st) {
     if (pk.status === 'error') {
       // nada da partida anterior fica na tela: camadas, listas e cabeçalho são limpos e o motivo aparece
       st.idx = null; st.render = null; st.erro = pk.motivo || 'arquivo do Replay ilegível';
-      for (const g of [st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) if (g) g.selectAll('*').remove();
+      st.gFant = null; // o grupo filho de gPl será removido abaixo
+      for (const g of [st.gRot, st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) if (g) g.selectAll('*').remove();
       if (st.feed) { st.feed.replaceChildren(); st.feedKey = ''; }
       if (st.colL) st.colL.replaceChildren(); if (st.colR) st.colR.replaceChildren(); if (st.marks) st.marks.replaceChildren();
       if (st.img) st.img.attr('href', '');
