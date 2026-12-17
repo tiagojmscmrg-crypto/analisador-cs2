@@ -1006,10 +1006,17 @@ html.rp15-cmp-on,html.rp15-cmp-on body{overflow:hidden!important}
 .cs .rp15 svg.rp15-ic.on{filter:drop-shadow(0 0 2px rgba(255,255,255,.45))}
 
 /* Replay recusado: aviso visível sobre o mapa (a partida anterior não fica na tela) */
-.cs .rp2-map .rp2-erro{position:absolute;inset:auto 8% 42% 8%;padding:14px 16px;border:1px solid #7A3540;border-left:4px solid #FF8A94;border-radius:8px;
+.cs .rp2-map .rp2-erro{position:absolute;left:8%;right:8%;top:50%;transform:translateY(-50%);max-height:calc(100% - 16px);overflow:auto;box-sizing:border-box;padding:14px 16px;border:1px solid #7A3540;border-left:4px solid #FF8A94;border-radius:8px;
   background:#1A1013;color:#F5D7DA;font:500 15px/1.45 system-ui,'Segoe UI',sans-serif;text-align:center;z-index:5}
 .cs [data-erro] .rp4-cur,.cs [data-erro] .rp5-alvo,.cs [data-erro] .rp2-curva,.cs [data-erro] .rp2-mmarks{visibility:hidden}
 .cs [data-erro] .rp2-play:disabled,.cs [data-erro] .rp2-range:disabled,.cs [data-erro] .rp15-salto:disabled{opacity:.4;cursor:not-allowed}
+.cs .rp2-erro .rp2-erro-t{display:block;margin-bottom:6px;font-weight:700}
+.cs .rp2-erro .rp2-erro-p{margin:0 0 8px}
+.cs .rp2-erro .rp2-erro-d summary{cursor:pointer;color:#B6C1CC}
+.cs .rp2-erro .rp2-erro-d summary:focus-visible{outline:2px solid #F2C35B;outline-offset:2px}
+.cs .rp2-erro .rp2-erro-m{display:block;margin-top:6px;white-space:pre-wrap;word-break:break-word;font:12px/1.45 ui-monospace,Consolas,monospace;color:#D6DEDB}
+.cs .rp15-ch[hidden]{display:none}
+@media (max-width:600px){.cs .rp2-map .rp2-erro{left:4%;right:4%;padding:10px 12px;font-size:13px}}
 .cs .rp2-erro-coach{margin:10px;font:500 13px/1.45 system-ui,'Segoe UI',sans-serif;color:#B6C1CC}
 
 /* onda 16: ferramentas de estudo (dupla, lupa, depois da granada, aba Estudo) */

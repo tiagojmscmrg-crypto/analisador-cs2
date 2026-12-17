@@ -160,10 +160,12 @@
   // colunas dos times: ao lado do radar (paisagem) ou na aba Times (retrato e desktop)
   function poeTimes(st) {
     const X = st.x15; if (!X || !st.placar) return;
+    if (st.erro) { for (const h of [X.hA, X.hB]) { h.textContent = ''; h.className = 'rp15-ch'; h.hidden = true; } return; }   // Replay indisponível
     const pc = st.placar.get(st.r) || { lado: 3 };
     const meu = pc.lado === 3 ? st.colL : st.colR, adv = pc.lado === 3 ? st.colR : st.colL;
     const lm = pc.lado === 3 ? 'CT' : 'TR', la = pc.lado === 3 ? 'TR' : 'CT';
     const TMn = st.D && st.D.meta && st.D.meta.times; const nM = TMn ? TMn.foco : 'Seu time', nA = TMn ? TMn.adv : 'Adversários';
+    X.hA.hidden = false; X.hB.hidden = false;   // ocultos no Replay indisponível (rpErroTopo)
     X.hA.textContent = `${nM.toUpperCase()} · ${lm}`; X.hB.textContent = `${nA.toUpperCase()} · ${la}`;
     X.hA.className = 'rp15-ch ' + (lm === 'CT' ? 'ct' : 't'); X.hB.className = 'rp15-ch ' + (la === 'CT' ? 'ct' : 't');
     // seu time sempre à esquerda e o adversário à direita do radar, em qualquer tela
@@ -234,6 +236,10 @@
     X.pl.textContent = P ? `${P.placar}` : ''; X.pl.className = 'rp15-pl';
     X.rl.textContent = 'REPLAY INDISPONÍVEL';
     for (const strip of [X.strip, X.stripDd]) if (strip) strip.replaceChildren();
+    // títulos das equipes (nome · lado) são da partida anterior: ficam vazios e ocultos até abrir uma partida válida,
+    // quando poeTimes os refaz (X.cards = null força o refazer no primeiro desenho)
+    for (const h of [X.hA, X.hB]) if (h) { h.textContent = ''; h.className = 'rp15-ch'; h.hidden = true; }
+    X.cards = null; X.modo = null;
   };
   function topo(st) {
     const X = st.x15;

@@ -484,13 +484,26 @@ function rpAtualiza(el, st) {
       st.D = null; st.maxR = 0;   // os dados da partida anterior deixam de ser usados por qualquer parte da tela
       st.root.setAttribute('data-erro', st.erro);
       const msg = `Replay indisponível para a partida #${st.k}: ${st.erro}.`;
+      // placares e nomes das equipes no cabeçalho antigo (goto os refaz numa partida válida)
+      for (const n of [st.nL, st.sL, st.nR, st.sR]) if (n) n.textContent = '';
+      st.cards = null;
       st.clkR.textContent = msg;
       if (st.clkT) st.clkT.textContent = '—';
       if (st.tempo) st.tempo.textContent = '—';
       if (st.range) { st.range.value = 0; st.range.style.setProperty('--p', '0%'); }
       let caixa = st.mapBox && st.mapBox.querySelector('.rp2-erro');
       if (!caixa && st.mapBox) { caixa = rpEl('div', 'rp2-erro'); caixa.setAttribute('role', 'alert'); st.mapBox.append(caixa); }
-      if (caixa) caixa.textContent = msg;
+      // mensagem amigável; o motivo técnico original fica em "Detalhes técnicos" (e em data-erro e no topo, para diagnóstico)
+      if (caixa && caixa.dataset.msg !== msg) {   // só refaz se o motivo mudou: "Detalhes técnicos" aberto continua aberto
+        caixa.dataset.msg = msg;
+        const tit = rpEl('b', 'rp2-erro-t', `Não foi possível abrir o Replay da partida #${st.k}.`);
+        const txt = rpEl('p', 'rp2-erro-p', 'O arquivo do Replay desta partida não pôde ser aberto com segurança. As demais telas continuam funcionando com os dados já analisados; o motivo exato está em Detalhes técnicos.');
+        const det = document.createElement('details'); det.className = 'rp2-erro-d';
+        const sum = document.createElement('summary'); sum.textContent = 'Detalhes técnicos';
+        const cod = rpEl('code', 'rp2-erro-m', msg);
+        det.append(sum, cod);
+        caixa.replaceChildren(tit, txt, det);
+      }
       if (window.rpErroTopo) window.rpErroTopo(st);   // cabeçalho (onda15): partida pedida, sem rounds da anterior
       // nada da partida anterior e nada que tente tocar um replay que não existe:
       // - render/goto viram funções vazias (Coach, onda13/15/16 e atalhos chamam st.render()/st.goto() sem verificar);
