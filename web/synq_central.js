@@ -180,6 +180,7 @@
     }).catch(() => { if (id !== S.pedido) return; S.dado = { erro: 'Não foi possível ler os dados locais.' }; S.carregando = false; S.ctl = null; desenha(); });
   }
   function abrirReplay(k, r, tEvento, origemBtn) {
+    if (S.carregando) return false;
     // só abre a partida pedida e só se o Replay dela existe neste PC (nunca cai em outra demo)
     if (!S.dado || !S.dado.partida || +S.dado.partida.id !== +k || !S.dado.tem_replay || !(S.dado.replay_rounds || []).includes(+r)) return false;
     // origem para o "← Voltar" do Replay. O alvo é o botão que abriu: ao voltar, o foco retorna a ele.
@@ -290,7 +291,7 @@
     const cobertura = rows.find((a) => a.cobertura);
     const recorte = `${D.partida.data || ''} · ${D.partida.mapa} · ${D.lado ? 'só ' + D.lado : 'CT e TR'}`;
     const st0 = el('p', 'synq-status', S.carregando ? 'Carregando o recorte escolhido…' : ''); st0.setAttribute('role', 'status'); s.append(st0);
-    const g = el('div', 'synq-grid' + (S.carregando ? ' synq-carregando' : '')); s.append(g);
+    const g = el('div', 'synq-grid' + (S.carregando ? ' synq-carregando' : '')); g.inert = !!S.carregando; s.append(g);
 
     // 01 Como estou jogando?
     const c1 = el('article', 'synq-card synq-jogo'); g.append(c1);
