@@ -159,15 +159,25 @@
   }
 
   // ---------------------------------------------------------------- Central pessoal
-  const S = { sel: (() => { try { return JSON.parse(ls.get(LSS) || '{}') || {}; } catch (e) { return {}; } })(), dado: null, r: null, carregando: false };
+  const S = { sel: (() => { try { return JSON.parse(ls.get(LSS) || '{}') || {}; } catch (e) { return {}; } })(), dado: null, r: null, carregando: false, pedido: 0, ctl: null };
+  /** Só a resposta do ÚLTIMO pedido vale: o servidor atende em paralelo (ThreadingHTTPServer) e uma partida fora do
+   *  cache responde depois de uma que está nele. O pedido anterior é cancelado e, se ainda assim chegar, é ignorado;
+   *  a seleção só é gravada a partir da resposta do pedido mais recente. */
   function carrega() {
     const q = new URLSearchParams();
     if (S.sel.partida) q.set('partida', S.sel.partida);
     if (S.sel.jogador) q.set('jogador', S.sel.jogador);
     if (S.sel.lado) q.set('lado', S.sel.lado);
+    const id = ++S.pedido;
+    if (S.ctl) { try { S.ctl.abort(); } catch (e) { /* sem cancelamento: a resposta antiga é ignorada pelo id */ } }
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null; S.ctl = ctl;
     S.carregando = true; desenha();
-    return fetch('/api/synq/central?' + q).then((r) => r.json()).then((j) => { S.dado = j; S.carregando = false; if (j && j.partida) { S.sel.partida = j.partida.id; S.sel.jogador = j.jogador; ls.set(LSS, JSON.stringify(S.sel)); } desenha(); })
-      .catch(() => { S.dado = { erro: 'Não foi possível ler os dados locais.' }; S.carregando = false; desenha(); });
+    return fetch('/api/synq/central?' + q, ctl ? { signal: ctl.signal } : undefined).then((r) => r.json()).then((j) => {
+      if (id !== S.pedido) return;
+      S.dado = j; S.carregando = false; S.ctl = null;
+      if (j && j.partida) { S.sel.partida = j.partida.id; S.sel.jogador = j.jogador; ls.set(LSS, JSON.stringify(S.sel)); }
+      desenha();
+    }).catch(() => { if (id !== S.pedido) return; S.dado = { erro: 'Não foi possível ler os dados locais.' }; S.carregando = false; S.ctl = null; desenha(); });
   }
   function abrirReplay(k, r, tEvento, origemBtn) {
     // só abre a partida pedida e só se o Replay dela existe neste PC (nunca cai em outra demo)
@@ -236,8 +246,18 @@
   }
   const roRounds = typeof ResizeObserver === 'function' ? new ResizeObserver((es) => es.forEach((e) => arrumaRounds(e.target))) : null;
 
+  /** Controle com foco antes de redesenhar (data-foco), para devolvê-lo depois: sem isso, cada troca de filtro pelo
+   *  teclado mandava o foco para o body (a seta num select fechado já troca a opção no Chromium/WebView2). */
+  function focoAtual() { const a = document.activeElement; return a && a.closest && a.closest('#synq') && a.dataset ? a.dataset.foco || null : null; }
+  function devolveFoco(chave) { if (!chave) return; const e = document.querySelector(`#synq [data-foco="${chave}"]`); if (e && !e.disabled) e.focus({ preventScroll: true }); }
   function desenha() {
+    const chave = focoAtual();
+    desenhaTudo();
+    devolveFoco(chave);
+  }
+  function desenhaTudo() {
     const s = secao('synq'); s.replaceChildren();
+    s.setAttribute('aria-busy', String(!!S.carregando));
     const cab = el('div', 'synq-cab'); s.append(cab);
     cab.append(el('div', 'synq-tag', 'SYNQ / ANÁLISE LOCAL'));
     const h = el('h2', 'synq-tit', 'Central pessoal'); h.id = 'synq-titulo'; h.tabIndex = -1; cab.append(h);
@@ -249,13 +269,16 @@
     const f = el('div', 'synq-filtros'); f.append(el('span', 'synq-rot', 'PARTIDA DE REFERÊNCIA'));
     const sp = el('select'); sp.id = 'synq-partida'; sp.setAttribute('aria-label', 'Partida de referência');
     D.partidas.slice().reverse().forEach((p) => sp.append(new Option(`${p.data || '?'} · ${p.mapa} · ${p.placar}${p.tipo === 'exemplo' ? ' (exemplo)' : ''}`, String(p.id))));
-    sp.value = String(D.partida && D.partida.id); sp.onchange = () => { S.sel = { partida: +sp.value, lado: S.sel.lado }; S.r = null; carrega(); };
+    sp.dataset.foco = 'partida';
+    // enquanto o pedido novo não volta, os filtros mostram a ESCOLHA (S.sel), não os dados antigos
+    sp.value = String(S.carregando && S.sel.partida ? S.sel.partida : D.partida && D.partida.id); sp.onchange = () => { S.sel = { partida: +sp.value, lado: S.sel.lado }; S.r = null; carrega(); };
     const sj = el('select'); sj.id = 'synq-jogador'; sj.setAttribute('aria-label', 'Jogador');
     (D.jogadores || []).slice().sort((a, b) => (b.eu - a.eu) || String(a.equipe).localeCompare(String(b.equipe)) || String(a.nome).localeCompare(String(b.nome)))
       .forEach((j) => { const o = new Option(`${j.nome || '(sem nome)'}${j.eu ? ' (você)' : ''} · ${j.equipe === 'meu' ? 'seu time' : j.equipe === 'adversario' ? 'adversário' : 'equipe desconhecida'}${j.ambiguo ? ' · nome repetido' : ''}${j.id_problema ? ' · sem SteamID único' : ''}`, j.id); o.disabled = !!j.id_problema || !j.id; sj.append(o); });
-    sj.value = D.jogador || ''; sj.onchange = () => { S.sel.jogador = sj.value; S.r = null; carrega(); };
+    sj.dataset.foco = 'jogador';
+    sj.value = (S.carregando && S.sel.jogador) || D.jogador || ''; sj.onchange = () => { S.sel.jogador = sj.value; S.r = null; carrega(); };
     const lw = el('div', 'synq-sw'); lw.setAttribute('role', 'group'); lw.setAttribute('aria-label', 'Lado');
-    [['', 'Ambos'], ['CT', 'CT'], ['TR', 'TR']].forEach(([v, t]) => { const b = el('button', 'synq-b', t); b.type = 'button'; b.setAttribute('aria-pressed', String((S.sel.lado || '') === v)); b.onclick = () => { S.sel.lado = v || null; S.r = null; carrega(); }; lw.append(b); });
+    [['', 'Ambos'], ['CT', 'CT'], ['TR', 'TR']].forEach(([v, t]) => { const b = el('button', 'synq-b', t); b.type = 'button'; b.dataset.foco = 'lado-' + (v || 'ambos'); b.setAttribute('aria-pressed', String((S.sel.lado || '') === v)); b.onclick = () => { S.sel.lado = v || null; S.r = null; carrega(); }; lw.append(b); });
     const hist = el('button', 'synq-b synq-hist', 'Meu histórico →'); hist.type = 'button'; hist.onclick = () => irDestino('log');
     f.append(sp, sj, lw, hist);
     s.append(f);
@@ -266,7 +289,8 @@
     const rows = D.rounds || []; const E = D.estatisticas;
     const cobertura = rows.find((a) => a.cobertura);
     const recorte = `${D.partida.data || ''} · ${D.partida.mapa} · ${D.lado ? 'só ' + D.lado : 'CT e TR'}`;
-    const g = el('div', 'synq-grid'); s.append(g);
+    const st0 = el('p', 'synq-status', S.carregando ? 'Carregando o recorte escolhido…' : ''); st0.setAttribute('role', 'status'); s.append(st0);
+    const g = el('div', 'synq-grid' + (S.carregando ? ' synq-carregando' : '')); s.append(g);
 
     // 01 Como estou jogando?
     const c1 = el('article', 'synq-card synq-jogo'); g.append(c1);
