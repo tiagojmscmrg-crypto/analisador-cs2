@@ -167,7 +167,7 @@ corpo = '''</head><body><div id="cs-boot" role="status" aria-live="polite"><img 
 </div>
 <script>
 // dados vêm do programa (servidor local), carregados só quando uma aba pede
-const D = {}, PEDIDO = {};
+const D = {}, PEDIDO = {}, MOTIVO = {};   // MOTIVO: por que um conjunto pedido veio vazio (só informativo)
 let agendado = null;
 // só redesenha o que está à vista (a aba aberta e o topo); ao trocar de aba, o resto é desenhado
 const visivel = (el) => { const s = el.closest('[data-aba]'); return !s || !s.hidden; };
@@ -181,7 +181,7 @@ const redesenha = () => {
 };
 window.csRedesenhaVisiveis = redesenha;
 const agenda = () => { if (!agendado) agendado = setTimeout(redesenha, 30); };
-window.csRecarregarDados = (nomes) => { for (const n of nomes) { delete D[n]; delete PEDIDO[n]; } agenda(); };
+window.csRecarregarDados = (nomes) => { for (const n of nomes) { delete D[n]; delete PEDIDO[n]; delete MOTIVO[n]; } agenda(); };
 const CALC = {}, CALCV = {};
 window.dash = { colors: ['#7cc4ff', '#F2C35B'], onData: () => {},
   calc(n, def) { CALC[n] = def; },
@@ -196,11 +196,14 @@ window.dash = { colors: ['#7cc4ff', '#F2C35B'], onData: () => {},
       try { r = { status: 'ok', data: CALC[n].fn(...key) }; } catch (e) { console.error(n, e); r = { status: 'missing' }; }
       CALCV[n] = { key, r }; return r;
     }
-    if (n in D) return D[n] === null ? { status: 'missing' } : { status: 'ok', data: D[n] };
+    if (n in D) return D[n] === null ? { status: 'missing', motivo: MOTIVO[n] || null } : { status: 'ok', data: D[n] };
     if (!PEDIDO[n]) {
       PEDIDO[n] = 1;
-      fetch('/api/dados/' + encodeURIComponent(n)).then((r) => (r.ok ? r.json() : null)).then((j) => { D[n] = j; agenda(); })
-        .catch(() => { D[n] = null; agenda(); });
+      // "missing" só depois da resposta: 404 = não encontrado; corpo que não é JSON = ilegível; sem resposta = rede
+      fetch('/api/dados/' + encodeURIComponent(n))
+        .then((r) => (r.ok ? r.json().catch(() => { MOTIVO[n] = 'ilegivel'; return null; }) : ((MOTIVO[n] = r.status === 404 ? 'nao_encontrado' : 'http_' + r.status), null)))
+        .then((j) => { D[n] = j; agenda(); })
+        .catch(() => { MOTIVO[n] = 'rede'; D[n] = null; agenda(); });
     }
     return { status: 'loading' };
   },
