@@ -47,6 +47,11 @@ function rpValidaPacote(P, k) {
 function rpPacote(k) {
   if (RP_CACHE.has(k)) return { status: 'ok', D: RP_CACHE.get(k) };
   const d = dash.data('rp_' + k);
+  if (d.status === 'missing') {
+    // a fonte já respondeu (o shim só marca "missing" depois da resposta): ausência ou arquivo ilegível, nunca "ainda carregando"
+    const M = { nao_encontrado: 'Arquivo do Replay não encontrado', ilegivel: 'arquivo do Replay ilegível (JSON inválido)', rede: 'não foi possível ler o arquivo do Replay' };
+    return { status: 'missing', motivo: M[d.motivo] || 'Arquivo do Replay não encontrado' };
+  }
   if (d.status !== 'ok') return { status: d.status === 'error' ? 'error' : d.status, motivo: d.status === 'error' ? 'arquivo do Replay não encontrado ou ilegível' : null };
   const val = rpValidaPacote(d.data, k);
   if (!val.ok) return { status: 'error', motivo: val.motivo };
@@ -67,6 +72,44 @@ function rpPacote(k) {
   D.meta = { partida: +P.partida, mapa: P.mapa, radar: P.radar, escala: +P.escala, pro: !!P.pro, times: P.times || null, titulo: P.titulo || '' };
   RP_CACHE.set(k, D);
   return { status: 'ok', D };
+}
+// tudo o que é da partida mostrada sai da tela (troca de partida, carregamento e erro): camadas do mapa, listas,
+// faixa de fim de round, etiquetas e lista do Coach (a interface do Coach fica: só o conteúdo sai) e os extras das
+// outras ondas registrados em window.rpLimpaExtras (ações de fim de round, compra, Lances).
+function rpLimpaPartida(st) {
+  st.gFant = null; // o grupo filho de gPl é removido abaixo
+  for (const g of [st.gRot, st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg, st.gTag]) if (g) g.selectAll('*').remove();
+  if (st.feed) { st.feed.replaceChildren(); st.feedKey = ''; }
+  if (st.colL) st.colL.replaceChildren(); if (st.colR) st.colR.replaceChildren(); if (st.marks) st.marks.replaceChildren();
+  if (st.banner) { st.banner.hidden = true; st.banner.replaceChildren(); } st.bannerKey = '';
+  if (st.coachLista) st.coachLista.replaceChildren(); st.coachKey = ''; st.coachRound = null;
+  if (st.wp) st.wp.hidden = true;
+  if (st.selR) st.selR.replaceChildren();
+  if (st.root) st.root.querySelectorAll('.rp2-curva, .rp2-mmarks').forEach((g) => g.replaceChildren());
+  for (const f of window.rpLimpaExtras || []) { try { f(st); } catch (e) { if (window.console) console.warn('rpLimpaExtras', e); } }
+}
+// aviso único no Coach enquanto não há Replay; a interface do Coach (cabeçalho, modos, lista) continua montada
+function rpCoachAviso(st, txt) {
+  if (!st.coachEl) return;
+  let n = st.coachEl.querySelector('.rp2-erro-coach');
+  const cin = st.coachLista && st.coachLista.parentNode;
+  if (txt) {
+    if (!n) { n = rpEl('p', 'rp2-erro-coach'); st.coachEl.prepend(n); }
+    n.textContent = txt;
+    if (cin) cin.hidden = true;
+  } else {
+    if (n) n.remove();
+    if (cin) cin.hidden = false;
+  }
+}
+// controles do Replay desativados enquanto não há dados reproduzíveis (erro ou carregamento depois de um erro),
+// menos a troca de partida e os botões de voltar
+function rpDesativa(st) {
+  if (!st.root) return;
+  st.root.querySelectorAll('button, select, input').forEach((b) => {
+    if (b === st.selP || b.closest('.rp15-selbt, .rp15-sel, .rp5-volta, .rp2-erro') || b.classList.contains('rp15-selbt') || b.disabled) return;
+    b.disabled = true; b.dataset.erroOff = '1';
+  });
 }
 // outras abas abrem o replay numa partida, round e momento: rpIrPara(round, segundos, partida)
 window.rpIrPara = (r, t, k, pausa) => {
@@ -420,9 +463,7 @@ dash.draw('replay', {
     st.trocar = (k) => {
       if (!k || k === st.k) { rpAplicaPendente(st); return; }
       setPlay(false); st.k = k; st.idx = null; st.render = null; st.prob = null;
-      st.gFant = null; // o grupo filho de gPl será removido abaixo
-      for (const g of [st.gRot, st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) g.selectAll('*').remove();
-      st.feed.replaceChildren(); st.feedKey = ''; st.colL.replaceChildren(); st.colR.replaceChildren(); st.marks.replaceChildren();
+      rpLimpaPartida(st);
       selP.value = String(k);
       rpAtualiza(el, st);
     };
@@ -473,16 +514,16 @@ function rpAtualiza(el, st) {
     }
     if (!st.k) { st.clkR.textContent = 'Carregando…'; return; }
     const pk = rpPacote(st.k);
-    if (pk.status === 'error') {
+    // ausência só é declarada quando a fonte respondeu e a lista de partidas também já chegou
+    if (pk.status === 'missing' && dp.status === 'loading') { pk.status = 'loading'; }
+    if (pk.status === 'error' || pk.status === 'missing') {
       // nada da partida anterior fica na tela: camadas, listas e cabeçalho são limpos e o motivo aparece
       st.idx = null; st.render = null; st.erro = pk.motivo || 'arquivo do Replay ilegível';
-      st.gFant = null; // o grupo filho de gPl será removido abaixo
-      for (const g of [st.gRot, st.gElo, st.gUtil, st.gTraj, st.gKill, st.gBomb, st.gShot, st.gBlind, st.gPl, st.gDmg]) if (g) g.selectAll('*').remove();
-      if (st.feed) { st.feed.replaceChildren(); st.feedKey = ''; }
-      if (st.colL) st.colL.replaceChildren(); if (st.colR) st.colR.replaceChildren(); if (st.marks) st.marks.replaceChildren();
+      rpLimpaPartida(st);
       if (st.img) st.img.attr('href', '');
       st.D = null; st.maxR = 0;   // os dados da partida anterior deixam de ser usados por qualquer parte da tela
       st.root.setAttribute('data-erro', st.erro);
+      const ausente = pk.status === 'missing';
       const msg = `Replay indisponível para a partida #${st.k}: ${st.erro}.`;
       // placares e nomes das equipes no cabeçalho antigo (goto os refaz numa partida válida)
       for (const n of [st.nL, st.sL, st.nR, st.sR]) if (n) n.textContent = '';
@@ -496,8 +537,10 @@ function rpAtualiza(el, st) {
       // mensagem amigável; o motivo técnico original fica em "Detalhes técnicos" (e em data-erro e no topo, para diagnóstico)
       if (caixa && caixa.dataset.msg !== msg) {   // só refaz se o motivo mudou: "Detalhes técnicos" aberto continua aberto
         caixa.dataset.msg = msg;
-        const tit = rpEl('b', 'rp2-erro-t', `Não foi possível abrir o Replay da partida #${st.k}.`);
-        const txt = rpEl('p', 'rp2-erro-p', 'O arquivo do Replay desta partida não pôde ser aberto com segurança. As demais telas continuam funcionando com os dados já analisados; o motivo exato está em Detalhes técnicos.');
+        const tit = rpEl('b', 'rp2-erro-t', ausente && /não encontrado/.test(st.erro) ? `Arquivo do Replay não encontrado (partida #${st.k}).` : `Não foi possível abrir o Replay da partida #${st.k}.`);
+        const txt = rpEl('p', 'rp2-erro-p', ausente && /não encontrado/.test(st.erro)
+          ? 'O arquivo do Replay desta partida não está na pasta de dados. As demais telas continuam funcionando com os dados já analisados; o motivo exato está em Detalhes técnicos.'
+          : 'O arquivo do Replay desta partida não pôde ser aberto com segurança. As demais telas continuam funcionando com os dados já analisados; o motivo exato está em Detalhes técnicos.');
         const det = document.createElement('details'); det.className = 'rp2-erro-d';
         const sum = document.createElement('summary'); sum.textContent = 'Detalhes técnicos';
         const cod = rpEl('code', 'rp2-erro-m', msg);
@@ -510,23 +553,30 @@ function rpAtualiza(el, st) {
       // - Coach, chance de vitória, seletor de rounds, curva e marcas são esvaziados;
       // - todo controle do Replay fica desativado, menos a troca de partida e os botões de voltar.
       st.render = () => {}; st.goto = () => {}; st.play = false;
-      if (st.coachEl) { st.coachEl.replaceChildren(); const n = rpEl('p', 'rp2-erro-coach', 'Coach indisponível: o Replay desta partida não pôde ser aberto.'); st.coachEl.append(n); }
-      if (st.wp) st.wp.hidden = true;
-      if (st.selR) st.selR.replaceChildren();
-      if (st.root) {
-        st.root.querySelectorAll('.rp2-curva, .rp2-mmarks').forEach((g) => g.replaceChildren());
-        st.root.querySelectorAll('button, select, input').forEach((b) => {
-          if (b === st.selP || b.closest('.rp15-selbt, .rp15-sel, .rp5-volta') || b.classList.contains('rp15-selbt') || b.disabled) return;
-          b.disabled = true; b.dataset.erroOff = '1';
-        });
-      }
+      rpCoachAviso(st, 'Coach indisponível: o Replay desta partida não pôde ser aberto.');
+      rpDesativa(st);
       window.rpPendente = null;
       return;
     }
-    st.erro = null; st.root.removeAttribute('data-erro');
-    { const caixa = st.mapBox && st.mapBox.querySelector('.rp2-erro'); if (caixa) caixa.remove(); }
+    if (st.erro) {
+      // saiu de um erro: a caixa sai, mas os controles só voltam quando houver dados reproduzíveis (abaixo)
+      st.erro = null; st.root.removeAttribute('data-erro');
+      const caixa = st.mapBox && st.mapBox.querySelector('.rp2-erro'); if (caixa) caixa.remove();
+    }
+    if (pk.status !== 'ok') {
+      st.clkR.textContent = `Carregando a partida #${st.k}…`;
+      if (!st.idx) {
+        // nada da partida anterior enquanto a nova carrega; o Coach avisa e os controles esperam os dados
+        st.render = () => {}; st.goto = () => {}; st.play = false; st.D = null;
+        if (st.clkT) st.clkT.textContent = '—';
+        rpCoachAviso(st, 'Carregando o Replay desta partida…');
+        if (window.rpErroTopo) window.rpErroTopo(st, 'CARREGANDO…');
+        rpDesativa(st);
+      }
+      return;
+    }
     if (st.root) st.root.querySelectorAll('[data-erro-off]').forEach((b) => { b.disabled = false; delete b.dataset.erroOff; });
-    if (pk.status !== 'ok') { st.clkR.textContent = `Carregando a partida #${st.k}…`; return; }
+    rpCoachAviso(st, null);
     const D = pk.D;
     st.root.setAttribute('data-source', 'rp_' + st.k + ' replays_pro');
     if (!st.idx) {

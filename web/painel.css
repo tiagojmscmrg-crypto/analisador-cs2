@@ -152,6 +152,7 @@
 .cs .rp2-mm:hover{transform:scale(1.35)}
 .cs .rp2-coach{position:relative;min-height:460px;background:#151a21;border:1px solid #262f3a;border-radius:10px}
 .cs .rp2-cin{position:absolute;inset:0;display:flex;flex-direction:column}
+.cs .rp2-cin[hidden]{display:none}   /* Coach sem dados (Replay indisponível ou carregando) */
 .cs .rp2-ch{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid #262f3a}
 .cs .rp2-ct{font-weight:700;color:#b9a2ff;font-size:13px;letter-spacing:.03em}
 .cs .rp2-seg{display:flex;background:#0f1318;border:1px solid #262f3a;border-radius:7px;padding:2px}

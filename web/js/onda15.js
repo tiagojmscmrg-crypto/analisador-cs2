@@ -160,7 +160,7 @@
   // colunas dos times: ao lado do radar (paisagem) ou na aba Times (retrato e desktop)
   function poeTimes(st) {
     const X = st.x15; if (!X || !st.placar) return;
-    if (st.erro) { for (const h of [X.hA, X.hB]) { h.textContent = ''; h.className = 'rp15-ch'; h.hidden = true; } return; }   // Replay indisponível
+    if (st.erro || !st.idx) { for (const h of [X.hA, X.hB]) { h.textContent = ''; h.className = 'rp15-ch'; h.hidden = true; } return; }   // Replay indisponível ou ainda carregando
     const pc = st.placar.get(st.r) || { lado: 3 };
     const meu = pc.lado === 3 ? st.colL : st.colR, adv = pc.lado === 3 ? st.colR : st.colL;
     const lm = pc.lado === 3 ? 'CT' : 'TR', la = pc.lado === 3 ? 'TR' : 'CT';
@@ -228,13 +228,14 @@
 
   // ---------- topo, faixa de rounds ----------
   // Replay recusado (replay3.js): o topo mostra a partida PEDIDA e "Replay indisponível", sem rounds de outra partida
-  window.rpErroTopo = (st) => {
+  window.rpErroTopo = (st, rotulo) => {
     const X = st.x15; if (!X) return;
     const P = (tabela('partidas') || []).find((x) => +x.partida === +st.k);
     X.kTopo = null;
     X.mapa.textContent = P ? P.mapa : `Partida #${st.k}`;
     X.pl.textContent = P ? `${P.placar}` : ''; X.pl.className = 'rp15-pl';
-    X.rl.textContent = 'REPLAY INDISPONÍVEL';
+    X.rl.textContent = rotulo || 'REPLAY INDISPONÍVEL';
+    limpaLances(st);
     for (const strip of [X.strip, X.stripDd]) if (strip) strip.replaceChildren();
     // títulos das equipes (nome · lado) são da partida anterior: ficam vazios e ocultos até abrir uma partida válida,
     // quando poeTimes os refaz (X.cards = null força o refazer no primeiro desenho)
@@ -293,8 +294,18 @@
     if (ev) { if (st.r !== ev.r) st.goto(ev.r); st.t = Math.max(0, ev.t); if (st.setPlay) st.setPlay(false); st.render(); }
     S.aba = 'lances'; abas(st); lances(st, true); if (st.render) st.render();
   }
+  // sem Replay carregado (erro ou carregando) a aba Lances fica vazia, com um aviso: nada da partida anterior,
+  // nem os rounds que seriam preenchidos depois ao abrir cada grupo
+  function limpaLances(st) {
+    const X = st.x15; if (!X || !X.lst) return;
+    X.kLan = ''; X.det.replaceChildren(); X.tres.replaceChildren(); X.lst.replaceChildren();
+    if (S.sel && +S.sel.k !== +st.k) S.sel = null;
+    X.lst.append(el('p', 'rp15-nota', st.erro ? 'Lances indisponíveis: o Replay desta partida não pôde ser aberto.' : 'Carregando os lances desta partida…'));
+  }
+  (window.rpLimpaExtras = window.rpLimpaExtras || []).push((st) => { limpaLances(st); if (st.x15 && st.x15.gSel) st.x15.gSel.selectAll('*').remove(); const mk = st.marks && st.marks.querySelector('.rp15-selmark'); if (mk) mk.remove(); });
   function lances(st, forca) {
-    const X = st.x15; if (!X || !st.idx) return;
+    const X = st.x15; if (!X) return;
+    if (!st.idx) { if (X.kLan !== 'vazio:' + st.k + ':' + !!st.erro) { limpaLances(st); X.kLan = 'vazio:' + st.k + ':' + !!st.erro; } return; }
     const oculto = st.root.classList.contains('td13-oculto');
     const k = `${st.k}|${st.r}|${S.sel ? S.sel.r + ':' + S.sel.t : ''}|${oculto}|${window.RP_ICV}|${tabela('decisoes') ? 1 : 0}`;
     if (!forca && X.kLan === k) return; X.kLan = k;
@@ -346,8 +357,9 @@
       const det = el('details', 'rp15-rg'); det.open = r === st.r;
       const info = st.rounds.get(r);
       const sm = el('summary', null, `Round ${r}${info ? ` · ${info.side === 'T' ? 'TR' : 'CT'}` : ''}`); det.append(sm);
+      const kDet = st.k;
       const fill = () => {
-        if (det.dataset.ok) return; det.dataset.ok = '1';
+        if (det.dataset.ok || !st.idx || st.k !== kDet || !det.isConnected) return; det.dataset.ok = '1';
         for (const ev of eventos(st, r)) {
           const b = el('button', 'rp15-ev ' + ev.tipo + (ev.eu ? ' eu' : '') + (s && s.r === ev.r && Math.abs(s.t - ev.t) < 0.01 ? ' on' : ''));
           b.append(el('span', 'rp15-et', rel(st, r, ev.t)), el('span', 'rp15-ex', ev.tx), el('span', 'rp15-es', ev.sub || ''));

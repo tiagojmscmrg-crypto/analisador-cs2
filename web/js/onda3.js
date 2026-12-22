@@ -327,6 +327,13 @@
     bar.hidden = false;
   }
 
+  // troca de partida, carregamento e erro: ações de fim de round, faixa de compra e cartão do jogador saem da tela
+  (window.rpLimpaExtras = window.rpLimpaExtras || []).push((st) => {
+    if (!st.x3) return;
+    if (st.x3.fim) { st.x3.fim.remove(); st.x3.fim = null; }
+    if (st.x3.cp) { st.x3.cp.hidden = true; st.x3.cp.replaceChildren(); } st.x3.compraKey = '';
+    if (st.x3.card) { if (st.x3.card.remove) st.x3.card.remove(); st.x3.card = null; }
+  });
   window.rpExtraRender = function (st, o, T) {
     try {
       if (!st || !st.D) return;
