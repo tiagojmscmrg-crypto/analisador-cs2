@@ -97,3 +97,21 @@ def monta(base):
     os.makedirs(os.path.join(base, 'demos'), exist_ok=True)
     _grava(os.path.join(pasta, 'config.json'), {'steam_id': EU, 'pasta_demos': os.path.join(base, 'demos')})
     return pasta
+
+
+def enriquece_coach(pasta, k=2):
+    """Coach completo na partida k (dados sintéticos): resumo dos dois rounds (faixa de fim) e três momentos com
+    etiqueta no mapa — dois abates identificáveis ("Você novo" só existe na partida 2) e um erro.
+    Usado pelos testes do Replay indisponível: sem isso a faixa, as etiquetas e os cartões do Coach nunca aparecem."""
+    p = os.path.join(pasta, 'rp', f'rp_{k}.json')
+    with open(p, encoding='utf-8') as fh:
+        d = json.load(fh)
+    T = d['tabelas']
+    T['replay_resumo']['v'] = [[1, 'True', 1, 0, 'ct_killed', 40.0, 'Round 1 da partida sintética 2'],
+                               [2, 'False', 1, 1, 't_killed', 60.0, 'Round 2 da partida sintética 2']]
+    # colunas: r, t, tipo, cat, titulo, texto, corrigir, delta, x, y, rotulo
+    T['replay_momentos']['v'] = [[1, 5.0, 'ok', 'abertura', 'Você novo abriu o round', 'Abate de abertura de Você novo.', '', 9, 300, 300, 'Abertura'],
+                                 [1, 6.0, 'ok', 'abertura', 'Você novo pegou o segundo', 'Segundo abate de Você novo.', '', 4, 320, 320, 'Dois abates'],
+                                 [1, 39.0, 'erro', 'pos', 'Morte sem troca', 'Ficou sem troca no fim do round.', 'Jogue perto de um aliado.', -12, 150, 850, 'Sem troca']]
+    _grava(p, d)
+    return p

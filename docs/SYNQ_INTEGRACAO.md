@@ -452,3 +452,63 @@ encontraram problemas de alta confiança, então não houve validação de achad
   caso; o caminho é escolher a partida no seletor do próprio Replay. Proposta: tratar `missing` (depois de a lista de
   partidas confirmar que o arquivo não existe) como erro "arquivo do Replay não encontrado". Também anterior: com eventos
   sem a coluna `arma` (só na fixture; a exportação real tem `arma`), o destaque do abate desenha o ícone da arma enorme.
+
+## 15. Replay indisponível: Coach, restos da partida anterior e arquivo ausente (revisão de 9d3d425)
+Autorizado depois da revisão independente de 9d3d425 (pacote SYNQ-Revisao-Replay-9d3d425). Os problemas foram reproduzidos
+antes da correção: `conferir.py` do pacote sobre as evidências da validação final dá 10 verificações falhando, e o teste
+novo dá 150 falhas no código de 9d3d425.
+
+**Causas**
+- **Coach:** o ramo de erro de `rpAtualiza` fazia `st.coachEl.replaceChildren()`. A interface do Coach (cabeçalho, "Ao vivo",
+  "Partida inteira" e a lista `st.coachLista`) é montada uma única vez por `rpCoachInit` (`coach.js`, `st.coachUI`). Depois
+  do erro, a lista ficava desligada da página e o aviso nunca saía.
+- **Faixa, ações e etiquetas:** a faixa de fim de round e as etiquetas (`st.banner` e `st.gTag`, de `coach.js`) e as ações
+  "Rever o round / Próximo round" (`st.x3.fim`, de `onda3.js`) só são atualizadas no desenho, que vira função vazia no erro.
+  A troca de partida (`st.trocar`) tinha a mesma lacuna durante o carregamento.
+- **Lances:** produzidos por `lances()` em `onda15.js`, que saía cedo com `st.idx` nulo e deixava a lista da partida
+  anterior. Os grupos de round (`<details>`) continuavam alcançáveis pelo teclado, e o preenchimento tardio de cada round
+  (no `toggle`) chamaria `st.idx.get` sem Replay.
+- **Arquivo ausente:** o shim de dados (`build/gerar_web.py` → `web/index.html`) marca `missing` depois que a resposta
+  chega: 404, corpo que não é JSON ou falha de rede. O Replay tratava `missing` como "carregando", e a tela ficava em
+  "Carregando a partida #k…" para sempre.
+- **Erro → carregando:** os controles desativados no erro eram reativados antes de verificar se havia dados.
+
+**Correções**
+- `replay3.js`:
+  - `rpLimpaPartida` é a limpeza única da partida mostrada, usada na troca, no carregamento e no erro. Ela limpa as camadas,
+    o feed, as colunas, as marcas, a faixa, as etiquetas, a lista do Coach, a chance de vitória, o seletor de rounds, a
+    curva e os extras registrados em `window.rpLimpaExtras`.
+  - `rpCoachAviso`: o Coach mantém a interface e mostra um aviso único, que sai na recuperação.
+  - `rpDesativa`: os controles só voltam com dados reproduzíveis.
+  - `missing` vira erro com o motivo da fonte ("Arquivo do Replay não encontrado" ou "arquivo do Replay ilegível (JSON
+    inválido)"), só depois que a resposta chega e a lista de partidas também já chegou. Não há prazo fixo.
+  - Durante o carregamento, o cabeçalho mostra a partida pedida com "CARREGANDO…".
+- `onda15.js`: `limpaLances` deixa a aba vazia com um aviso. O preenchimento tardio não roda sem Replay ou depois de uma
+  troca de partida. `rpErroTopo` aceita o rótulo e limpa os Lances.
+- `onda3.js`: registra a limpeza das ações de fim de round, da faixa de compra e do cartão do jogador.
+- `build/gerar_web.py` (shim): guarda o motivo do `missing` (`nao_encontrado`, `ilegivel`, `rede`). A mudança é só um campo a
+  mais: o comportamento das outras abas não muda.
+- Achados da revisão interna (Code Review), reproduzidos e corrigidos:
+  - `coach.css`: `.cs .rp2-cin[hidden]{display:none}`. A regra `display:flex` do Coach anulava o atributo `hidden`, então
+    os comandos e a lista continuavam na tela, por cima do aviso.
+  - `onda15.js` (`poeTimes`): os títulos das equipes também ficam ocultos enquanto a partida carrega (`!st.idx`). Antes,
+    um resize durante o carregamento trazia de volta os títulos da partida anterior.
+- Fontes do gerador sincronizadas: `replay3.js`, `onda15.js`, `onda3.js` e `coach.css`. `coach.js` não precisou mudar.
+
+**Teste permanente** `tests/test_synq_replay_erro.py` (incluído na CI), em 1366 e 390 px, com a fixture enriquecida por
+`synq_fixture.enriquece_coach` (resumo de round, três momentos com etiqueta, dois abates de "Você novo", nome que só existe
+na partida 2):
+- válida → recusada → válida e recusada como primeira abertura, três ciclos sem recarregar: mesmos cartões do Coach da
+  referência, um "Ao vivo" e um "Partida inteira" que alternam o modo, sem aviso residual, play ativo;
+- na recusa, nada de "Você novo" no HTML do Replay nem pelo teclado; faixa, ações, etiquetas e Lances ausentes. Conferido na
+  hora, após 2,5 s, após resize e após novo desenho. Seletor e Detalhes técnicos funcionam, e o play fica desativado;
+- faixa e etiqueta voltam só no fim do round de uma partida válida (e não no começo);
+- arquivo ausente: só "Carregando" enquanto a resposta está pendente, depois "Arquivo do Replay não encontrado", e continua
+  assim. JSON inválido gera erro com motivo próprio. Válido lento: carregando sem erro e com as ações desativadas, depois
+  válido. Uma resposta antiga atrasada não apaga o Replay válido;
+- renderização real, não só o atributo: na recusa e no carregamento o Coach tem `display:none` e não há títulos de equipe,
+  inclusive após resize; na recuperação os dois voltam.
+
+**Arquivos alterados:** `web/js/replay3.js`, `web/js/onda15.js`, `web/js/onda3.js`, `web/painel.css`, `web/index.html` (gerados),
+`build/gerar_web.py`, `tests/synq_fixture.py`, `tests/test_synq_replay_erro.py`, `.github/workflows/testes.yml` e este
+documento.
