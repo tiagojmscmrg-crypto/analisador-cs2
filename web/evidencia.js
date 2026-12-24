@@ -126,8 +126,10 @@
     const lim = [...(LIM[k] || [])]; if (andar) lim.push('Inclui Nuke (ou outro mapa de vários andares): dois jogadores podem estar "perto" no radar e em andares diferentes. Revise esses casos.');
     const EST = { longe: 'colega a mais de 15 m no plano', outro_nivel: 'perto no plano, mas em outro andar', sem_visao: 'perto e no mesmo nível, sem marca do assassino para você', tardia: 'perto e no mesmo nível, mas a primeira marca veio depois de 2 s (revisão)', indeterminado: 'leitura da marca incompleta (incerto)', so_plano: 'só a proximidade no plano é conhecida (partida aguardando reanálise)', sem_posicao: 'sem posição' };
     const motivos = {}; const conta = (m) => { motivos[m] = (motivos[m] || 0) + 1; };
-    for (const c of inc) conta(c.motivo || c.txt || 'sem dado');
-    for (const c of fora || []) conta(k === 'troca' && EST[c.estado] && c.motivo !== 'você já tinha morrido' ? EST[c.estado] : c.motivo);
+    // troca: motivos agregados por rótulo fixo (o texto de cada caso traz distância e tempos e fica na lista de casos)
+    const rotT = (c) => (c.estado === 'condicao' ? (c.vingada_sem_par ? 'o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)' : (c.trocada_por === 'aliado' ? 'trocada por outro aliado' : null)) : EST[c.estado]);
+    for (const c of inc) conta((k === 'troca' && rotT(c)) || c.motivo || c.txt || 'sem dado');
+    for (const c of fora || []) conta(k === 'troca' && rotT(c) && c.motivo !== 'você já tinha morrido' ? rotT(c) : c.motivo);
     const cats = [];
     if (k === 'troca') {
       const F = fora || []; const est = (e) => F.filter((c) => c.estado === e).length;

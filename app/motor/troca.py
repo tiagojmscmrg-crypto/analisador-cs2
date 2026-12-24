@@ -20,7 +20,7 @@ Leitura incompleta (máscara nula ou em formato inesperado, linha de vida ausent
 da do agressor) conserva a incerteza: "indeterminado", também fora da meta. Uma primeira marca depois de uma lacuna
 não prova que não houve marca antes; por isso, com lacuna antes do limite, marca posterior ao limite não vira "tardia".
 A leitura para no fim do round, na sua morte ou na do agressor; o fim da janela é o menor entre o fim do round e
-JANELA_S. Mortes fora de um round conhecido (pós-round, fim desconhecido) não geram linha.
+JANELA_S. Mortes fora do round (antes do fim do freeze, pós-round, fim desconhecido) não geram linha.
 """
 import math
 
@@ -222,8 +222,9 @@ def contexto(c):
         if not len(me) or not bool(me.is_alive.iloc[0]) or not len(v) or int(v.team_num.iloc[0]) != tm or (len(a) and int(a.team_num.iloc[0]) == tm):
             continue
         R0 = c.rnd(t)
-        if not R0 or R0.get('t1') is None or not (R0['t0'] - 15 * TR <= t <= R0['t1']):
-            continue   # pós-round ou round sem fim conhecido: fora (não penaliza)
+        if not R0 or R0.get('t1') is None or not (R0['t0'] <= t <= R0['t1']):
+            continue   # antes do fim do freeze (pós-round anterior), pós-round ou fim desconhecido: fora (não penaliza),
+            #            o mesmo recorte do pareamento oficial
         cand.append((t, d, me.iloc[0], v.iloc[0], a.iloc[0] if len(a) else None, R0))
 
     # marcação e vida de todos, de 0,125 s em 0,125 s até o fim da janela (ou do round)

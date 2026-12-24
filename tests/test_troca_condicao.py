@@ -130,6 +130,10 @@ ok(x and x['estado'] == 'condicao' and x['t_restante'] == 1.0, 'fim do round a +
 # pós-round e fim desconhecido: morte fora de qualquer round conhecido não gera linha (não penaliza)
 xs = roda([(T0, '3', '2')], marca_a_partir(0.0), rounds=[dict(r=1, t0=0, t1=T0 - 64)])
 ok(xs == [], 'morte do colega no pós-round: sem linha (fora da meta)')
+# pós-round do round 1 caindo nos 15 s antes do fim do freeze do round 2 (freeze curto): sem linha
+R3 = [dict(r=1, t0=0, t1=T0 - 64), dict(r=2, t0=T0 + 576, t1=64 * 200)]
+xs = roda([(T0, '3', '2'), (T0 + 64, '1', '3')], marca_a_partir(0.0), rounds=R3)
+ok(xs == [], 'morte antes do fim do freeze do round seguinte: sem linha (não vira "sem troca")', xs and [(x['r'], x['t'], x['estado']) for x in xs])
 
 # ---------------------------------------------------------------- pareamento oficial (app/estat/trocas.py)
 # o mesmo agressor elimina dois aliados e é eliminado uma vez por você → só a mais recente
