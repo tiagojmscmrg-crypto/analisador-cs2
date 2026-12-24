@@ -8,4 +8,5 @@ CORRECOES = 3
 DEB = 8
 # versão de cada parte lida da demo para as telas de partida. Quando só uma parte muda, aumente só ela:
 # a atualização relê a demo apenas para essa parte e mantém as outras como estavam (bem mais rápido)
-PARTES_V = dict(placar=2, economia=1, granadas=2, mira=1, duelos=1, spray=1, trocas=1, visao=1)
+# trocas=2: regra 2 da condição de troca (pareamento oficial, marca até 2 s experimental, incerteza, fim do round)
+PARTES_V = dict(placar=2, economia=1, granadas=2, mira=1, duelos=1, spray=1, trocas=2, visao=1)

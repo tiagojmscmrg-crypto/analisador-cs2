@@ -1,0 +1,220 @@
+"""Motor de condição de troca (app/motor/troca.py) com parser falso: marcação, incerteza, fim do round, pareamento
+oficial e textos. Sem demos nem dados pessoais.
+
+    python tests/test_troca_condicao.py
+"""
+import os
+import sys
+from types import SimpleNamespace
+
+import pandas as pd
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, RAIZ)
+from app.motor import troca as TC  # noqa: E402
+
+FALHAS = []
+TR = 64
+U = 39.37
+
+
+class Linha(dict):
+    def __missing__(self, k):   # campo ausente (versão antiga do motor) vale None: a verificação falha sem interromper
+        return None
+
+
+def tenta(f):
+    try:
+        return f()
+    except Exception as e:  # noqa: BLE001
+        return f'{type(e).__name__}: {e}'
+
+
+def ok(cond, nome, extra=''):
+    print(('OK   ' if cond else 'FALHA') + ' ' + nome + (f'  [{extra}]' if extra and not cond else ''))
+    if not cond:
+        FALHAS.append(nome)
+
+
+class Demo:
+    """jog: sid -> (x_m, y_m, z_m, time). mortes: [(tick, matador, vítima)]. marca(tick, sid_visto) -> lista | None.
+    sem_linha(tick, sid) -> True para omitir a linha do jogador nesse tick (lacuna de leitura)."""
+
+    def __init__(s, jog, mortes, marca, sem_linha=None, vivo_nulo=None):
+        s.jog, s.mortes, s.marca = jog, mortes, marca
+        s.sem_linha = sem_linha or (lambda tk, sid: False)
+        s.vivo_nulo = vivo_nulo or (lambda tk, sid: False)
+
+    def morto_em(s, sid):
+        return min((t for t, a, v in s.mortes if v == sid), default=None)
+
+    def parse_event(s, ev):
+        return pd.DataFrame([dict(tick=t, attacker_steamid=a, user_steamid=v, user_name='n' + v, attacker_name='n' + str(a))
+                             for t, a, v in s.mortes])
+
+    def parse_ticks(s, cols, ticks):
+        rows = []
+        for tk in ticks:
+            for sid, (x, y, z, tm) in s.jog.items():
+                if s.sem_linha(tk, sid):
+                    continue
+                m = s.morto_em(sid)
+                vivo = None if s.vivo_nulo(tk, sid) else not (m is not None and tk >= m)
+                r = dict(tick=tk, steamid=sid, is_alive=vivo)
+                if 'X' in cols:
+                    r.update(X=x * U, Y=y * U, Z=z * U, team_num=tm, name='n' + sid)
+                else:
+                    r['CCSPlayerPawn.m_bSpottedByMask'] = s.marca(tk, sid)
+                rows.append(r)
+        return pd.DataFrame(rows)
+
+
+# você = '1' (time 2), colegas '2' e '4' (time 2), adversários '3' e '5' (time 3)
+JOG = {'1': (0, 0, 0, 2), '2': (1, 0, 0, 2), '4': (2, 0, 0, 2), '3': (3, 0, 0, 3), '5': (4, 0, 0, 3)}
+T0 = 640   # morte do colega: 10 s depois do início do round
+
+
+def roda(mortes, marca, jog=JOG, rounds=None, **kw):
+    rounds = rounds or [dict(r=1, t0=0, t1=64 * 120)]
+    rnd = lambda t, antes=15: next((x for x in rounds if x['t0'] - antes * TR <= t <= x['t1']), None)  # noqa: E731
+    c = SimpleNamespace(p=Demo(jog, mortes, marca, **kw), ME='1', k=7, rnd=rnd, R=rounds)
+    return [Linha(x) for x in TC.contexto(c)['trocas_ctx']]
+
+
+def marca_a_partir(seg, visto='3'):
+    return lambda tk, sid: (['1'] if tk >= T0 + round(seg * TR) else []) if sid == visto else []
+
+
+def um(xs, colega='n2'):
+    xs = [x for x in xs if x['colega'] == colega]
+    return xs[0] if len(xs) == 1 else None
+
+
+# ---------------------------------------------------------------- limite experimental de 2 s
+ok(getattr(TC, 'LIMITE_MARCA_S', None) == 2.0, 'limite experimental da primeira marca = 2,000 s')
+for seg, esperado in ((0.0, 'condicao'), (1.875, 'condicao'), (2.0, 'condicao'), (2.125, 'tardia'), (4.875, 'tardia')):
+    x = um(roda([(T0, '3', '2')], marca_a_partir(seg)))
+    ok(x and x['estado'] == esperado and x['t_viu'] == seg, f'primeira marca a +{seg:.3f} s → {esperado}', x and (x['estado'], x['t_viu']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(4.875)))
+ok(x and x['t_restante'] == 0.125, 'tempo restante após marca a 4,875 s = 0,125 s', x and x['t_restante'])
+x = um(roda([(T0, '3', '2')], marca_a_partir(1.0)))
+ok(x and x['t_restante'] == 4.0, 'tempo restante após marca a 1 s = 4 s', x and x['t_restante'])
+
+# ---------------------------------------------------------------- os quatro casos da 02B
+# tardia: marca só a +2 s (tick 768) — antes virava "condição" e "você viu o assassino"
+x = um(roda([(T0, '3', '2')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 128 else []))
+ok(x and x['estado'] == 'condicao' and x['t_viu'] == 2.0, 'marca exatamente a +2,000 s continua condição (limite inclusivo)')
+x = um(roda([(T0, '3', '2')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 136 else []))
+ok(x and x['estado'] == 'tardia', 'marca só a +2,125 s é tardia (revisão, fora da meta)', x and x['estado'])
+# máscara nula: valor desconhecido, não "não viu"
+x = um(roda([(T0, '3', '2')], lambda tk, sid: None if sid == '3' else []))
+ok(x and x['estado'] == 'indeterminado' and x['viu'] is None, 'máscara nula → indeterminado (não "sem visão")', x and (x['estado'], x['viu']))
+x = um(roda([(T0, '3', '2')], lambda tk, sid: 'texto' if sid == '3' else []))
+ok(x and x['estado'] == 'indeterminado', 'máscara em formato inesperado → indeterminado', x and x['estado'])
+x = um(roda([(T0, '3', '2')], lambda tk, sid: []))
+ok(x and x['estado'] == 'sem_visao' and x['viu'] is False, 'lista vazia em todas as amostras → sem marca (cobertura completa)', x and x['estado'])
+# vida ausente: linha do dono ausente no tick da marca → desconhecido
+x = um(roda([(T0, '3', '2')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 128 else [], sem_linha=lambda tk, sid: sid == '1' and tk == T0 + 128))
+ok(x and x['estado'] == 'indeterminado' and x['t_viu'] is None, 'sem a linha de vida do dono na única marca → indeterminado', x and (x['estado'], x['t_viu']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(1.0), vivo_nulo=lambda tk, sid: sid == '3' and tk < T0 + 64))
+ok(x and x['estado'] == 'condicao' and x['t_lacuna'] == 0.0 and x['n_desconhecidas'] == 8, 'vida do agressor desconhecida antes da marca a 1 s: lacuna registrada; a primeira marca real é ≤ 1 s → condição', x and (x['estado'], x['t_lacuna'], x['n_desconhecidas']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(3.0), vivo_nulo=lambda tk, sid: sid == '3' and tk < T0 + 64))
+ok(x and x['estado'] == 'indeterminado', 'vida do agressor desconhecida antes do limite e marca a 3 s → indeterminado', x and x['estado'])
+# novo round: o round 1 termina a +1 s; marca e troca no round seguinte não contam
+R2 = [dict(r=1, t0=0, t1=T0 + 64), dict(r=2, t0=T0 + 64 + 1, t1=64 * 200)]
+x = um(roda([(T0, '3', '2'), (T0 + 128, '1', '3')], lambda tk, sid: ['1'] if sid == '3' and tk >= T0 + 128 else [], rounds=R2))
+ok(x and not x['trocou'] and not x['trocada'], 'novo round: troca depois do fim do round não conta', x and (x['trocou'], x['trocada']))
+ok(x and x['estado'] == 'sem_visao' and x['t_leitura'] == 1.0 and x['parada'] == 'fim_round', 'novo round: leitura para no fim do round (1 s), sem marca', x and (x['estado'], x['t_leitura'], x['parada']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(0.5), rounds=[dict(r=1, t0=0, t1=T0 + 96)]))
+ok(x and x['estado'] == 'condicao' and x['t_restante'] == 1.0, 'fim do round a +1,5 s: tempo restante limitado ao fim (1,0 s)', x and x['t_restante'])
+# pós-round e fim desconhecido: morte fora de qualquer round conhecido não gera linha (não penaliza)
+xs = roda([(T0, '3', '2')], marca_a_partir(0.0), rounds=[dict(r=1, t0=0, t1=T0 - 64)])
+ok(xs == [], 'morte do colega no pós-round: sem linha (fora da meta)')
+
+# ---------------------------------------------------------------- pareamento oficial (app/estat/trocas.py)
+# o mesmo agressor elimina dois aliados e é eliminado uma vez por você → só a mais recente
+xs = roda([(T0, '3', '2'), (T0 + 32, '3', '4'), (T0 + 96, '1', '3')], marca_a_partir(0.0))
+a, b = um(xs, 'n2'), um(xs, 'n4')
+ok(b and b['trocou'] and b['trocada_por'] == 'voce' and b['t_troca'] == 1.0, 'mesmo agressor: a morte mais recente é a trocada por você', b and (b['trocou'], b['t_troca']))
+ok(a and not a['trocou'] and a['vingada_sem_par'] and not a['trocada'], 'mesmo agressor: a anterior fica vingada sem par (fora da penalização)', a and (a['trocou'], a['vingada_sem_par']))
+# troca feita por outro aliado: separada da sua
+x = um(roda([(T0, '3', '2'), (T0 + 64, '4', '3')], marca_a_partir(0.0)))
+ok(x and x['trocada'] and x['trocada_por'] == 'aliado' and not x['trocou'] and x['dt_troca'] == 1.0, 'troca por outro aliado: trocada, mas não por você', x and (x['trocada'], x['trocada_por'], x['trocou']))
+# cadeia: o aliado 4 troca o 2 e morre para o 5; você troca o 4
+xs = roda([(T0, '3', '2'), (T0 + 64, '4', '3'), (T0 + 128, '5', '4'), (T0 + 192, '1', '5')], lambda tk, sid: ['1'])
+a, b = um(xs, 'n2'), um(xs, 'n4')
+ok(a and a['trocada_por'] == 'aliado' and b and b['trocada_por'] == 'voce' and b['t_troca'] == 1.0, 'cadeia: a eliminação do 3 é troca do 2; você troca o 4', (a and a['trocada_por'], b and b['trocada_por']))
+# troca no limite de 5 s (320 ticks) vale; 321 não
+x = um(roda([(T0, '3', '2'), (T0 + 320, '1', '3')], marca_a_partir(0.0)))
+ok(x and x['trocou'] and x['t_troca'] == 5.0, 'troca a 320 ticks (5,000 s) vale')
+x = um(roda([(T0, '3', '2'), (T0 + 321, '1', '3')], marca_a_partir(0.0)))
+ok(x and not x['trocou'], 'troca a 321 ticks não vale')
+
+# ---------------------------------------------------------------- lacunas e ordem
+lac = lambda ini, fim: (lambda tk, sid: sid == '3' and T0 + ini * TR <= tk <= T0 + fim * TR)  # noqa: E731
+x = um(roda([(T0, '3', '2')], marca_a_partir(3.0), sem_linha=lac(1.0, 1.5)))
+ok(x and x['estado'] == 'indeterminado' and x['t_lacuna'] == 1.0, 'lacuna antes do limite e marca a 3 s → indeterminado (podia haver marca antes)', x and (x['estado'], x['t_lacuna']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(3.0), sem_linha=lac(2.5, 2.75)))
+ok(x and x['estado'] == 'tardia', 'lacuna só depois do limite e marca a 3 s → tardia', x and x['estado'])
+x = um(roda([(T0, '3', '2')], marca_a_partir(1.5), sem_linha=lac(0.5, 1.0)))
+ok(x and x['estado'] == 'condicao' and x['t_viu'] == 1.5, 'lacuna e marca a 1,5 s → condição (a primeira real é ainda mais cedo)', x and x['estado'])
+x = um(roda([(T0, '3', '2')], lambda tk, sid: [], sem_linha=lac(4.0, 4.0)))
+ok(x and x['estado'] == 'indeterminado', 'sem marca com uma lacuna → indeterminado (não "sem visão")', x and x['estado'])
+# marcação no mesmo tick da sua morte: ordem não comprovada
+x = um(roda([(T0, '3', '2'), (T0 + 64, '5', '1')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 64 else []))
+ok(x and x['estado'] == 'indeterminado' and x['parada'] == 'ordem_incerta', 'marca no mesmo tick da sua morte → indeterminado', x and (x['estado'], x['parada']))
+# você morre a +1 s sem marca: leitura completa até a morte → sem marca
+x = um(roda([(T0, '3', '2'), (T0 + 64, '5', '1')], lambda tk, sid: []))
+ok(x and x['estado'] == 'sem_visao' and x['parada'] == 'sua_morte' and x['t_leitura'] == 1.0, 'você morre a +1 s sem marca → sem visão, leitura até a morte', x and (x['estado'], x['parada'], x['t_leitura']))
+# agressor eliminado por outro aliado a +1 s: leitura para; marca depois disso não conta
+x = um(roda([(T0, '3', '2'), (T0 + 64, '4', '3')], lambda tk, sid: ['1'] if sid == '3' and tk >= T0 + 96 else []))
+ok(x and x['estado'] == 'sem_visao' and x['parada'] == 'morte_assassino', 'agressor morto a +1 s: marca posterior não é lida', x and (x['estado'], x['parada']))
+
+# ---------------------------------------------------------------- fatos, altura do agressor, vínculo, textos
+J6 = dict(JOG, **{'3': (3, 0, 6, 3)})
+x = um(roda([(T0, '3', '2')], marca_a_partir(0.5), jog=J6))
+ok(x and x['estado'] == 'condicao' and x['dz_ass'] == -6.0, 'agressor 6 m acima: registrado como fato, sem filtro automático', x and (x['estado'], x['dz_ass']))
+x = um(roda([(T0, '3', '2')], lambda tk, sid: []))
+ok(x and x['regra'] == 2 and x['tick'] == T0 and x['colega_id'] == '2' and x['assassino_id'] == '3' and x['observador'] == 'voce',
+   'linha vinculada à partida, round, morte (tick), observador e agressor', x and {k: x.get(k) for k in ('regra', 'tick', 'colega_id', 'assassino_id', 'observador')})
+ok(x and x['n_amostras'] == 41 and x['n_desconhecidas'] == 0 and x['janela_s'] == 5.0 and x['limite_marca_s'] == 2.0, 'cobertura registrada (41 amostras de 0,125 s, de 0 a 5 s)', x and (x['n_amostras'], x['n_desconhecidas']))
+ok(x and x['parada'] == 'janela' and x['t_leitura'] == 5.0, 'sem marca: leitura até o fim da janela (5 s)', x and (x['parada'], x['t_leitura']))
+todos = roda([(T0, '3', '2')], marca_a_partir(0.5)) + roda([(T0, '3', '2')], marca_a_partir(3.0)) + roda([(T0, '3', '2')], lambda tk, sid: None)
+ok(bool(todos) and all('você viu' not in x['motivo'] and 'erro' not in x['motivo'] for x in todos), 'textos sem "você viu" nem "erro"', [x['motivo'] for x in todos])
+ok(bool(todos) and all('marca' in x['motivo'] for x in todos), 'textos falam de marca do jogo', [x['motivo'] for x in todos])
+# identificador 0 (bot) como agressor
+JB = {'1': (0, 0, 0, 2), '2': (1, 0, 0, 2), '0': (3, 0, 0, 3), '9': (4, 0, 0, 3)}
+xs = roda([(T0, '0', '2')], lambda tk, sid: ['1'], jog=JB)
+ok(all(x['estado'] in ('condicao', 'indeterminado') for x in xs), 'agressor com id 0 (bot único) é lido normalmente', [x['estado'] for x in xs])
+
+# ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
+from app import estudo  # noqa: E402
+import tempfile  # noqa: E402
+
+def meta(linhas, deb_atual=True):
+    D = lambda nome: linhas if nome == 'trocas_ctx' else []   # noqa: E731
+    with tempfile.TemporaryDirectory() as pasta:
+        return estudo.oportunidades(D, [dict(partida=7, deb_atual=deb_atual)], pasta)
+
+L = lambda xs: [dict(x) for x in xs]   # noqa: E731
+st = {x['t_viu'] if x['t_viu'] is not None else x['estado']: x['status'] for x in meta(L(
+    roda([(T0, '3', '2')], marca_a_partir(1.0)) + roda([(T0, '3', '2')], marca_a_partir(3.0)) + roda([(T0, '3', '2')], lambda tk, sid: None)))}
+ok(st == {1.0: 'erro', 3.0: 'fora', 'indeterminado': 'inconc'}, 'meta: condição sem troca conta; tardia fora (revisão); indeterminado fora (incerto)', st)
+m = meta(L(roda([(T0, '3', '2'), (T0 + 32, '3', '4'), (T0 + 96, '1', '3')], marca_a_partir(0.0))))
+ok(sorted((x['colega'], x['status']) for x in m) == [('n2', 'fora'), ('n4', 'ok')], 'meta: vingada sem par fica fora; a trocada por você conta como acerto', m and [(x['colega'], x['status']) for x in m])
+m = meta(L(roda([(T0, '3', '2'), (T0 + 64, '4', '3')], marca_a_partir(0.0))))
+ok(m and m[0]['status'] == 'fora' and 'outro aliado' in m[0]['motivo'], 'meta: trocada por outro aliado fica fora da penalização', m and m[0]['motivo'])
+m = meta(L(roda([(T0, '3', '2'), (T0 + 128, '1', '3')], marca_a_partir(3.0))))
+ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após marca tardia é preservada (trocou) e fica fora da meta', m and (m[0]['status'], m[0]['trocou']))
+ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
+antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
+ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+ok(meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))), deb_atual=False) == [], 'meta: partida com a parte "trocas" desatualizada fica pendente')
+
+# ---------------------------------------------------------------- compatibilidade
+ok(TC.classifica(2.9, 0.0, True)[0] == 'condicao' and TC.classifica(12.0, 0.4, False)[0] == 'sem_visao', 'classifica(d, dz, viu) compatível')
+ok(tenta(lambda: TC.classifica(2.9, 0.0, True, 'tardia')[0] == 'tardia' and TC.classifica(2.9, 0.0, None, 'indeterminada')[0] == 'indeterminado') is True, 'classifica com a categoria da marca')
+ok(tenta(lambda: TC.classifica(20.0, 0.0, True, 'tardia')[0] == 'longe' and TC.classifica(5.0, 4.0, None, 'indeterminada')[0] == 'outro_nivel') is True, 'longe e outro andar têm precedência')
+
+print(f'\n{len(FALHAS)} falha(s)')
+sys.exit(1 if FALHAS else 0)

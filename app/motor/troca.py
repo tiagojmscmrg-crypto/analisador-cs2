@@ -1,116 +1,280 @@
-"""Condição de troca: quando dá para dizer que você podia trocar a morte de um colega.
+"""Condição de troca: quando a demo mostra que você podia ter trocado a morte de um colega (regra 2).
 
-Distância no plano (radar) sozinha não basta: dois jogadores a 8 m no radar podem estar em andares diferentes
-(Nuke) ou separados por parede. Por isso a regra tem três degraus, e cada um diz o que já foi conferido:
-  1. proximidade no plano: você vivo a até PERTO_M do colega no instante da morte dele;
-  2. mesmo nível: diferença de altura até NIVEL_M entre você e o colega (posição Z da demo);
-  3. visão do assassino: o próprio jogo marcou o assassino como visto por você (m_bSpottedByMask,
-     o mesmo sinal que acende o inimigo no radar do jogo) entre a morte e JANELA_S segundos depois.
-Só há "condição de troca" com os três. Sem Z ou sem a marcação de visão (partida analisada antes desta regra),
-a situação fica "só proximidade no plano": aparece com a distância observada e o que falta, e não entra no
-denominador da meta.
+Fatos, cálculo e hipótese ficam separados em cada linha:
+  - evento: partida, round, tick da morte, colega, agressor (identidade e nome);
+  - troca (regra oficial de app/estat/trocas.py, a mesma do placar): se a morte foi trocada por alguém do time,
+    se foi por você, o tempo e se ficou "vingada sem par" (o agressor caiu, mas a troca ficou com uma morte mais recente);
+  - posição no instante anterior à morte: distância e diferença de altura até a vítima e até o agressor (só fatos;
+    a altura do agressor não filtra nada);
+  - marcação: o próprio jogo marcou o agressor como visto por você (m_bSpottedByMask, o sinal que acende o inimigo
+    no radar), lida de 0,125 s em 0,125 s a partir da morte, com a cobertura da leitura.
+
+A marcação não prova percepção, tiro possível nem culpa: é o registro de radar do jogo.
+
+Degraus da condição:
+  1. proximidade no plano: você vivo a até PERTO_M do colega;
+  2. mesmo nível: diferença de altura até NIVEL_M entre você e o colega;
+  3. primeira marca do agressor para você até LIMITE_MARCA_S (inclusive) — limite EXPERIMENTAL, a validar.
+Primeira marca depois do limite = "tardia": vai para revisão e fica fora da meta (numerador e denominador).
+Leitura incompleta (máscara nula ou em formato inesperado, linha de vida ausente, marca no mesmo tick da sua morte ou
+da do agressor) conserva a incerteza: "indeterminado", também fora da meta. Uma primeira marca depois de uma lacuna
+não prova que não houve marca antes; por isso, com lacuna antes do limite, marca posterior ao limite não vira "tardia".
+A leitura para no fim do round, na sua morte ou na do agressor; o fim da janela é o menor entre o fim do round e
+JANELA_S. Mortes fora de um round conhecido (pós-round, fim desconhecido) não geram linha.
 """
 import math
 
 UNID_M = 39.37      # unidades do jogo por metro (usado no resto do programa)
 PERTO_M = 15.0
 NIVEL_M = 2.5       # um lance de escada; andares da Nuke ficam a 4–9 m
-JANELA_S = 5.0
-
-
-def classifica(d_plano, dz, viu):
-    """d_plano e dz em metros (dz pode ser None); viu: True/False/None (None = sem o dado).
-    Devolve (estado, motivo). estado: 'longe' | 'outro_nivel' | 'sem_visao' | 'condicao' | 'so_plano'."""
-    if d_plano is None:
-        return 'sem_posicao', 'sem a posição de um dos dois'
-    if d_plano > PERTO_M:
-        return 'longe', f'colega a {d_plano:.0f} m no plano (mais de {PERTO_M:.0f} m)'
-    if dz is None or viu is None:
-        falta = ' e '.join(x for x, f in (('a altura (andar)', dz is None), ('se você chegou a ver o assassino', viu is None)) if f)
-        return 'so_plano', f'colega a {d_plano:.0f} m no plano; falta conferir {falta}'
-    if abs(dz) > NIVEL_M:
-        return 'outro_nivel', f'colega a {d_plano:.0f} m no plano, mas {_v(abs(dz))} m {"abaixo" if dz > 0 else "acima"} de você (outro andar)'
-    if not viu:
-        return 'sem_visao', f'colega a {d_plano:.0f} m e no mesmo nível, mas o jogo não marcou o assassino como visto por você em {JANELA_S:.0f} s'
-    return 'condicao', f'colega a {d_plano:.0f} m, mesmo nível, e você viu o assassino'
+JANELA_S = 5.0      # janela de troca da regra oficial (app/estat/trocas.JANELA_PADRAO)
+LIMITE_MARCA_S = 2.0   # EXPERIMENTAL: primeira marca até este tempo (inclusive) para contar como condição
+PASSO_TK = 8        # 0,125 s
+TR = 64
+REGRA = 2
 
 
 def _v(x):
     return f'{x:.1f}'.replace('.', ',')
 
 
+def _s(x):
+    return (f'{x:.3f}'.rstrip('0').rstrip('.') if x is not None else '?').replace('.', ',')
+
+
+def classifica(d_plano, dz, viu, marca=None):
+    """d_plano e dz em metros (dz pode ser None); viu: True/False/None (None = sem o dado).
+    marca (opcional): 'precoce' | 'tardia' | 'indeterminada' | 'sem_marca' — categoria da primeira marca.
+    Devolve (estado, motivo). estado: 'sem_posicao' | 'longe' | 'outro_nivel' | 'so_plano' | 'indeterminado' |
+    'tardia' | 'sem_visao' | 'condicao'."""
+    if d_plano is None:
+        return 'sem_posicao', 'sem a posição de um dos dois'
+    if d_plano > PERTO_M:
+        return 'longe', f'colega a {d_plano:.0f} m no plano (mais de {PERTO_M:.0f} m)'
+    if dz is not None and abs(dz) > NIVEL_M:
+        return 'outro_nivel', f'colega a {d_plano:.0f} m no plano, mas {_v(abs(dz))} m {"abaixo" if dz > 0 else "acima"} de você (outro andar)'
+    if marca == 'indeterminada' and dz is not None:
+        return 'indeterminado', f'colega a {d_plano:.0f} m e no mesmo nível; a leitura da marca do jogo ficou incompleta'
+    if dz is None or viu is None:
+        falta = ' e '.join(x for x, f in (('a altura (andar)', dz is None), ('a marca do assassino pelo jogo', viu is None)) if f)
+        return 'so_plano', f'colega a {d_plano:.0f} m no plano; falta conferir {falta}'
+    if marca == 'tardia':
+        return 'tardia', f'colega a {d_plano:.0f} m e no mesmo nível; primeira marca do assassino depois de {_s(LIMITE_MARCA_S)} s'
+    if not viu:
+        return 'sem_visao', f'colega a {d_plano:.0f} m e no mesmo nível, sem marca do assassino para você nas amostras lidas'
+    return 'condicao', f'colega a {d_plano:.0f} m e no mesmo nível; marca do assassino para você até {_s(LIMITE_MARCA_S)} s'
+
+
+def categoria(t_viu, t_lacuna, limite=LIMITE_MARCA_S):
+    """Categoria da primeira marca para um limite (s). t_viu: primeira marca utilizável (s) ou None;
+    t_lacuna: primeira amostra desconhecida (s) ou None. Usada também na comparação de limites."""
+    if t_viu is not None:
+        if t_viu <= limite:
+            return 'precoce'            # com lacuna antes, a primeira marca real é ainda mais cedo
+        if t_lacuna is not None and t_lacuna <= limite:
+            return 'indeterminada'      # podia haver marca antes do limite na lacuna
+        return 'tardia'
+    return 'indeterminada' if t_lacuna is not None else 'sem_marca'
+
+
+def _bool3(x):
+    if x is None:
+        return None
+    try:
+        if isinstance(x, float) and math.isnan(x):
+            return None
+    except TypeError:
+        return None
+    if isinstance(x, (bool, int)) or type(x).__name__ in ('bool_', 'bool'):
+        return bool(x)
+    return None
+
+
+def _marca(mask, me):
+    """True/False se a máscara é uma lista de identidades (contrato do demoparser2 0.42.2); None se desconhecida."""
+    if mask is None:
+        return None
+    if isinstance(mask, str) or not hasattr(mask, '__iter__'):
+        return None
+    try:
+        return me in [str(x) for x in mask]
+    except TypeError:
+        return None
+
+
+def _vazio(s):
+    return s in ('', 'nan', 'None', 'NaN', None)
+
+
+def leitura(t, a, ME, fim_tk, mortes_tk, vis):
+    """Amostras da marcação depois da morte (tick t) do colega, para o agressor `a` visto por ME.
+    fim_tk: menor entre o fim do round e t + janela. mortes_tk: {sid: primeiro tick de morte >= t} de ME e de `a`.
+    vis: {(tick, sid): (marca True/False/None, vivo True/False/None)}. Devolve o resumo da cobertura:
+    t_viu (primeira marca utilizável), t_lacuna (primeira amostra desconhecida), n_amostras, n_desconhecidas,
+    parada ('marca' | 'janela' | 'fim_round' | 'sua_morte' | 'morte_assassino' | 'ordem_incerta') e t_leitura."""
+    m_eu, m_a = mortes_tk.get(ME), mortes_tk.get(a)
+    stop = min([x for x in (m_eu, m_a) if x is not None], default=None)
+    quem = lambda: 'sua_morte' if stop == m_eu else 'morte_assassino'  # noqa: E731
+    n = n_desc = 0
+    t_viu = t_lacuna = None
+    t_leitura = 0.0
+    parada = 'fim_round' if fim_tk < t + int(round(JANELA_S * TR)) else 'janela'
+    for i in range(0, int(round(JANELA_S * TR)) + 1, PASSO_TK):
+        tk = t + i
+        if tk > fim_tk:
+            break
+        if stop is not None and tk > stop:
+            parada = quem()
+            break
+        ag = vis.get((tk, a))
+        eu = vis.get((tk, ME))
+        mk = ag[0] if ag else None
+        if stop is not None and tk == stop:
+            # amostra no mesmo tick de uma eliminação pertinente (sua ou do agressor): a ordem não está provada
+            n += 1
+            t_leitura = i / TR
+            if mk is not False:
+                n_desc += 1
+                t_lacuna = i / TR if t_lacuna is None else t_lacuna
+                parada = 'ordem_incerta' if mk else quem()
+            else:
+                parada = quem()
+            break
+        vivo_eu = eu[1] if eu else None
+        vivo_a = ag[1] if ag else None
+        if vivo_eu is False or vivo_a is False:
+            parada = 'sua_morte' if vivo_eu is False else 'morte_assassino'
+            break
+        n += 1
+        t_leitura = i / TR
+        if vivo_eu is None or vivo_a is None or mk is None:
+            n_desc += 1
+            if t_lacuna is None:
+                t_lacuna = i / TR
+        elif mk:
+            t_viu = i / TR
+            parada = 'marca'
+            break
+    return dict(t_viu=t_viu, t_lacuna=t_lacuna, n_amostras=n, n_desconhecidas=n_desc, parada=parada, t_leitura=round(t_leitura, 3))
+
+
 def contexto(c):
-    """Para cada morte de colega com você vivo: distâncias com altura, visão do assassino e se você trocou."""
-    import pandas as pd
+    """Para cada morte de colega com você vivo: troca (regra oficial), posição com altura e marcação do agressor."""
+    from ..estat import trocas as TO
     p, ME = c.p, c.ME
-    TR = 64
+    jan_tk = int(round(JANELA_S * TR))
     de = p.parse_event('player_death')
     if not len(de):
         return dict(trocas_ctx=[])
+    de = de.reset_index(drop=True)
     de['a'] = de.attacker_steamid.astype(str)
     de['u'] = de.user_steamid.astype(str)
     if 'is_warmup_period' in de:
         de = de[~de.is_warmup_period.astype(bool)]
-    tks = sorted(int(t) for t in de.tick)
+    de = de.assign(ordem_ev=range(len(de))).sort_values(['tick', 'ordem_ev'], kind='stable')
+    tks = sorted({int(t) for t in de.tick})
     base = p.parse_ticks(['X', 'Y', 'Z', 'team_num', 'is_alive', 'name'], ticks=[t - 1 for t in tks])
     base['steamid'] = base.steamid.astype(str)
+    por_tick = {int(tk): g for tk, g in base.groupby('tick')}
+    time_em = {(int(tk), sid): (None if tm != tm else int(tm)) for tk, sid, tm in zip(base.tick, base.steamid, base.team_num)}
+    rep = base.groupby(['tick', 'steamid']).size()
+    repetido = {(int(tk), sid) for (tk, sid), n in rep.items() if n > 1}   # mesma identidade em dois jogadores (ex.: bots 0)
     eu = base[base.steamid == ME]
     meu_tm = {int(t) + 1: int(tm) for t, tm in zip(eu.tick, eu.team_num)}
+
+    # pareamento oficial por round: só eliminações dentro do round (t0 ≤ tick ≤ fim), na ordem dos eventos
+    rounds = {}
+    for d in de.itertuples():
+        R = c.rnd(int(d.tick))
+        if R and R.get('t1') is not None and R['t0'] <= int(d.tick) <= R['t1']:
+            rounds.setdefault(R['r'], []).append(d)
+    oficial = {}   # índice da morte (_ordem) -> dict(trocada, por_voce, dt, vingada_sem_par)
+    for r, ds in rounds.items():
+        ms = []
+        for d in ds:
+            t1 = int(d.tick) - 1
+            a_ = None if _vazio(d.a) else d.a
+            amb = (t1, d.a) in repetido or (t1, d.u) in repetido
+            ms.append(dict(t=int(d.tick) / TR, a=a_, v=d.u, ta=time_em.get((t1, d.a)), tv=time_em.get((t1, d.u)), ambigua=amb, _o=d.ordem_ev))
+        cl = TO.classifica(ms, JANELA_S)
+        for m in cl:
+            info = dict(trocada=bool(m['trade_death']), por_voce=False, dt=m['dt'] if m['trade_death'] else None,
+                        vingada_sem_par=bool(m['vingada_sem_par']))
+            if m['trade_death'] and m['par'] is not None:
+                info['por_voce'] = cl[m['par']]['a'] == ME
+            oficial[m['_o']] = info
+
     cand = []
     for d in de.itertuples():
         t = int(d.tick)
         tm = meu_tm.get(t)
-        if tm is None or d.u == ME or d.a in ('', 'nan', 'None', ME):
+        if tm is None or d.u == ME or _vazio(d.a) or d.a == ME:
             continue
-        g = base[base.tick == t - 1]
+        g = por_tick.get(t - 1)
+        if g is None:
+            continue
         me, v, a = g[g.steamid == ME], g[g.steamid == d.u], g[g.steamid == d.a]
         if not len(me) or not bool(me.is_alive.iloc[0]) or not len(v) or int(v.team_num.iloc[0]) != tm or (len(a) and int(a.team_num.iloc[0]) == tm):
             continue
-        cand.append((t, d, me.iloc[0], v.iloc[0], a.iloc[0] if len(a) else None))
-    # visão: máscara de "visto por" do assassino, de 0,125 s em 0,125 s, nos 5 s depois da morte
-    jan = sorted({t + i for t, *_ in cand for i in range(0, int(JANELA_S * TR) + 1, 8)})
+        R0 = c.rnd(t)
+        if not R0 or R0.get('t1') is None or not (R0['t0'] - 15 * TR <= t <= R0['t1']):
+            continue   # pós-round ou round sem fim conhecido: fora (não penaliza)
+        cand.append((t, d, me.iloc[0], v.iloc[0], a.iloc[0] if len(a) else None, R0))
+
+    # marcação e vida de todos, de 0,125 s em 0,125 s até o fim da janela (ou do round)
+    jan = sorted({t + i for t, _d, _m, _v, _a, R0 in cand for i in range(0, jan_tk + 1, PASSO_TK) if t + i <= R0['t1']})
     vis = {}
     if jan:
         try:
             m = p.parse_ticks(['CCSPlayerPawn.m_bSpottedByMask', 'is_alive'], ticks=jan)
             m['steamid'] = m.steamid.astype(str)
+            vistos = {}
             for tk, sid, mask, viv in zip(m.tick, m.steamid, m['CCSPlayerPawn.m_bSpottedByMask'], m.is_alive):
-                vis[(int(tk), sid)] = (ME in [str(x) for x in (mask if mask is not None else [])], bool(viv))
+                ch = (int(tk), sid)
+                vistos[ch] = vistos.get(ch, 0) + 1
+                vis[ch] = (_marca(mask, ME), _bool3(viv))
+            for ch, n in vistos.items():
+                if n > 1:
+                    vis[ch] = (None, None)    # identidade repetida no mesmo tick: não associa
         except Exception:
             vis = None
-    eu_alive = {}
-    if vis is not None and jan:
-        mm = p.parse_ticks(['is_alive'], ticks=jan)
-        mm['steamid'] = mm.steamid.astype(str)
-        eu_alive = {int(tk): bool(v_) for tk, sid, v_ in zip(mm.tick, mm.steamid, mm.is_alive) if sid == ME}
+    mortes = {}
+    for d in de.itertuples():
+        mortes.setdefault(d.u, []).append(int(d.tick))
+
     out = []
-    for t, d, me, v, a in cand:
-        R0 = c.rnd(t)
-        if not R0:
-            continue
-        dpl = math.hypot(me.X - v.X, me.Y - v.Y) / UNID_M
-        dz = (me.Z - v.Z) / UNID_M
+    for t, d, me, v, a, R0 in cand:
+        dpl = float(math.hypot(me.X - v.X, me.Y - v.Y) / UNID_M)
+        dz = float((me.Z - v.Z) / UNID_M)
         da = dza = None
         if a is not None:
-            da = math.hypot(me.X - a.X, me.Y - a.Y) / UNID_M
-            dza = (me.Z - a.Z) / UNID_M
-        viu, t_viu = None, None
+            da = float(math.hypot(me.X - a.X, me.Y - a.Y) / UNID_M)
+            dza = float((me.Z - a.Z) / UNID_M)
+        fim_tk = min(t + jan_tk, int(R0['t1']))
+        lei = None
         if vis is not None:
-            viu = False
-            for i in range(0, int(JANELA_S * TR) + 1, 8):
-                if not eu_alive.get(t + i, True):
-                    break
-                x = vis.get((t + i, d.a))
-                if x and x[0] and x[1]:
-                    viu, t_viu = True, i / TR
-                    break
-        troca = de[(de.a == ME) & (de.u == d.a) & (de.tick >= t) & (de.tick <= t + JANELA_S * TR)]
-        dpl, dz = float(dpl), float(dz)
-        da = None if da is None else float(da)
-        dza = None if dza is None else float(dza)
-        est, mot = classifica(dpl, dz, viu)
-        out.append(dict(partida=c.k, r=R0['r'], t=round((t - R0['t0']) / TR, 2), colega=str(d.user_name), assassino=str(d.attacker_name),
+            mt = {s: next((x for x in sorted(mortes.get(s, [])) if x >= t), None) for s in (ME, d.a)}
+            lei = leitura(t, d.a, ME, fim_tk, mt, vis)
+        cat = categoria(lei['t_viu'], lei['t_lacuna']) if lei else None
+        viu = None if lei is None else (True if lei['t_viu'] is not None else (None if cat == 'indeterminada' else False))
+        est, mot = classifica(dpl, dz, viu, cat)
+        t_rest = None
+        if lei and lei['t_viu'] is not None:
+            t_rest = round((fim_tk - (t + lei['t_viu'] * TR)) / TR, 3)
+            mot += f' (primeira marca a +{_s(lei["t_viu"])} s; {_s(t_rest)} s até o fim da janela)'
+        elif lei and cat == 'indeterminada':
+            mot += f' (sem dado a +{_s(lei["t_lacuna"])} s)' if lei['parada'] != 'ordem_incerta' else ' (marca no mesmo tick de uma eliminação: ordem não comprovada)'
+        elif lei and cat == 'sem_marca':
+            mot += f' ({_s(lei["t_leitura"])} s lidos)'
+        of = oficial.get(d.ordem_ev, dict(trocada=False, por_voce=False, dt=None, vingada_sem_par=False))
+        out.append(dict(regra=REGRA, partida=c.k, r=R0['r'], tick=t, t=round((t - R0['t0']) / TR, 2), observador='voce',
+                        colega=str(d.user_name), colega_id=d.u, assassino=str(d.attacker_name), assassino_id=d.a,
                         d_plano=round(dpl, 1), dz=round(dz, 1), d_ass=None if da is None else round(da, 1), dz_ass=None if dza is None else round(dza, 1),
-                        viu=viu, t_viu=t_viu, trocou=bool(len(troca)), t_troca=round((int(troca.tick.iloc[0]) - t) / TR, 2) if len(troca) else None,
-                        estado=est, motivo=mot))
+                        viu=viu, t_viu=lei['t_viu'] if lei else None, t_lacuna=lei['t_lacuna'] if lei else None,
+                        marca=cat, t_restante=t_rest, n_amostras=lei['n_amostras'] if lei else 0, n_desconhecidas=lei['n_desconhecidas'] if lei else 0,
+                        parada=lei['parada'] if lei else None, t_leitura=lei['t_leitura'] if lei else None,
+                        trocada=of['trocada'], trocada_por=('voce' if of['por_voce'] else 'aliado') if of['trocada'] else None,
+                        dt_troca=of['dt'], vingada_sem_par=of['vingada_sem_par'],
+                        trocou=bool(of['trocada'] and of['por_voce']), t_troca=of['dt'] if of['por_voce'] else None,
+                        janela_s=JANELA_S, limite_marca_s=LIMITE_MARCA_S, estado=est, motivo=mot))
     return dict(trocas_ctx=out)

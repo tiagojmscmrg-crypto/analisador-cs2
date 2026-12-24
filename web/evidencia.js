@@ -105,14 +105,14 @@
 
   // ---------- metas de comportamento (troca, flash, perto, granada) ----------
   const DEF = {
-    troca: 'Conta cada morte de colega em que havia condição de troca: você vivo a até 15 m dele no plano, no mesmo nível (diferença de altura até 2,5 m) e o próprio jogo marcou o assassino como visto por você nos 5 s seguintes. Acerto: você matou o assassino em até 5 s. Proximidade no plano sozinha não conta: aparece com a distância observada e o que falta conferir.',
+    troca: 'Conta cada morte de colega em que havia condição de troca: você vivo a até 15 m dele no plano, no mesmo nível (diferença de altura até 2,5 m) e a primeira marca do jogo para o assassino como visto por você veio até 2 s depois da morte (limite experimental, em validação). Acerto: a morte foi trocada por você em até 5 s, pela regra oficial de troca. Primeira marca depois de 2 s, troca feita por outro aliado e morte vingada sem par ficam fora da conta, com o motivo; leitura incompleta também. Proximidade no plano sozinha não conta: aparece com a distância observada e o que falta conferir.',
     flash: 'Conta cada duelo seu no lado TR. Acerto: uma flash do seu time (sua ou de um colega) estourou entre 3 s antes e 0,3 s depois do início do duelo.',
     perto: 'Conta cada duelo seu em que havia pelo menos um colega vivo. Acerto: o colega mais perto estava a até 10 m de você no plano no início do duelo. É proximidade observada: não confere andar nem se ele via o inimigo, então não diz que a troca era possível.',
     gran: 'Conta cada duelo em que você tinha granada no inventário. Acerto: você usou uma granada antes do duelo.',
   };
   const NATS = { troca: ['registro', 'calculo'], flash: ['registro', 'calculo'], perto: ['calculo'], gran: ['registro', 'calculo'] };
   const LIM = {
-    troca: ['"Visto por você" é a marcação de radar do próprio jogo (m_bSpottedByMask): exige linha de visão, mas não diz se dava para atirar (arma, distância, cegueira).', 'Altura e visão são lidas na demo no instante da morte e de 0,125 s em 0,125 s depois; partidas analisadas antes desta regra só têm a distância no plano e ficam fora da conta até a reanálise.'],
+    troca: ['A marca "visto por você" é o registro de radar do próprio jogo (m_bSpottedByMask): não prova que você percebeu o assassino, que dava para atirar (arma, distância, cegueira) nem culpa.', 'Altura e marca são lidas na demo no instante da morte e de 0,125 s em 0,125 s depois, até o fim do round, a sua morte ou a do assassino; leitura incompleta fica de fora como incerta, não como falha.', 'O limite de 2 s para a primeira marca é experimental: os casos com marca mais tarde ficam listados para revisão.', 'Ausência de troca não é erro: mesmo com marca cedo, a demo não prova que havia chance real.', 'Partidas analisadas antes desta regra só têm a distância no plano e ficam fora da conta até a reanálise.'],
     flash: ['A flash conta pelo horário em que estourou, não por onde caiu.', 'Cegueira restante no contato é estimada: início da cegueira + duração gravada pelo jogo, até o primeiro tiro ou dano entre os dois.'],
     perto: ['Posição lida 1 vez por segundo; distância no radar, sem altura: na Nuke, colega "perto" pode estar em outro andar.', 'Falta para avaliar a troca: a altura dos dois e se o colega via o inimigo (veja a meta "Trocar o colega").'],
     gran: ['O inventário é o do início do duelo; granada comprada no meio do round pode faltar.'],
@@ -124,22 +124,27 @@
     const per = (xs) => { const a = xs.filter((c) => c.status !== 'inconc'); return { num: a.filter((c) => c.status === 'ok').length, den: a.length, partidas: part(a) }; };
     const andar = usa.some((c) => c.andar_incerto);
     const lim = [...(LIM[k] || [])]; if (andar) lim.push('Inclui Nuke (ou outro mapa de vários andares): dois jogadores podem estar "perto" no radar e em andares diferentes. Revise esses casos.');
-    const EST = { longe: 'colega a mais de 15 m no plano', outro_nivel: 'perto no plano, mas em outro andar', sem_visao: 'perto e no mesmo nível, mas o jogo não marcou o assassino como visto por você', so_plano: 'só a proximidade no plano é conhecida (partida aguardando reanálise)', sem_posicao: 'sem posição' };
+    const EST = { longe: 'colega a mais de 15 m no plano', outro_nivel: 'perto no plano, mas em outro andar', sem_visao: 'perto e no mesmo nível, sem marca do assassino para você', tardia: 'perto e no mesmo nível, mas a primeira marca veio depois de 2 s (revisão)', indeterminado: 'leitura da marca incompleta (incerto)', so_plano: 'só a proximidade no plano é conhecida (partida aguardando reanálise)', sem_posicao: 'sem posição' };
     const motivos = {}; const conta = (m) => { motivos[m] = (motivos[m] || 0) + 1; };
     for (const c of inc) conta(c.motivo || c.txt || 'sem dado');
     for (const c of fora || []) conta(k === 'troca' && EST[c.estado] && c.motivo !== 'você já tinha morrido' ? EST[c.estado] : c.motivo);
     const cats = [];
     if (k === 'troca') {
       const F = fora || []; const est = (e) => F.filter((c) => c.estado === e).length;
-      const novos = av.length + est('outro_nivel') + est('sem_visao');
+      const comMarca = av.length + F.filter((c) => c.estado === 'condicao').length;
+      const novos = comMarca + est('outro_nivel') + est('sem_visao') + est('tardia') + inc.filter((c) => c.estado === 'indeterminado').length;
       const pend = F.filter((c) => c.estado === 'so_plano' && c.status === 'pendente');
       cats.push({ rot: 'Perto no plano (até 15 m), com altura e visão conferidas', n: novos, def: 'você vivo; partidas já reanalisadas' });
-      cats.push({ rot: '…no mesmo nível', n: av.length + est('sem_visao'), def: `${est('outro_nivel')} em outro andar` });
-      cats.push({ rot: '…e você viu o assassino: condição de troca', n: av.length, def: 'é o denominador' });
-      cats.push({ rot: 'Trocou de fato', n: ok.length, def: 'matou o assassino em até 5 s' });
+      cats.push({ rot: '…no mesmo nível', n: novos - est('outro_nivel'), def: `${est('outro_nivel')} em outro andar` });
+      cats.push({ rot: '…com leitura completa da marca', n: novos - est('outro_nivel') - inc.filter((c) => c.estado === 'indeterminado').length, def: `${inc.filter((c) => c.estado === 'indeterminado').length} com leitura incompleta (incertos, fora da conta)` });
+      cats.push({ rot: '…e primeira marca do assassino até 2 s', n: comMarca, def: `${est('tardia')} com a primeira marca depois de 2 s (revisão, fora da conta); ${est('sem_visao')} sem marca` });
+      const aliado = F.filter((c) => c.estado === 'condicao' && c.trocada_por === 'aliado' && !c.vingada_sem_par).length, semPar = F.filter((c) => c.estado === 'condicao' && c.vingada_sem_par).length;
+      if (aliado || semPar) cats.push({ rot: '…trocada por outro aliado ou vingada sem par', n: aliado + semPar, def: `${aliado} trocada(s) por outro aliado · ${semPar} vingada(s) sem par: fora da conta` });
+      cats.push({ rot: 'Condição de troca', n: av.length, def: 'é o denominador' });
+      cats.push({ rot: 'Trocada por você', n: ok.length, def: 'a regra oficial atribui a troca a você, em até 5 s' });
       const longeTrocou = F.filter((c) => c.trocou && !['condicao', 'so_plano'].includes(c.estado)).length;
-      if (longeTrocou) cats.push({ rot: 'Trocou fora da regra', n: longeTrocou, def: 'trocou mesmo longe, em outro andar ou sem a marcação de visão: não entra na conta, mas está nos casos abaixo' });
-      if (pend.length) cats.push({ rot: 'Só proximidade no plano', n: pend.length, def: `${pl(new Set(pend.map((c) => c.partida)).size, 'partida')} aguardando reanálise: falta a altura e a visão do assassino, por isso ficam fora da conta` });
+      if (longeTrocou) cats.push({ rot: 'Trocou fora da condição', n: longeTrocou, def: 'trocou mesmo longe, em outro andar, com marca tardia ou sem marca: a troca vale no placar, não entra nesta conta e está nos casos abaixo' });
+      if (pend.length) cats.push({ rot: 'Só proximidade no plano', n: pend.length, def: `${pl(new Set(pend.map((c) => c.partida)).size, 'partida')} aguardando reanálise: falta a altura e a marca do assassino pelo jogo, por isso ficam fora da conta` });
     }
     if (k === 'flash') {
       const fl = ok.map((c) => c.fl).filter(Boolean);
@@ -167,7 +172,7 @@
       categorias: cats, excluidos: Object.entries(motivos).map(([motivo, n]) => ({ motivo, n })),
       natureza: NATS[k] || ['calculo'], limites: lim,
       incompletos: [...inc.map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, rot: `? ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.motivo || c.txt}` })),
-        ...(k === 'troca' ? (fora || []).filter((c) => ['outro_nivel', 'sem_visao'].includes(c.estado) || c.status === 'pendente' || c.trocou).map((c) => ({ k: c.partida, r: c.r, t: +c.t, rot: `${c.trocou ? '↺' : '·'} partida ${c.partida} · R${c.r} · ${c.colega}: ${c.motivo}` })) : [])],
+        ...(k === 'troca' ? (fora || []).filter((c) => ['outro_nivel', 'sem_visao', 'tardia', 'condicao'].includes(c.estado) || c.status === 'pendente' || c.trocou).map((c) => ({ k: c.partida, r: c.r, t: +c.t, rot: `${c.trocou ? '↺' : '·'} partida ${c.partida} · R${c.r} · ${c.colega}: ${c.motivo}` })) : [])],
       casos: usa.filter((c) => c.status !== 'inconc').map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, st: c.status, gid: c.fl ? c.fl.gid : null, rot: `${c.status === 'ok' ? '✓' : '✕'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.txt}` })),
     };
   };

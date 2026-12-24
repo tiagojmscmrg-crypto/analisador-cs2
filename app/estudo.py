@@ -445,31 +445,47 @@ def round_detalhe(k, r, pasta):
 
 
 def oportunidades(D, partidas, pasta):
-    """Oportunidades de troca (regra em app/motor/troca.py). status:
-    ok/erro = havia condição de troca (perto no plano, mesmo nível e você viu o assassino) e você trocou ou não;
-    fora = não era oportunidade (longe, outro andar, sem visão do assassino, você já morto), com o motivo;
-    pendente = partida analisada antes da regra: só a proximidade no plano é conhecida; fica fora do denominador;
-    inconc = faltou posição."""
+    """Oportunidades de troca (regra 2 em app/motor/troca.py). status:
+    ok = havia condição (perto no plano, mesmo nível e primeira marca do assassino para você até o limite experimental
+         de troca.LIMITE_MARCA_S) e a morte foi trocada por você (pareamento oficial de app/estat/trocas.py);
+    erro = havia condição e não houve troca sua em até 5 s (é ausência de troca, não prova de chance real nem culpa);
+    fora = não entra na meta: longe, outro andar, sem marca, marca tardia (revisão), trocada por outro aliado ou
+           vingada sem par, você já morto; com o motivo;
+    pendente = partida analisada antes desta regra: só a proximidade no plano é conhecida; fica fora do denominador;
+    inconc = faltou posição ou a leitura da marca ficou incompleta (indeterminado): fora da meta.
+    Só entram linhas da regra atual (`regra` == troca.REGRA) de partidas com a parte "trocas" em dia; nada é misturado
+    com resultados de versões anteriores."""
     from .motor import troca as TC
     out = []
     ctx = {}
     for x in D('trocas_ctx'):
         ctx.setdefault(int(x['partida']), []).append(x)
     novas = {int(p['partida']) for p in partidas if p.get('deb_atual')}
+    seg = lambda v: f'{float(v):.1f}'.replace('.', ',')  # noqa: E731
     for p in partidas:
         kp = int(p['partida'])
         if kp not in novas:
             continue
-        for x in ctx.get(kp, []):
+        linhas = ctx.get(kp, [])
+        if any(int(x.get('regra') or 1) != TC.REGRA for x in linhas):
+            novas.discard(kp)      # resultado salvo de outra versão da regra: tratado como pendente, sem misturar
+            continue
+        for x in linhas:
             est = x['estado']
             base = dict(partida=kp, r=int(x['r']), t=float(x['t']), colega=x['colega'], assassino=x['assassino'], dist=x['d_plano'], dz=x['dz'],
-                        dist_ass=x.get('d_ass'), dz_ass=x.get('dz_ass'), viu=x.get('viu'), t_viu=x.get('t_viu'), estado=est, trocou=_b(x.get('trocou')),
-                        andar_incerto=False, condicao=est == 'condicao')
+                        dist_ass=x.get('d_ass'), dz_ass=x.get('dz_ass'), viu=x.get('viu'), t_viu=x.get('t_viu'), t_restante=x.get('t_restante'),
+                        marca=x.get('marca'), estado=est, trocou=_b(x.get('trocou')), trocada=_b(x.get('trocada')), trocada_por=x.get('trocada_por'),
+                        vingada_sem_par=_b(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao')
             if est == 'condicao':
-                tt = x.get('t_troca')
-                out.append(dict(base, status='ok' if base['trocou'] else 'erro',
-                                motivo=f"trocou em {float(tt):.1f} s".replace('.', ',') if base['trocou'] else f'não matou o assassino em {TC.JANELA_S:.0f} s'))
-            elif est == 'sem_posicao':
+                if base['trocou']:
+                    out.append(dict(base, status='ok', motivo=f"trocou em {seg(x.get('t_troca'))} s"))
+                elif base['vingada_sem_par']:
+                    out.append(dict(base, status='fora', motivo='o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)'))
+                elif base['trocada']:
+                    out.append(dict(base, status='fora', motivo=f"trocada por outro aliado em {seg(x.get('dt_troca'))} s"))
+                else:
+                    out.append(dict(base, status='erro', motivo=f'sem troca sua em até {TC.JANELA_S:.0f} s'))
+            elif est in ('sem_posicao', 'indeterminado'):
                 out.append(dict(base, status='inconc', motivo=x['motivo']))
             else:
                 out.append(dict(base, status='fora', motivo=x['motivo']))
@@ -477,7 +493,7 @@ def oportunidades(D, partidas, pasta):
     for o in _oportunidades_plano(D, [p for p in partidas if int(p['partida']) not in novas], pasta):
         if o['status'] in ('ok', 'erro'):
             o.update(status='pendente', estado='so_plano', condicao=None,
-                     motivo=f"colega a {o['dist']:.0f} m no plano; falta a altura (andar) e a visão do assassino: aguardando a reanálise desta partida")
+                     motivo=f"colega a {o['dist']:.0f} m no plano; falta a altura (andar) e a marca do assassino pelo jogo: aguardando a reanálise desta partida")
         out.append(o)
     return out
 

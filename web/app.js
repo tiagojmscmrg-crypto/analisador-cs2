@@ -1676,7 +1676,7 @@
     perto: { tit: 'Duelar com um colega a até 10 m no plano', ok: 'colega a até 10 m no plano no contato', erro: 'colega a mais de 10 m' },
     gran: { tit: 'Usar a granada antes de abrir, quando tenho uma', ok: 'usou granada antes do duelo', erro: 'tinha granada e não usou' },
     flash: { tit: 'Entrar com flash no lado TR (sua ou do time)', ok: 'flash estourou até 3 s antes', erro: 'entrou sem flash' },
-    troca: { tit: 'Trocar o colega quando há condição de troca', ok: 'matou o assassino em até 5 s', erro: 'havia condição e não trocou' },
+    troca: { tit: 'Trocar o colega quando há condição de troca', ok: 'trocou em até 5 s', erro: 'havia condição e não houve troca sua' },
   };
   const ord = () => { const N = dash.data('notas'); const o = {}; if (N.status === 'ok' && N.data) for (const p of N.data.partidas || []) o[+p.partida] = +p.ordem; return o; };
   // casos de cada comportamento, a partir das demos
@@ -1691,7 +1691,7 @@
     if (k === 'troca') for (const o of O.data) {
       if (o.status === 'fora' || o.status === 'pendente') { fora.push(o); continue; }
       const alt = o.dz != null ? ` · ${Math.abs(o.dz) < 0.05 ? 'mesmo nível' : `${fmt(Math.abs(o.dz), 1)} m de altura`}` : '';
-      const viu = o.viu ? ` · viu o assassino${o.t_viu != null ? ` em ${fmt(o.t_viu, 1)} s` : ''}` : '';
+      const viu = o.t_viu != null ? ` · marca do assassino a ${fmt(o.t_viu, 3)} s` : '';
       add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}` });
     }
     else for (const l of L.data) {

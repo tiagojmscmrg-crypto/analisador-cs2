@@ -31,6 +31,8 @@ jobs:
         run: python tests/test_versoes.py
       - name: Regra oficial de troca — fronteira exata da janela, identidade 0, empates e filtros de round
         run: python tests/test_trocas_fronteira.py
+      - name: Condição de troca — marca até 2 s (experimental), incerteza, fim do round e pareamento oficial
+        run: python tests/test_troca_condicao.py
       - name: Leitor compartilhado (colunas iguais às do demoparser)
         run: python tests/test_leitor.py
       - name: Módulo IGL (partida sintética)
