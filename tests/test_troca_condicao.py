@@ -163,6 +163,12 @@ ok(x and x['estado'] == 'indeterminado', 'sem marca com uma lacuna → indetermi
 # marcação no mesmo tick da sua morte: ordem não comprovada
 x = um(roda([(T0, '3', '2'), (T0 + 64, '5', '1')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 64 else []))
 ok(x and x['estado'] == 'indeterminado' and x['parada'] == 'ordem_incerta', 'marca no mesmo tick da sua morte → indeterminado', x and (x['estado'], x['parada']))
+# marcação no tick do seu abate do agressor: o abate prova a resposta → utilizável
+x = um(roda([(T0, '3', '2'), (T0 + 32, '1', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else []))
+ok(x and x['estado'] == 'condicao' and x['t_viu'] == 0.5 and x['trocou'], 'marca no tick do seu abate do agressor → condição e trocada por você', x and (x['estado'], x['t_viu'], x['trocou']))
+# marcação no tick em que OUTRO aliado elimina o agressor: ordem não comprovada
+x = um(roda([(T0, '3', '2'), (T0 + 32, '4', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else []))
+ok(x and x['estado'] == 'indeterminado' and x['parada'] == 'ordem_incerta', 'marca no tick em que outro aliado elimina o agressor → indeterminado', x and (x['estado'], x['parada']))
 # você morre a +1 s sem marca: leitura completa até a morte → sem marca
 x = um(roda([(T0, '3', '2'), (T0 + 64, '5', '1')], lambda tk, sid: []))
 ok(x and x['estado'] == 'sem_visao' and x['parada'] == 'sua_morte' and x['t_leitura'] == 1.0, 'você morre a +1 s sem marca → sem visão, leitura até a morte', x and (x['estado'], x['parada'], x['t_leitura']))

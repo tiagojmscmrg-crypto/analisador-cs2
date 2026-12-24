@@ -106,10 +106,12 @@ def _vazio(s):
     return s in ('', 'nan', 'None', 'NaN', None)
 
 
-def leitura(t, a, ME, fim_tk, mortes_tk, vis):
+def leitura(t, a, ME, fim_tk, mortes_tk, vis, abate_seu=None):
     """Amostras da marcação depois da morte (tick t) do colega, para o agressor `a` visto por ME.
     fim_tk: menor entre o fim do round e t + janela. mortes_tk: {sid: primeiro tick de morte >= t} de ME e de `a`.
-    vis: {(tick, sid): (marca True/False/None, vivo True/False/None)}. Devolve o resumo da cobertura:
+    vis: {(tick, sid): (marca True/False/None, vivo True/False/None)}. abate_seu: tick em que você eliminou o agressor
+    (se houver) — uma marca nesse mesmo tick é utilizável, porque o próprio abate prova a ordem (você respondeu).
+    Devolve o resumo da cobertura:
     t_viu (primeira marca utilizável), t_lacuna (primeira amostra desconhecida), n_amostras, n_desconhecidas,
     parada ('marca' | 'janela' | 'fim_round' | 'sua_morte' | 'morte_assassino' | 'ordem_incerta') e t_leitura."""
     m_eu, m_a = mortes_tk.get(ME), mortes_tk.get(a)
@@ -133,6 +135,9 @@ def leitura(t, a, ME, fim_tk, mortes_tk, vis):
             # amostra no mesmo tick de uma eliminação pertinente (sua ou do agressor): a ordem não está provada
             n += 1
             t_leitura = i / TR
+            if mk and abate_seu is not None and tk == abate_seu and stop == m_a:
+                t_viu, parada = i / TR, 'marca'      # marca no tick do seu abate: a resposta aconteceu
+                break
             if mk is not False:
                 n_desc += 1
                 t_lacuna = i / TR if t_lacuna is None else t_lacuna
@@ -254,7 +259,8 @@ def contexto(c):
         lei = None
         if vis is not None:
             mt = {s: next((x for x in sorted(mortes.get(s, [])) if x >= t), None) for s in (ME, d.a)}
-            lei = leitura(t, d.a, ME, fim_tk, mt, vis)
+            seu = next((int(x.tick) for x in de.itertuples() if x.u == d.a and x.a == ME and int(x.tick) == mt.get(d.a)), None)
+            lei = leitura(t, d.a, ME, fim_tk, mt, vis, abate_seu=seu)
         cat = categoria(lei['t_viu'], lei['t_lacuna']) if lei else None
         viu = None if lei is None else (True if lei['t_viu'] is not None else (None if cat == 'indeterminada' else False))
         est, mot = classifica(dpl, dz, viu, cat)
