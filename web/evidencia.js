@@ -134,7 +134,7 @@
       const comMarca = av.length + F.filter((c) => c.estado === 'condicao').length;
       const novos = comMarca + est('outro_nivel') + est('sem_visao') + est('tardia') + inc.filter((c) => c.estado === 'indeterminado').length;
       const pend = F.filter((c) => c.estado === 'so_plano' && c.status === 'pendente');
-      cats.push({ rot: 'Perto no plano (até 15 m), com altura e visão conferidas', n: novos, def: 'você vivo; partidas já reanalisadas' });
+      cats.push({ rot: 'Perto no plano (até 15 m), com altura e marca do jogo conferidas', n: novos, def: 'você vivo; partidas já reanalisadas' });
       cats.push({ rot: '…no mesmo nível', n: novos - est('outro_nivel'), def: `${est('outro_nivel')} em outro andar` });
       cats.push({ rot: '…com leitura completa da marca', n: novos - est('outro_nivel') - inc.filter((c) => c.estado === 'indeterminado').length, def: `${inc.filter((c) => c.estado === 'indeterminado').length} com leitura incompleta (incertos, fora da conta)` });
       cats.push({ rot: '…e primeira marca do assassino até 2 s', n: comMarca, def: `${est('tardia')} com a primeira marca depois de 2 s (revisão, fora da conta); ${est('sem_visao')} sem marca` });
