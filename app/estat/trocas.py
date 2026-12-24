@@ -4,7 +4,8 @@ Uma eliminação Q (A mata V) é TRADE KILL quando vinga uma morte anterior X do
 - X foi uma eliminação válida de um colega de A por um adversário (não suicídio, não team kill);
 - o matador de X é exatamente V (mesma identidade);
 - a vítima de X é do time de A no round;
-- 0 <= t(Q) - t(X) <= janela (padrão 5 s); mortes no mesmo instante valem se X veio antes na ordem dos eventos;
+- 0 <= t(Q) - t(X) <= janela (padrão 5 s), em aritmética exata (ver `_exato`); mortes no mesmo instante valem se X
+  veio antes na ordem dos eventos;
 - X ainda não tinha sido vingada.
 Se Q puder vingar várias mortes (V matou dois colegas de A), vinga só a MAIS RECENTE — a mesma regra do placar.
 Essa morte X é a TRADE DEATH (morte trocada). Assim cada trade kill corresponde a exatamente uma trade death e as
@@ -13,16 +14,47 @@ separada, informativa).
 
 Ficam fora: suicídio/morte pelo mundo, team kill, morte com vítima ou matador desconhecido ou ambíguo, eventos
 duplicados (mesmo round, segundo, matador e vítima), mortes inválidas ou depois do fim do round (filtradas antes).
+
+Identidades: qualquer valor não vazio vale, inclusive 0 (índice ou código numérico legítimo). Vazio = None, texto em
+branco ou NaN (morte pelo mundo/queda/bomba).
 """
+import math
+from decimal import Decimal
+
 JANELA_PADRAO = 5.0
 JANELAS = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0)
+
+
+def _vazia(x):
+    if x is None:
+        return True
+    if isinstance(x, str):
+        return not x.strip()
+    if isinstance(x, float):
+        return math.isnan(x)
+    return False
+
+
+def _exato(x):
+    """Tempo (s) como Decimal exato, ou None se não for um número finito.
+
+    `repr(float)` é a menor escrita decimal que identifica o float, então devolve o valor da fonte: centésimos
+    (12.3 → 12.3), milésimos (5.001 → 5.001) e ticks/64 (0.015625, exatos em binário). Assim 12,3 − 7,3 dá 5 e não
+    5,000000000000001, e nenhum tempo mais preciso é arredondado para dentro da janela."""
+    try:
+        f = float(x)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(f):
+        return None
+    return Decimal(repr(f))
 
 
 def tipo(m):
     a, v, ta, tv = m.get('a'), m.get('v'), m.get('ta'), m.get('tv')
     if m.get('ambigua'):
         return 'desconhecido'
-    if not a or a == v:
+    if _vazia(a) or a == v:
         return 'suicidio'
     if tv is None or ta is None:
         return 'desconhecido'
@@ -50,16 +82,18 @@ def classifica(mortes, janela=JANELA_PADRAO):
         m['tipo'] = tipo(m)
         m['trade_kill'] = m['trade_death'] = m['vingada_sem_par'] = False
         m['par'] = m['dt'] = None
+    jan = _exato(janela)
+    tx = [_exato(m.get('t')) for m in ms]
     for i, q in enumerate(ms):
-        if q['tipo'] != 'inimigo':
+        if q['tipo'] != 'inimigo' or tx[i] is None:
             continue
-        tq = float(q['t'])
+        tq = tx[i]
         cand = [j for j in range(i) if ms[j]['tipo'] == 'inimigo' and ms[j]['a'] == q['v'] and ms[j]['tv'] == q['ta']
-                and 0 <= tq - float(ms[j]['t']) <= janela]
+                and tx[j] is not None and 0 <= tq - tx[j] <= jan]
         livres = [j for j in cand if not ms[j]['trade_death']]
         if livres:
-            j = max(livres, key=lambda j: (float(ms[j]['t']), j))
-            ms[j]['trade_death'], ms[j]['par'], ms[j]['dt'] = True, i, round(tq - float(ms[j]['t']), 2)
+            j = max(livres, key=lambda j: (tx[j], j))
+            ms[j]['trade_death'], ms[j]['par'], ms[j]['dt'] = True, i, round(float(tq - tx[j]), 2)
             q['trade_kill'], q['par'], q['dt'] = True, j, ms[j]['dt']
             for o in livres:
                 if o != j:
