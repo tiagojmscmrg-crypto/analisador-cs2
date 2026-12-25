@@ -15,9 +15,11 @@ separada, informativa).
 Ficam fora: suicídio/morte pelo mundo, team kill, morte com vítima ou matador desconhecido ou ambíguo, eventos
 duplicados (mesmo round, segundo, matador e vítima), mortes inválidas ou depois do fim do round (filtradas antes).
 
-Identidades: qualquer valor não vazio vale, inclusive 0 (índice ou código numérico legítimo). Matador vazio (None, texto
-em branco ou NaN) = 'desconhecido' e não pareia; 'mundo' só quando a fonte o indica (m['mundo'] is True); 'suicidio' só
-quando matador e vítima são a mesma identidade.
+Identidades: qualquer valor não vazio vale, inclusive 0 (índice ou código numérico legítimo). Matador, vítima ou time
+vazio (None, texto em branco ou NaN) = 'desconhecido' e não pareia; os times podem ser números ou rótulos ('meu'/'adv').
+'mundo' só quando a fonte o indica (m['mundo'] is True), mesmo se a fonte gravar matador = vítima; 'suicidio' quando
+matador e vítima são a mesma identidade sem essa evidência. Tempo inválido (não numérico, NaN, infinito): a morte fica
+na lista, não é deduplicada nem pareada e não interrompe as demais.
 """
 import math
 from decimal import Decimal
@@ -55,13 +57,14 @@ def tipo(m):
     a, v, ta, tv = m.get('a'), m.get('v'), m.get('ta'), m.get('tv')
     if m.get('ambigua'):
         return 'desconhecido'
-    if _vazia(a):
-        # matador ausente: não permite parear. "mundo" só com evidência explícita (m['mundo']); sem ela, desconhecido
-        return 'mundo' if m.get('mundo') is True else 'desconhecido'
+    if m.get('mundo') is True:
+        return 'mundo'           # evidência explícita da fonte (o parser grava a queda como matador = vítima)
+    if _vazia(a) or _vazia(v):
+        return 'desconhecido'    # identidade ausente (0 é válido): não permite parear
     if a == v:
         return 'suicidio'
-    if tv is None or ta is None:
-        return 'desconhecido'
+    if _vazia(ta) or _vazia(tv):
+        return 'desconhecido'    # time ausente/NaN; rótulos simbólicos ('meu'/'adv') continuam válidos
     if ta == tv:
         return 'team_kill'
     return 'inimigo'
@@ -69,8 +72,10 @@ def tipo(m):
 
 def sem_duplicadas(mortes):
     vistos, out = set(), []
-    for m in mortes:
-        ch = (round(float(m.get('t') or 0), 2), m.get('a'), m.get('v'))
+    for i, m in enumerate(mortes):
+        tx = _exato(m.get('t'))
+        # tempo inválido: não há como saber se é a mesma morte; fica (sem pareamento, ver classifica)
+        ch = ('?', i) if tx is None else (round(float(tx), 2), m.get('a'), m.get('v'))
         if ch in vistos:
             continue
         vistos.add(ch)

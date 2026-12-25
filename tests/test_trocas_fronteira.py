@@ -78,6 +78,45 @@ ms = trocas.classifica([dict(t=1.0, a='', v='V', ta=None, tv=2), dict(t=2.0, a='
 ok(ms[0]['tipo'] == 'desconhecido' and not ms[0]['trade_death'] and not ms[1]['trade_kill'], 'matador desconhecido não pareia')
 ok(trocas.tipo(dict(a=0, v=1, ta=3, tv=2)) == 'inimigo', 'identidade 0 continua válida')
 
+# R2-C: vítima e times desconhecidos não pareiam; 0 legítimo e rótulos simbólicos continuam válidos
+NAN_ = float('nan')
+for vazio in (None, '', '   ', NAN_):
+    ok(trocas.tipo(dict(a='A', v=vazio, ta=3, tv=2)) == 'desconhecido', f'vítima vazia {vazio!r} é desconhecida')
+    ms = trocas.classifica([dict(t=1, a='A', v=vazio, ta=3, tv=2), dict(t=2, a='B', v='A', ta=2, tv=3)])
+    ok(not ms[0]['trade_death'] and not ms[1]['trade_kill'], f'vítima vazia {vazio!r} não gera troca')
+for campo in ('ta', 'tv'):
+    for vazio in (None, NAN_, ''):
+        m = dict(a='A', v='V', ta=3, tv=2); m[campo] = vazio
+        ok(trocas.tipo(m) == 'desconhecido', f'time {campo} = {vazio!r} é desconhecido')
+ms = trocas.classifica([dict(t=1, a='A', v='V', ta=NAN_, tv=2), dict(t=2, a='B', v='A', ta=2, tv=3)])
+ok(not ms[0]['trade_death'] and not ms[1]['trade_kill'], 'time do agressor NaN não gera troca')
+ms = trocas.classifica([dict(t=1, a='A', v='V', ta=3, tv=2), dict(t=2, a='B', v='A', ta=NAN_, tv=3)])
+ok(not ms[0]['trade_death'] and not ms[1]['trade_kill'], 'time de quem troca NaN não gera troca')
+ok(trocas.tipo(dict(a='A', v=0, ta=3, tv=2)) == 'inimigo' and trocas.tipo(dict(a=0, v='V', ta=3, tv=2)) == 'inimigo', 'identidade 0 válida como matador e como vítima')
+ms = trocas.classifica([dict(t=1, a='A', v=0, ta=3, tv=2), dict(t=2, a=0, v='A', ta=2, tv=3)])
+ok(ms[0]['trade_death'] and ms[1]['trade_kill'], 'identidade 0 troca e é trocada')
+ms = trocas.classifica([dict(t=1, a='A', v='V', ta='adv', tv='meu'), dict(t=2, a='B', v='A', ta='meu', tv='adv')])
+ok(ms[0]['trade_death'] and ms[1]['trade_kill'], "rótulos simbólicos de time ('meu'/'adv') continuam pareando")
+# evidência explícita de mundo × suicídio × desconhecido
+ok(trocas.tipo(dict(a='V', v='V', ta=2, tv=2, mundo=True)) == 'mundo', 'mundo explícito vence a = v (o parser grava queda como a = v)')
+ok(trocas.tipo(dict(a='V', v='V', ta=2, tv=2)) == 'suicidio', 'a = v sem evidência de mundo é suicídio')
+ok(trocas.tipo(dict(a=None, v='V', ta=None, tv=2, mundo=True)) == 'mundo' and trocas.tipo(dict(a=None, v='V', ta=None, tv=2)) == 'desconhecido', 'sem matador: mundo só com evidência; senão desconhecido')
+
+# R2-E: tempo não numérico não quebra nem pareia; as demais mortes seguem
+for ruim in ('inválido', None, NAN_, float('inf'), [], {}):
+    r_ = None
+    try:
+        ms = trocas.classifica([dict(t=ruim, a='A', v='V', ta=3, tv=2), dict(t=2, a='B', v='A', ta=2, tv=3),
+                                dict(t=3, a='C', v='W', ta=3, tv=2), dict(t=4, a='D', v='C', ta=2, tv=3)])
+        r_ = (ms[0]['trade_death'], ms[1]['trade_kill'], ms[2]['trade_death'], ms[3]['trade_kill'], len(ms))
+    except Exception as e:  # noqa: BLE001
+        r_ = f'{type(e).__name__}: {e}'
+    ok(r_ == (False, False, True, True, 4), f'tempo {ruim!r}: não pareia, não quebra e não afeta as outras', r_)
+ms = trocas.classifica([dict(t='x', a='A', v='V', ta=3, tv=2), dict(t='x', a='A', v='V', ta=3, tv=2)])
+ok(len(ms) == 2, 'tempos inválidos não são deduplicados entre si (não há como saber se são a mesma morte)')
+ms = trocas.classifica([dict(t='7.30', a='A', v='V', ta=3, tv=2), dict(t='12.30', a='B', v='A', ta=2, tv=3)])
+ok(ms[0]['trade_death'] and ms[0]['dt'] == 5.0, "tempo em texto numérico ('7.30' → '12.30') segue a fronteira exata")
+
 # 8. pareamento: o mesmo agressor elimina dois aliados e é eliminado uma vez → só a mais recente
 ms = trocas.classifica([dict(t=1.0, a='A', v='V1', ta=3, tv=2), dict(t=1.5, a='A', v='V2', ta=3, tv=2),
                         dict(t=2.0, a='B', v='A', ta=2, tv=3)])
