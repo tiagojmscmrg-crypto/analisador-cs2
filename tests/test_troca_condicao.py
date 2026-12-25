@@ -197,6 +197,16 @@ JB = {'1': (0, 0, 0, 2), '2': (1, 0, 0, 2), '0': (3, 0, 0, 3), '9': (4, 0, 0, 3)
 xs = roda([(T0, '0', '2')], lambda tk, sid: ['1'], jog=JB)
 ok(all(x['estado'] in ('condicao', 'indeterminado') for x in xs), 'agressor com id 0 (bot único) é lido normalmente', [x['estado'] for x in xs])
 
+# ---------------------------------------------------------------- fonte de eventos canônica (revisão P1)
+# a mesma morte registrada duas vezes (mesmo tick, matador e vítima) vale uma vez, como na regra oficial
+xs = roda([(T0, '3', '2'), (T0, '3', '2'), (T0 + 32, '1', '3')], marca_a_partir(0.125))
+ok(len(xs) == 1 and xs[0]['trocou'] and xs[0]['trocada_por'] == 'voce' and xs[0]['tick'] == T0 and xs[0]['estado'] == 'condicao',
+   'morte duplicada com troca: uma linha, trocada por você', [(x['tick'], x['estado'], x['trocada_por']) for x in xs])
+xs = roda([(T0, '3', '2'), (T0, '3', '2')], marca_a_partir(0.125))
+ok(len(xs) == 1 and not xs[0]['trocada'] and xs[0]['estado'] == 'condicao', 'morte duplicada sem troca: uma linha', [(x['tick'], x['estado']) for x in xs])
+xs = roda([(T0, '3', '2'), (T0, '5', '4')], marca_a_partir(0.0))
+ok(sorted(x['colega'] for x in xs) == ['n2', 'n4'], 'duas vítimas distintas no mesmo tick continuam duas linhas', [x['colega'] for x in xs])
+
 # ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
 from app import estudo  # noqa: E402
 import tempfile  # noqa: E402

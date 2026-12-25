@@ -177,6 +177,9 @@ def contexto(c):
     if 'is_warmup_period' in de:
         de = de[~de.is_warmup_period.astype(bool)]
     de = de.assign(ordem_ev=range(len(de))).sort_values(['tick', 'ordem_ev'], kind='stable')
+    # fonte canônica: a mesma eliminação registrada mais de uma vez (mesmo tick, matador e vítima) vale uma vez,
+    # como na deduplicação da regra oficial; pareamento, candidatos, leitura e paradas usam esta mesma lista
+    de = de.drop_duplicates(subset=['tick', 'a', 'u'], keep='first')
     tks = sorted({int(t) for t in de.tick})
     base = p.parse_ticks(['X', 'Y', 'Z', 'team_num', 'is_alive', 'name'], ticks=[t - 1 for t in tks])
     base['steamid'] = base.steamid.astype(str)
