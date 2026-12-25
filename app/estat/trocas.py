@@ -15,8 +15,9 @@ separada, informativa).
 Ficam fora: suicídio/morte pelo mundo, team kill, morte com vítima ou matador desconhecido ou ambíguo, eventos
 duplicados (mesmo round, segundo, matador e vítima), mortes inválidas ou depois do fim do round (filtradas antes).
 
-Identidades: qualquer valor não vazio vale, inclusive 0 (índice ou código numérico legítimo). Vazio = None, texto em
-branco ou NaN (morte pelo mundo/queda/bomba).
+Identidades: qualquer valor não vazio vale, inclusive 0 (índice ou código numérico legítimo). Matador vazio (None, texto
+em branco ou NaN) = 'desconhecido' e não pareia; 'mundo' só quando a fonte o indica (m['mundo'] is True); 'suicidio' só
+quando matador e vítima são a mesma identidade.
 """
 import math
 from decimal import Decimal
@@ -54,7 +55,10 @@ def tipo(m):
     a, v, ta, tv = m.get('a'), m.get('v'), m.get('ta'), m.get('tv')
     if m.get('ambigua'):
         return 'desconhecido'
-    if _vazia(a) or a == v:
+    if _vazia(a):
+        # matador ausente: não permite parear. "mundo" só com evidência explícita (m['mundo']); sem ela, desconhecido
+        return 'mundo' if m.get('mundo') is True else 'desconhecido'
+    if a == v:
         return 'suicidio'
     if tv is None or ta is None:
         return 'desconhecido'

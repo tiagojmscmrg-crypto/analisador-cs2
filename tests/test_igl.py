@@ -167,10 +167,11 @@ def test_regra_de_troca_casos_limite():
     # o mesmo adversário mata dois colegas e morre: vinga só a morte mais recente; a outra fica "sem par"
     ms = trocas.classifica([M(10, 'A1', 'm1', 'adv', 'meu'), M(12, 'A1', 'm2', 'adv', 'meu'), M(13, 'm3', 'A1', 'meu', 'adv')])
     assert [m['trade_death'] for m in ms] == [False, True, False] and ms[2]['trade_kill'] and ms[0]['vingada_sem_par'] and ms[2]['dt'] == 1.0
-    # suicídio, team kill e jogador ambíguo não entram; duplicada é descartada
+    # matador vazio (desconhecido: decisão 4 da revisão P1 — não é suicídio sem evidência), team kill, jogador ambíguo e
+    # suicídio (matador = vítima) não entram; duplicada é descartada
     ms = trocas.classifica([M(10, '', 'm1', None, 'meu'), M(11, 'm2', 'm3', 'meu', 'meu'), M(12, 'A1', 'm4', 'adv', 'meu', ambigua=True),
-                            M(12, 'A1', 'm4', 'adv', 'meu', ambigua=True)])
-    assert [m['tipo'] for m in ms] == ['suicidio', 'team_kill', 'desconhecido'] and not any(m['trade_kill'] or m['trade_death'] for m in ms)
+                            M(12, 'A1', 'm4', 'adv', 'meu', ambigua=True), M(13, 'm5', 'm5', 'meu', 'meu')])
+    assert [m['tipo'] for m in ms] == ['desconhecido', 'team_kill', 'desconhecido', 'suicidio'] and not any(m['trade_kill'] or m['trade_death'] for m in ms)
     # morte no mesmo instante vale se veio antes na ordem dos eventos; fora da janela não vale
     ms = trocas.classifica([M(10, 'A1', 'm1', 'adv', 'meu'), M(10, 'm2', 'A1', 'meu', 'adv')])
     assert ms[1]['trade_kill'] and ms[1]['dt'] == 0

@@ -69,9 +69,14 @@ ms = trocas.classifica([dict(t=1, a=0, v=1, ta=3, tv=2), dict(t=2, a=5, v=0, ta=
 ok(ms[0]['tipo'] == 'inimigo' and ms[0]['trade_death'] and ms[1]['trade_kill'], 'matador 0 (inteiro) é identidade válida', ms[0]['tipo'])
 ms = trocas.classifica([dict(t=1, a='0', v='1', ta=3, tv=2), dict(t=2, a='5', v='0', ta=2, tv=3)])
 ok(ms[0]['tipo'] == 'inimigo' and ms[0]['trade_death'], "matador '0' (texto) é identidade válida")
+# decisão 4 da revisão P1: matador vazio/NaN = desconhecido (não pareia; não é suicídio nem mundo sem evidência)
 for vazio in (None, '', '   ', float('nan')):
-    ok(trocas.tipo(dict(a=vazio, v='1', ta=3, tv=2)) == 'suicidio', f'matador vazio {vazio!r} continua suicídio/mundo')
+    ok(trocas.tipo(dict(a=vazio, v='1', ta=3, tv=2)) == 'desconhecido', f'matador vazio {vazio!r} é desconhecido')
+ok(trocas.tipo(dict(a=None, v='1', ta=3, tv=2, mundo=True)) == 'mundo', 'mundo só com evidência explícita')
 ok(trocas.tipo(dict(a=3, v=3, ta=2, tv=2)) == 'suicidio', 'a == v é suicídio')
+ms = trocas.classifica([dict(t=1.0, a='', v='V', ta=None, tv=2), dict(t=2.0, a='B', v='X', ta=2, tv=3)])
+ok(ms[0]['tipo'] == 'desconhecido' and not ms[0]['trade_death'] and not ms[1]['trade_kill'], 'matador desconhecido não pareia')
+ok(trocas.tipo(dict(a=0, v=1, ta=3, tv=2)) == 'inimigo', 'identidade 0 continua válida')
 
 # 8. pareamento: o mesmo agressor elimina dois aliados e é eliminado uma vez → só a mais recente
 ms = trocas.classifica([dict(t=1.0, a='A', v='V1', ta=3, tv=2), dict(t=1.5, a='A', v='V2', ta=3, tv=2),
