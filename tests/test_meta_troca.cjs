@@ -22,5 +22,13 @@ ok(m.num === 1 && m.den === 1, 'pareamento incerto fica fora do numerador e do d
 ok(m.excluidos.length === 1 && m.excluidos[0].n === 2 && /não verificável/.test(m.excluidos[0].motivo), 'troca não verificável agregada num motivo', m.excluidos)
 ok(m.categorias.some((c) => /não verificável/.test(c.rot) && c.n === 2 && /1 com eliminação sua/.test(c.def)), 'funil mostra as não verificáveis e a sua eliminação registrada', m.categorias)
 
+// cobertura parcial × completa: a tela separa e não chama de "leitura completa"
+m = meta([caso({ estado: 'condicao', status: 'erro', cobertura: 'parcial', t_lacuna: 0, n_desconhecidas: 1, motivo: 'm' }),
+  caso({ r: 2, estado: 'condicao', status: 'ok', trocou: true, cobertura: 'completa', motivo: 'm' }),
+  caso({ r: 3, estado: 'indeterminado', status: 'inconc', cobertura: 'insuficiente', motivo: 'm' })])
+ok(m.den === 2 && m.num === 1, 'cobertura parcial entra na conta; insuficiente fica fora', [m.num, m.den])
+ok(!m.categorias.some((c) => /leitura completa/.test(c.rot)) && m.categorias.some((c) => /1 com cobertura parcial/.test(c.def)), 'funil separa cobertura parcial e não diz "leitura completa"', m.categorias)
+ok(!m.categorias.some((c) => /primeira marca/.test(c.rot)), 'funil fala de marca observada, não de primeira marca', m.categorias.map((c) => c.rot))
+
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0

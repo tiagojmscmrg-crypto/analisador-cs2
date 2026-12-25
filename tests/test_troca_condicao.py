@@ -279,6 +279,20 @@ ok(x and x['pareamento'] == 'incerto', 'time ausente do aliado que eliminou o ag
 x = um(roda([(T0, '3', '2'), (T0 + 960, '1', '3')], marca_a_partir(0.0), sem_linha=lambda tk, sid: tk == T0 + 959 and sid == '3'))
 ok(x and x['pareamento'] == 'confiavel' and not x['trocada'], 'lacuna fora da janela de 5 s não torna o pareamento incerto', x and (x['pareamento'], x['trocada']))
 
+# ---------------------------------------------------------------- cobertura parcial × completa (revisão P1, decisão 3)
+x = um(roda([(T0, '3', '2')], marca_a_partir(1.0)))
+ok(x and x['cobertura'] == 'completa' and 'primeira marca a +1 s' in x['motivo'], 'sem lacuna: cobertura completa, "primeira marca"', x and (x['cobertura'], x['motivo']))
+x = um(roda([(T0, '3', '2')], lambda tk, sid: None if tk == T0 else marca_a_partir(1.0)(tk, sid)))
+ok(x and x['estado'] == 'condicao' and x['cobertura'] == 'parcial' and x['t_lacuna'] == 0.0 and x['n_desconhecidas'] == 1
+   and 'cobertura parcial' in x['motivo'] and 'observada' in x['motivo'] and 'primeira' not in x['motivo'],
+   'lacuna e marca válida a 1 s: condição com cobertura parcial, sem chamar de primeira marca', x and (x['cobertura'], x['motivo']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(3.0), sem_linha=lac(2.5, 2.75)))
+ok(x and x['estado'] == 'tardia' and x['cobertura'] == 'parcial' and 'primeira' not in x['motivo'], 'tardia com lacuna depois do limite: cobertura parcial, sem "primeira"', x and (x['cobertura'], x['motivo']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(3.0), sem_linha=lac(1.0, 1.5)))
+ok(x and x['estado'] == 'indeterminado' and x['cobertura'] == 'insuficiente', 'marca só tardia após lacuna precoce: indeterminado, cobertura insuficiente', x and (x['estado'], x['cobertura']))
+x = um(roda([(T0, '3', '2')], lambda tk, sid: []))
+ok(x and x['estado'] == 'sem_visao' and x['cobertura'] == 'completa', 'sem marca com leitura completa: cobertura completa', x and x['cobertura'])
+
 # ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
 from app import estudo  # noqa: E402
 import tempfile  # noqa: E402
@@ -301,6 +315,9 @@ ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após
 ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
 antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
 ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+m = meta(L(roda([(T0, '3', '2')], lambda tk, sid: None if tk == T0 else marca_a_partir(1.0)(tk, sid))))
+ok(len(m) == 1 and m[0]['status'] == 'erro' and m[0]['cobertura'] == 'parcial' and m[0]['t_lacuna'] == 0.0 and m[0]['n_desconhecidas'] == 1,
+   'meta: cobertura parcial entra com t_lacuna e n_desconhecidas preservados', m and {k: m[0].get(k) for k in ('status', 'cobertura', 't_lacuna', 'n_desconhecidas')})
 m = meta(L(roda([(T0, '3', '2'), (T0 + 32, '1', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else [])))
 ok(len(m) == 1 and m[0]['status'] == 'inconc' and m[0]['trocou'] and m[0]['estado'] == 'indeterminado', 'meta: marca só no tick da troca fica fora (incerta) e a troca é preservada', m and (m[0]['status'], m[0]['trocou']))
 m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))

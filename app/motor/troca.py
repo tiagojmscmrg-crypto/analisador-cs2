@@ -14,10 +14,10 @@ A marcação não prova percepção, tiro possível nem culpa: é o registro de 
 Degraus da condição:
   1. proximidade no plano: você vivo a até PERTO_M do colega;
   2. mesmo nível: diferença de altura até NIVEL_M entre você e o colega;
-  3. primeira marca do agressor para você até LIMITE_MARCA_S (inclusive) — limite EXPERIMENTAL, a validar.
+  3. marca do agressor para você observada até LIMITE_MARCA_S (inclusive) — limite EXPERIMENTAL, a validar.
 Primeira marca depois do limite = "tardia": vai para revisão e fica fora da meta (numerador e denominador).
 Leitura incompleta (máscara nula ou em formato inesperado, linha de vida ausente, marca no mesmo tick da sua morte ou
-da do agressor) conserva a incerteza: "indeterminado", também fora da meta. Uma primeira marca depois de uma lacuna
+da do agressor) conserva a incerteza: "indeterminado", também fora da meta. Uma marca observada depois de uma lacuna
 não prova que não houve marca antes; por isso, com lacuna antes do limite, marca posterior ao limite não vira "tardia".
 A leitura para no fim do round, na sua morte ou na do agressor; o fim da janela é o menor entre o fim do round e
 JANELA_S. Mortes fora do round (antes do fim do freeze, pós-round, fim desconhecido) não geram linha.
@@ -59,10 +59,10 @@ def classifica(d_plano, dz, viu, marca=None):
         falta = ' e '.join(x for x, f in (('a altura (andar)', dz is None), ('a marca do assassino pelo jogo', viu is None)) if f)
         return 'so_plano', f'colega a {d_plano:.0f} m no plano; falta conferir {falta}'
     if marca == 'tardia':
-        return 'tardia', f'colega a {d_plano:.0f} m e no mesmo nível; primeira marca do assassino depois de {_s(LIMITE_MARCA_S)} s'
+        return 'tardia', f'colega a {d_plano:.0f} m e no mesmo nível; nenhuma marca do assassino para você até {_s(LIMITE_MARCA_S)} s, só depois'
     if not viu:
         return 'sem_visao', f'colega a {d_plano:.0f} m e no mesmo nível, sem marca do assassino para você nas amostras lidas'
-    return 'condicao', f'colega a {d_plano:.0f} m e no mesmo nível; marca do assassino para você até {_s(LIMITE_MARCA_S)} s'
+    return 'condicao', f'colega a {d_plano:.0f} m e no mesmo nível; marca do assassino para você observada até {_s(LIMITE_MARCA_S)} s'
 
 
 def categoria(t_viu, t_lacuna, limite=LIMITE_MARCA_S):
@@ -70,7 +70,7 @@ def categoria(t_viu, t_lacuna, limite=LIMITE_MARCA_S):
     t_lacuna: primeira amostra desconhecida (s) ou None. Usada também na comparação de limites."""
     if t_viu is not None:
         if t_viu <= limite:
-            return 'precoce'            # com lacuna antes, a primeira marca real é ainda mais cedo
+            return 'precoce'            # com lacuna antes, ainda prova uma marca dentro do limite (cobertura parcial)
         if t_lacuna is not None and t_lacuna <= limite:
             return 'indeterminada'      # podia haver marca antes do limite na lacuna
         return 'tardia'
@@ -297,9 +297,16 @@ def contexto(c):
         if vivo_eu is None and est not in ('sem_posicao', 'longe', 'outro_nivel'):
             est, mot = 'indeterminado', 'sua vida no instante da morte do colega é desconhecida'
         t_rest = None
+        cob = None
+        if lei:
+            cob = 'insuficiente' if cat == 'indeterminada' else ('parcial' if lei['n_desconhecidas'] else 'completa')
         if lei and lei['t_viu'] is not None:
             t_rest = round((fim_tk - (t + lei['t_viu'] * TR)) / TR, 3)
-            mot += f' (primeira marca a +{_s(lei["t_viu"])} s; {_s(t_rest)} s até o fim da janela)'
+            if cob == 'parcial':   # com lacuna antes: a marca pode não ser a primeira
+                mot += (f' (marca observada a +{_s(lei["t_viu"])} s; {_s(t_rest)} s até o fim da janela; '
+                        f'cobertura parcial: sem dado a +{_s(lei["t_lacuna"])} s)')
+            else:
+                mot += f' (primeira marca a +{_s(lei["t_viu"])} s; {_s(t_rest)} s até o fim da janela)'
         elif lei and cat == 'indeterminada':
             mot += f' (sem dado a +{_s(lei["t_lacuna"])} s)' if lei['parada'] != 'ordem_incerta' else ' (marca no mesmo tick de uma eliminação: ordem não comprovada)'
         elif lei and cat == 'sem_marca':
@@ -323,7 +330,7 @@ def contexto(c):
                         colega=str(d.user_name), colega_id=d.u, assassino=str(d.attacker_name), assassino_id=d.a,
                         d_plano=_r1(dpl), dz=_r1(dz), d_ass=_r1(da), dz_ass=_r1(dza),
                         viu=viu, t_viu=lei['t_viu'] if lei else None, t_lacuna=lei['t_lacuna'] if lei else None,
-                        marca=cat, t_restante=t_rest, n_amostras=lei['n_amostras'] if lei else 0, n_desconhecidas=lei['n_desconhecidas'] if lei else 0,
+                        marca=cat, cobertura=cob, t_restante=t_rest, n_amostras=lei['n_amostras'] if lei else 0, n_desconhecidas=lei['n_desconhecidas'] if lei else 0,
                         parada=lei['parada'] if lei else None, t_leitura=lei['t_leitura'] if lei else None,
                         trocada=of['trocada'], trocada_por=('voce' if of['por_voce'] else 'aliado') if of['trocada'] else None,
                         dt_troca=of['dt'], vingada_sem_par=of['vingada_sem_par'],

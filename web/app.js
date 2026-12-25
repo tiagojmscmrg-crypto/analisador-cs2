@@ -1691,7 +1691,7 @@
     if (k === 'troca') for (const o of O.data) {
       if (o.status === 'fora' || o.status === 'pendente') { fora.push(o); continue; }
       const alt = o.dz != null ? ` · ${Math.abs(o.dz) < 0.05 ? 'mesmo nível' : `${fmt(Math.abs(o.dz), 1)} m de altura`}` : '';
-      const viu = o.t_viu != null ? ` · marca do assassino a ${fmt(o.t_viu, 3)} s` : '';
+      const viu = o.t_viu != null ? ` · marca do assassino a ${fmt(o.t_viu, 3)} s${o.cobertura === 'parcial' ? ' (cobertura parcial)' : ''}` : '';
       add({ partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou, txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}` });
     }
     else for (const l of L.data) {
