@@ -33,6 +33,8 @@ jobs:
         run: python tests/test_trocas_fronteira.py
       - name: Condição de troca — marca até 2 s (experimental), incerteza, fim do round e pareamento oficial
         run: python tests/test_troca_condicao.py
+      - name: Meta de troca na tela — denominador, motivos agregados e rótulos
+        run: node tests/test_meta_troca.cjs
       - name: Leitor compartilhado (colunas iguais às do demoparser)
         run: python tests/test_leitor.py
       - name: Módulo IGL (partida sintética)

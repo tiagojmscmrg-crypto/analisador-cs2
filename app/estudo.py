@@ -476,7 +476,12 @@ def oportunidades(D, partidas, pasta):
                         dist_ass=x.get('d_ass'), dz_ass=x.get('dz_ass'), viu=x.get('viu'), t_viu=x.get('t_viu'), t_restante=x.get('t_restante'),
                         marca=x.get('marca'), estado=est, trocou=_b(x.get('trocou')), trocada=_b(x.get('trocada')), trocada_por=x.get('trocada_por'),
                         vingada_sem_par=_b(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao')
-            if est == 'condicao':
+            base.update(pareamento=x.get('pareamento'), resposta_sua=_b(x.get('resposta_sua')), t_resposta_sua=x.get('t_resposta_sua'),
+                        t_lacuna=x.get('t_lacuna'), n_desconhecidas=x.get('n_desconhecidas'), n_amostras=x.get('n_amostras'), cobertura=x.get('cobertura'))
+            if est == 'condicao' and x.get('pareamento') == 'incerto':
+                fato = f" (você eliminou o assassino a +{seg(x.get('t_resposta_sua'))} s)" if base['resposta_sua'] else ''
+                out.append(dict(base, status='inconc', motivo=f"troca não verificável: {x.get('motivo_pareamento')}{fato}"))
+            elif est == 'condicao':
                 if base['trocou']:
                     out.append(dict(base, status='ok', motivo=f"trocou em {seg(x.get('t_troca'))} s"))
                 elif base['vingada_sem_par']:

@@ -226,7 +226,8 @@ def contexto(c):
         R = c.rnd(int(d.tick))
         if R and R.get('t1') is not None and R['t0'] <= int(d.tick) <= R['t1']:
             rounds.setdefault(R['r'], []).append(d)
-    oficial = {}   # índice da morte (_ordem) -> dict(trocada, por_voce, dt, vingada_sem_par)
+    oficial = {}   # índice da morte (ordem_ev) -> dict(trocada, por_voce, dt, vingada_sem_par, tipo)
+    elim = {}      # round -> [(tick, matador, vítima, tipo)] das eliminações dentro do round
     for r, ds in rounds.items():
         ms = []
         for d in ds:
@@ -235,9 +236,10 @@ def contexto(c):
             amb = (t1, d.a) in repetido or (t1, d.u) in repetido
             ms.append(dict(t=int(d.tick) / TR, a=a_, v=d.u, ta=time_em.get((t1, d.a)), tv=time_em.get((t1, d.u)), ambigua=amb, _o=d.ordem_ev))
         cl = TO.classifica(ms, JANELA_S)
+        elim[r] = [(int(round(m['t'] * TR)), m['a'], m['v'], m['tipo']) for m in cl]
         for m in cl:
             info = dict(trocada=bool(m['trade_death']), por_voce=False, dt=m['dt'] if m['trade_death'] else None,
-                        vingada_sem_par=bool(m['vingada_sem_par']))
+                        vingada_sem_par=bool(m['vingada_sem_par']), tipo=m['tipo'])
             if m['trade_death'] and m['par'] is not None:
                 info['por_voce'] = cl[m['par']]['a'] == ME
             oficial[m['_o']] = info
@@ -307,7 +309,21 @@ def contexto(c):
             mot += f' (sem dado a +{_s(lei["t_lacuna"])} s)' if lei['parada'] != 'ordem_incerta' else ' (marca no mesmo tick de uma eliminação: ordem não comprovada)'
         elif lei and cat == 'sem_marca':
             mot += f' ({_s(lei["t_leitura"])} s lidos)'
-        of = oficial.get(d.ordem_ev, dict(trocada=False, por_voce=False, dt=None, vingada_sem_par=False))
+        of = oficial.get(d.ordem_ev, dict(trocada=False, por_voce=False, dt=None, vingada_sem_par=False, tipo='desconhecido'))
+        # pareamento confiável só se a própria morte e toda eliminação do agressor (como matador ou vítima) na janela
+        # têm time e identidade conhecidos; senão a troca não é verificável (não vira "sem troca")
+        fim_par = t + jan_tk
+        envolv = [e for e in elim.get(R0['r'], []) if t <= e[0] <= fim_par and d.a in (e[1], e[2])]
+        mot_par = None
+        if of['tipo'] != 'inimigo':
+            mot_par = 'falta o time ou a identidade de um dos envolvidos no instante da morte do colega'
+        elif any(e[3] == 'desconhecido' for e in envolv):
+            mot_par = 'falta o time ou a identidade de um envolvido numa eliminação do assassino dentro da janela'
+        resp = next((e[0] for e in envolv if e[2] == d.a and e[1] == ME), None)
+        if resp is None:   # sua resposta registrada mesmo fora do pareamento (fato bruto)
+            resp = next((int(x.tick) for x in de.itertuples() if x.u == d.a and x.a == ME and t <= int(x.tick) <= fim_par), None)
+        if mot_par:
+            of = dict(trocada=None, por_voce=False, dt=None, vingada_sem_par=None, tipo=of['tipo'])
         out.append(dict(regra=REGRA, partida=c.k, r=R0['r'], tick=t, t=round((t - R0['t0']) / TR, 2), observador='voce',
                         colega=str(d.user_name), colega_id=d.u, assassino=str(d.attacker_name), assassino_id=d.a,
                         d_plano=_r1(dpl), dz=_r1(dz), d_ass=_r1(da), dz_ass=_r1(dza),
@@ -317,5 +333,7 @@ def contexto(c):
                         trocada=of['trocada'], trocada_por=('voce' if of['por_voce'] else 'aliado') if of['trocada'] else None,
                         dt_troca=of['dt'], vingada_sem_par=of['vingada_sem_par'],
                         trocou=bool(of['trocada'] and of['por_voce']), t_troca=of['dt'] if of['por_voce'] else None,
+                        pareamento='incerto' if mot_par else 'confiavel', motivo_pareamento=mot_par,
+                        resposta_sua=resp is not None, t_resposta_sua=None if resp is None else round((resp - t) / TR, 3),
                         janela_s=JANELA_S, limite_marca_s=LIMITE_MARCA_S, estado=est, motivo=mot))
     return dict(trocas_ctx=out)

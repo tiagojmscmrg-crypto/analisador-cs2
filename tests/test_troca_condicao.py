@@ -243,6 +243,23 @@ xs = tenta(lambda: [Linha(x) for x in TC.contexto(c_)['trocas_ctx']])
 x = um(xs) if isinstance(xs, list) else None
 ok(x and x['estado'] == 'indeterminado' and 'sua vida' in x['motivo'], 'sua vida desconhecida no instante da morte → indeterminado', xs if not x else (x['estado'], x['motivo']))
 
+# ---------------------------------------------------------------- pareamento incerto (revisão P1)
+TRADE = [(T0, '3', '2'), (T0 + 32, '1', '3')]
+x = um(roda(TRADE, marca_a_partir(0.125)))
+ok(x and x['pareamento'] == 'confiavel' and x['trocou'] and x['resposta_sua'] and x['t_resposta_sua'] == 0.5, 'controle: pareamento confiável, trocada por você')
+x = um(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3'))
+ok(x and x['pareamento'] == 'incerto' and x['trocada'] is None and not x['trocou'] and x['resposta_sua'] and x['t_resposta_sua'] == 0.5
+   and x['estado'] == 'condicao' and x['tick'] == T0 and 'time' in x['motivo_pareamento'],
+   'agressor sem linha antes da morte: troca não verificável, sua resposta preservada como fato', x and {k: x[k] for k in ('pareamento', 'trocada', 'resposta_sua', 'motivo_pareamento')})
+x = um(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 + 31 and sid == '3'))
+ok(x and x['pareamento'] == 'incerto' and x['resposta_sua'] and x['trocada'] is None, 'time ausente no tick da resposta: troca não verificável', x and (x['pareamento'], x['trocada']))
+x = um(roda([(T0, '3', '2')], marca_a_partir(0.125), jog=dict(JOG, **{'3': (3, 0, 0, NAN)})))
+ok(x and x['pareamento'] == 'incerto' and not x['resposta_sua'], 'time do agressor NaN: não verificável, sem resposta sua', x and (x['pareamento'], x['resposta_sua']))
+x = um(roda([(T0, '3', '2'), (T0 + 64, '4', '3')], marca_a_partir(0.0), sem_linha=lambda tk, sid: tk == T0 + 63 and sid == '4'))
+ok(x and x['pareamento'] == 'incerto', 'time ausente do aliado que eliminou o agressor: não verificável', x and x['pareamento'])
+x = um(roda([(T0, '3', '2'), (T0 + 960, '1', '3')], marca_a_partir(0.0), sem_linha=lambda tk, sid: tk == T0 + 959 and sid == '3'))
+ok(x and x['pareamento'] == 'confiavel' and not x['trocada'], 'lacuna fora da janela de 5 s não torna o pareamento incerto', x and (x['pareamento'], x['trocada']))
+
 # ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
 from app import estudo  # noqa: E402
 import tempfile  # noqa: E402
@@ -265,6 +282,9 @@ ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após
 ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
 antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
 ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))
+ok(len(m) == 1 and m[0]['status'] == 'inconc' and 'não verificável' in m[0]['motivo'] and m[0]['resposta_sua'] and m[0]['estado'] == 'condicao',
+   'meta: troca não verificável fica incerta (não "sem troca"), com o fato da sua resposta e o motivo', m and (m[0]['status'], m[0]['motivo']))
 ok(meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))), deb_atual=False) == [], 'meta: partida com a parte "trocas" desatualizada fica pendente')
 
 # ---------------------------------------------------------------- compatibilidade
