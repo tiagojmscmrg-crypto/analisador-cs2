@@ -293,6 +293,24 @@ ok(x and x['estado'] == 'indeterminado' and x['cobertura'] == 'insuficiente', 'm
 x = um(roda([(T0, '3', '2')], lambda tk, sid: []))
 ok(x and x['estado'] == 'sem_visao' and x['cobertura'] == 'completa', 'sem marca com leitura completa: cobertura completa', x and x['cobertura'])
 
+# ---------------------------------------------------------------- R2-D: causa estruturada de cada linha
+casos_causa = [
+    ('posicao_ausente', lambda: roda([(T0, '3', '2')], marca_a_partir(0.125), jog=dict(JOG, **{'2': (NAN, 0, 0, 2)}))),
+    ('altura_ausente', lambda: roda([(T0, '3', '2')], marca_a_partir(0.125), jog=dict(JOG, **{'2': (1, 0, NAN, 2)}))),
+    ('leitura_marca_incompleta', lambda: roda([(T0, '3', '2')], lambda tk, sid: None if sid == '3' else [])),
+    ('ordem_incerta', lambda: roda([(T0, '3', '2'), (T0 + 32, '1', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else [])),
+    ('tardia', lambda: roda([(T0, '3', '2')], marca_a_partir(3.0))),
+    ('sem_marca', lambda: roda([(T0, '3', '2')], lambda tk, sid: [])),
+    ('condicao', lambda: roda([(T0, '3', '2')], marca_a_partir(0.5))),
+    ('longe', lambda: roda([(T0, '3', '2')], marca_a_partir(0.0), jog=dict(JOG, **{'2': (30, 0, 0, 2)}))),
+    ('outro_nivel', lambda: roda([(T0, '3', '2')], marca_a_partir(0.0), jog=dict(JOG, **{'2': (1, 0, 5, 2)}))),
+]
+for causa, f in casos_causa:
+    x = um(f())
+    ok(x and x.get('causa') == causa, f'causa estruturada: {causa}', x and (x.get('estado'), x.get('causa')))
+x = um(tenta(lambda: [Linha(y) for y in TC.contexto(SimpleNamespace(p=VidaNula(JOG, [(T0, '3', '2')], marca_a_partir(0.0)), ME='1', k=7, rnd=lambda t, antes=15: dict(r=1, t0=0, t1=64 * 120), R=[]))['trocas_ctx']]))
+ok(x and x.get('causa') == 'vida_desconhecida' and x['estado'] == 'indeterminado', 'causa estruturada: vida desconhecida (não leitura da marca)', x and (x.get('estado'), x.get('causa')))
+
 # ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
 from app import estudo  # noqa: E402
 import tempfile  # noqa: E402
@@ -315,6 +333,12 @@ ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após
 ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
 antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
 ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))
+ok(m and m[0].get('causa') == 'pareamento_incerto', 'consumidor: causa do pareamento incerto', m and m[0].get('causa'))
+m = meta(L(roda([(T0, '3', '2'), (T0 + 64, '4', '3')], marca_a_partir(0.0))))
+ok(m and m[0].get('causa') == 'trocada_aliado', 'consumidor: causa da troca por outro aliado', m and m[0].get('causa'))
+m = meta(L(roda([(T0, '3', '2'), (T0 + 32, '3', '4'), (T0 + 96, '1', '3')], marca_a_partir(0.0))))
+ok(sorted(str(x.get('causa')) for x in m) == ['condicao', 'vingada_sem_par'], 'consumidor: causa da vingada sem par', [x.get('causa') for x in m])
 # R2-B: triestado, tick e tempos chegam fiéis ao consumidor (e sobrevivem à serialização)
 m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))
 ok(len(m) == 1 and m[0].get('trocada') is None and m[0].get('vingada_sem_par') is None and m[0].get('trocou') is False,

@@ -15,7 +15,7 @@
     const trocaSua = window.csTrocaSuaTxt(o);
     return { partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou,
       trocada: o.trocada, trocada_por: o.trocada_por, vingada_sem_par: o.vingada_sem_par, pareamento: o.pareamento, resposta_sua: o.resposta_sua, t_resposta_sua: o.t_resposta_sua,
-      t_real: o.t, tick: o.tick, t_troca: o.t_troca, dt_troca: o.dt_troca, motivo_pareamento: o.motivo_pareamento, causa: o.causa,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
+      t_real: o.t, tick: o.tick, t_troca: o.t_troca, dt_troca: o.dt_troca, motivo_pareamento: o.motivo_pareamento, causa: o.causa, parada: o.parada,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
       cobertura: o.cobertura, t_lacuna: o.t_lacuna, n_desconhecidas: o.n_desconhecidas, n_amostras: o.n_amostras,
       txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}${o.status !== 'ok' && trocaSua ? ` · ${trocaSua} (fora da meta)` : ''}` };
   };
@@ -143,9 +143,21 @@
     const EST = { longe: 'colega a mais de 15 m no plano', outro_nivel: 'perto no plano, mas em outro andar', sem_visao: 'perto e no mesmo nível, sem marca do assassino para você', tardia: 'perto e no mesmo nível, mas sem marca até 2 s, só depois (revisão)', indeterminado: 'leitura da marca incompleta (incerto)', so_plano: 'só a proximidade no plano é conhecida (partida aguardando reanálise)', sem_posicao: 'sem posição' };
     const motivos = {}; const conta = (m) => { motivos[m] = (motivos[m] || 0) + 1; };
     // troca: motivos agregados por rótulo fixo (o texto de cada caso traz distância e tempos e fica na lista de casos)
-    const rotT = (c) => (c.estado === 'condicao' ? (c.pareamento === 'incerto' ? 'troca não verificável (falta o time ou a identidade de um envolvido)' : c.vingada_sem_par ? 'o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)' : (c.trocada_por === 'aliado' ? 'trocada por outro aliado' : null)) : EST[c.estado]);
+    // causa estruturada (campo `causa`; em dado gravado antes, derivada de status, estado, cobertura e parada, nunca do texto)
+    const causaT = (c) => c.causa || (c.status === 'pendente' ? 'versao_antiga'
+      : c.estado === 'condicao' ? (c.pareamento === 'incerto' ? 'pareamento_incerto' : c.vingada_sem_par ? 'vingada_sem_par' : c.trocada_por === 'aliado' ? 'trocada_aliado' : 'condicao')
+      : c.estado === 'indeterminado' ? (c.parada === 'ordem_incerta' ? 'ordem_incerta' : (c.cobertura === 'completa' || c.cobertura === 'parcial') ? 'vida_desconhecida' : 'leitura_marca_incompleta')
+      : c.estado === 'so_plano' ? 'dado_atual_incompleto' : c.estado === 'sem_posicao' ? 'posicao_ausente' : c.estado === 'sem_visao' ? 'sem_marca' : c.estado);
+    const CAUSA = { versao_antiga: 'partida analisada por uma versão anterior (aguardando reanálise): só a proximidade no plano é conhecida',
+      dado_atual_incompleto: 'dado atual incompleto nesta leitura (altura ou marca do jogo ausente)', altura_ausente: 'altura ausente nesta leitura (dado atual incompleto)',
+      marca_nao_lida: 'marca do jogo não lida nesta leitura (dado atual incompleto)', posicao_ausente: 'posição ausente nesta leitura',
+      vida_desconhecida: 'sua vida no instante da morte é desconhecida', leitura_marca_incompleta: 'leitura da marca incompleta (incerto)',
+      ordem_incerta: 'marca no mesmo tick de uma eliminação (ordem não comprovada)', pareamento_incerto: 'troca não verificável (falta o time ou a identidade de um envolvido)',
+      vingada_sem_par: 'o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)', trocada_aliado: 'trocada por outro aliado',
+      tardia: EST.tardia, sem_marca: EST.sem_visao, longe: EST.longe, outro_nivel: EST.outro_nivel, voce_morto: 'você já tinha morrido' };
+    const rotT = (c) => (causaT(c) === 'condicao' ? null : CAUSA[causaT(c)] || EST[c.estado]);
     for (const c of inc) conta((k === 'troca' && rotT(c)) || c.motivo || c.txt || 'sem dado');
-    for (const c of fora || []) conta(k === 'troca' && rotT(c) && c.motivo !== 'você já tinha morrido' ? rotT(c) : c.motivo);
+    for (const c of fora || []) conta(k === 'troca' && rotT(c) && (c.causa || c.motivo !== 'você já tinha morrido') ? rotT(c) : c.motivo);
     const cats = [];
     if (k === 'troca') {
       const F = fora || []; const est = (e) => F.filter((c) => c.estado === e).length;
@@ -153,7 +165,8 @@
       const comMarca = av.length + F.filter((c) => c.estado === 'condicao').length + incPar.length;
       const novos = comMarca + est('outro_nivel') + est('sem_visao') + est('tardia') + inc.filter((c) => c.estado === 'indeterminado').length;
       const pend = F.filter((c) => c.estado === 'so_plano' && c.status === 'pendente');
-      cats.push({ rot: 'Perto no plano (até 15 m), com altura e marca do jogo conferidas', n: novos, def: 'você vivo; partidas já reanalisadas' });
+      const vidaDesc = inc.filter((c) => causaT(c) === 'vida_desconhecida').length;
+      cats.push({ rot: 'Perto no plano (até 15 m), com altura e marca do jogo conferidas', n: novos, def: `partidas já reanalisadas; você vivo no instante da morte${vidaDesc ? ` (${vidaDesc} com a sua vida desconhecida: incertos, fora da conta)` : ''}` });
       cats.push({ rot: '…no mesmo nível', n: novos - est('outro_nivel'), def: `${est('outro_nivel')} em outro andar` });
       const parciais = [...av, ...F, ...incPar].filter((c) => c.estado === 'condicao' && c.cobertura === 'parcial').length;
       cats.push({ rot: '…com leitura suficiente da marca', n: novos - est('outro_nivel') - inc.filter((c) => c.estado === 'indeterminado').length, def: `${inc.filter((c) => c.estado === 'indeterminado').length} com leitura insuficiente (incertos, fora da conta)` });

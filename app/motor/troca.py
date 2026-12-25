@@ -294,8 +294,14 @@ def contexto(c):
         cat = categoria(lei['t_viu'], lei['t_lacuna']) if lei else None
         viu = None if lei is None else (True if lei['t_viu'] is not None else (None if cat == 'indeterminada' else False))
         est, mot = classifica(dpl, dz, viu, cat)
+        # causa estruturada (o motivo em texto traz tempos e distâncias; a tela agrega por esta chave)
+        causa = {'sem_posicao': 'posicao_ausente', 'sem_visao': 'sem_marca'}.get(est, est)
+        if est == 'so_plano':
+            causa = 'altura_ausente' if dz is None else 'marca_nao_lida'
+        elif est == 'indeterminado':
+            causa = 'ordem_incerta' if lei and lei['parada'] == 'ordem_incerta' else 'leitura_marca_incompleta'
         if vivo_eu is None and est not in ('sem_posicao', 'longe', 'outro_nivel'):
-            est, mot = 'indeterminado', 'sua vida no instante da morte do colega é desconhecida'
+            est, mot, causa = 'indeterminado', 'sua vida no instante da morte do colega é desconhecida', 'vida_desconhecida'
         t_rest = None
         cob = None
         if lei:
@@ -337,5 +343,5 @@ def contexto(c):
                         trocou=bool(of['trocada'] and of['por_voce']), t_troca=of['dt'] if of['por_voce'] else None,
                         pareamento='incerto' if mot_par else 'confiavel', motivo_pareamento=mot_par,
                         resposta_sua=resp is not None, t_resposta_sua=None if resp is None else round((resp - t) / TR, 3),
-                        janela_s=JANELA_S, limite_marca_s=LIMITE_MARCA_S, estado=est, motivo=mot))
+                        janela_s=JANELA_S, limite_marca_s=LIMITE_MARCA_S, estado=est, causa=causa, motivo=mot))
     return dict(trocas_ctx=out)

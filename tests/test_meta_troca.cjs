@@ -83,5 +83,22 @@ if (process.argv[2]) {
   ok(c && /troca oficial realizada por você/.test(c.txt) && ic && /troca oficial realizada por você/.test(ic.rot), 'amostra real: P5 R15 mostra a troca no caso e na lista final', { c: c && c.txt, ic: ic && ic.rot })
 }
 
+// R2-D: causas distintas por campo estruturado (versão antiga × dado atual incompleto; vida × leitura da marca)
+z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'pendente', estado: 'so_plano', causa: 'versao_antiga', motivo: 'colega a 3 m no plano; aguardando reanálise' }),
+  caso({ r: 2, colega: 'c', dist: 3, dz: null, status: 'fora', estado: 'so_plano', causa: 'altura_ausente', motivo: 'colega a 3 m no plano; falta conferir a altura (andar)' }),
+  caso({ r: 3, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', causa: 'leitura_marca_incompleta', cobertura: 'insuficiente', motivo: 'a leitura ficou incompleta (sem dado a +0,125 s)' }),
+  caso({ r: 4, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', causa: 'vida_desconhecida', cobertura: 'completa', motivo: 'sua vida no instante da morte do colega é desconhecida' }),
+  caso({ r: 5, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', causa: 'leitura_marca_incompleta', cobertura: 'insuficiente', motivo: 'a leitura ficou incompleta (sem dado a +2,5 s)' })])
+const ex = Object.fromEntries(z.m.excluidos.map((e) => [e.motivo, e.n]))
+ok(z.m.excluidos.length === 4, 'quatro causas distintas, agregadas sem depender dos tempos no texto', z.m.excluidos)
+ok(Object.keys(ex).some((k) => /versão anterior/.test(k)) && Object.keys(ex).some((k) => /altura ausente/.test(k)), 'versão antiga pendente separada de altura ausente na leitura atual', ex)
+ok(Object.entries(ex).some(([k, n]) => /vida/.test(k) && n === 1) && Object.entries(ex).some(([k, n]) => /leitura da marca/.test(k) && n === 2), 'vida desconhecida separada da leitura da marca', ex)
+ok(z.m.excluidos.reduce((n, e) => n + e.n, 0) + z.m.den === 5, 'totais fecham com as exclusões', z.m.excluidos)
+ok(/1 com a sua vida desconhecida/.test(z.m.categorias[0].def), 'primeiro estágio não afirma "você vivo" sem evidência', z.m.categorias[0])
+// sem o campo causa (dado gravado antes), a causa vem de campos estruturados, não do texto
+z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'pendente', estado: 'so_plano', motivo: 'x' }), caso({ r: 2, colega: 'c', dist: 3, dz: 0, status: 'fora', estado: 'so_plano', motivo: 'y' }),
+  caso({ r: 3, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', cobertura: 'insuficiente', motivo: 'z' }), caso({ r: 4, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', cobertura: 'completa', motivo: 'w' })])
+ok(z.m.excluidos.length === 4, 'sem o campo causa: deriva por status, estado e cobertura', z.m.excluidos)
+
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0

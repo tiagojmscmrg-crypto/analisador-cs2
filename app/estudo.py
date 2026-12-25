@@ -482,19 +482,20 @@ def oportunidades(D, partidas, pasta):
                         dist_ass=x.get('d_ass'), dz_ass=x.get('dz_ass'), viu=x.get('viu'), t_viu=x.get('t_viu'), t_restante=x.get('t_restante'),
                         marca=x.get('marca'), estado=est, trocou=_b(x.get('trocou')), trocada=b3(x.get('trocada')), trocada_por=x.get('trocada_por'),
                         vingada_sem_par=b3(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao',
-                        tick=x.get('tick'), t_troca=x.get('t_troca'), dt_troca=x.get('dt_troca'), motivo_pareamento=x.get('motivo_pareamento'))
+                        tick=x.get('tick'), t_troca=x.get('t_troca'), dt_troca=x.get('dt_troca'), motivo_pareamento=x.get('motivo_pareamento'),
+                        causa=x.get('causa'), parada=x.get('parada'))
             base.update(pareamento=x.get('pareamento'), resposta_sua=b3(x.get('resposta_sua')), t_resposta_sua=x.get('t_resposta_sua'),
                         t_lacuna=x.get('t_lacuna'), n_desconhecidas=x.get('n_desconhecidas'), n_amostras=x.get('n_amostras'), cobertura=x.get('cobertura'))
             if est == 'condicao' and x.get('pareamento') == 'incerto':
                 fato = f" (você eliminou o assassino a +{seg(x.get('t_resposta_sua'))} s)" if base['resposta_sua'] else ''
-                out.append(dict(base, status='inconc', motivo=f"troca não verificável: {x.get('motivo_pareamento')}{fato}"))
+                out.append(dict(base, status='inconc', causa='pareamento_incerto', motivo=f"troca não verificável: {x.get('motivo_pareamento')}{fato}"))
             elif est == 'condicao':
                 if base['trocou']:
                     out.append(dict(base, status='ok', motivo=f"trocou em {seg(x.get('t_troca'))} s"))
                 elif base['vingada_sem_par']:
-                    out.append(dict(base, status='fora', motivo='o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)'))
+                    out.append(dict(base, status='fora', causa='vingada_sem_par', motivo='o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)'))
                 elif base['trocada']:
-                    out.append(dict(base, status='fora', motivo=f"trocada por outro aliado em {seg(x.get('dt_troca'))} s"))
+                    out.append(dict(base, status='fora', causa='trocada_aliado', motivo=f"trocada por outro aliado em {seg(x.get('dt_troca'))} s"))
                 else:
                     out.append(dict(base, status='erro', motivo=f'sem troca sua em até {TC.JANELA_S:.0f} s'))
             elif est in ('sem_posicao', 'indeterminado'):
@@ -504,7 +505,7 @@ def oportunidades(D, partidas, pasta):
     # partidas ainda sem a regra nova: só proximidade no plano (radar, 1 vez por segundo)
     for o in _oportunidades_plano(D, [p for p in partidas if int(p['partida']) not in novas], pasta):
         if o['status'] in ('ok', 'erro'):
-            o.update(status='pendente', estado='so_plano', condicao=None,
+            o.update(status='pendente', estado='so_plano', condicao=None, causa='versao_antiga',
                      motivo=f"colega a {o['dist']:.0f} m no plano; falta a altura (andar) e a marca do assassino pelo jogo: aguardando a reanálise desta partida")
         out.append(o)
     return out
@@ -538,7 +539,7 @@ def _oportunidades_plano(D, partidas, pasta):
                 base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar, estado='so_plano')
                 vp = [q for q in col[k['v']][:i + 1] if q]
                 if i >= len(meus):
-                    out.append(dict(base, status='fora', motivo='você já tinha morrido'))
+                    out.append(dict(base, status='fora', causa='voce_morto', motivo='você já tinha morrido'))
                     continue
                 if not vp or not meus[i]:
                     out.append(dict(base, status='inconc', motivo='sem a posição do colega' if not vp else 'sem a sua posição'))
