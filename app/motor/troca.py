@@ -91,15 +91,14 @@ def _bool3(x):
 
 
 def _marca(mask, me):
-    """True/False se a máscara é uma lista de identidades (contrato do demoparser2 0.42.2); None se desconhecida."""
-    if mask is None:
-        return None
-    if isinstance(mask, str) or not hasattr(mask, '__iter__'):
-        return None
-    try:
-        return me in [str(x) for x in mask]
-    except TypeError:
-        return None
+    """True/False se a máscara é uma sequência de identidades (contrato do demoparser2 0.42.2: lista; também tupla ou
+    array). Lista vazia = sem marca. Dicionário, texto ou qualquer outro formato = desconhecido (None)."""
+    if isinstance(mask, (list, tuple)) or type(mask).__name__ == 'ndarray':
+        try:
+            return me in [str(x) for x in list(mask)]
+        except TypeError:
+            return None
+    return None
 
 
 def _num(x):
