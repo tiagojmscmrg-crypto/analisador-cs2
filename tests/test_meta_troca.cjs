@@ -61,5 +61,27 @@ const ci = z.cs.find((c) => c.r === 1), co = z.cs.find((c) => c.r === 2)
 ok(ci && ci.trocada === null && ci.vingada_sem_par === null && ci.tick === 640 && ci.t_real === 10 && ci.t === 7, 'tela: desconhecido segue null; tick e instante real separados do recuo do Replay', ci)
 ok(co && co.trocada === true && co.vingada_sem_par === false && co.t_troca === 0.5 && co.dt_troca === 0.5, 'tela: confirmado segue true/false, com o tempo oficial da troca', co)
 
+// R2-A: troca oficial sua com condição indeterminada aparece no caso, na lista final e no funil, sem pontuar
+z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', causa: 'ordem_incerta', trocou: true, trocada: true, trocada_por: 'voce',
+  pareamento: 'confiavel', resposta_sua: true, t_resposta_sua: 0.5, t_troca: 0.5, cobertura: 'insuficiente', t_lacuna: 0.5, n_desconhecidas: 1,
+  motivo: 'marca no mesmo tick de uma eliminação: ordem não comprovada' })])
+ok(z.m.num === 0 && z.m.den === 0, 'troca sua com condição indeterminada não pontua', [z.m.num, z.m.den])
+ok(/troca oficial realizada por você em 0,5 s/.test(z.cs[0].txt) && /fora da meta/.test(z.cs[0].txt), 'texto do caso mostra a troca oficial e o tempo', z.cs[0].txt)
+const linhaInc = z.m.incompletos.find((c) => c.k === 1 && c.r === 1)
+ok(linhaInc && linhaInc.t === 10 && /troca oficial realizada por você em 0,5 s/.test(linhaInc.rot) && /ordem não comprovada/.test(linhaInc.rot), 'linha final dos incompletos: troca oficial, tempo e a incerteza da condição', linhaInc)
+ok(z.m.categorias.some((c) => /troca oficial sua com condição indeterminada/i.test(c.rot) && c.n === 1), 'funil mostra a troca com condição indeterminada', z.m.categorias)
+ok(z.m.categorias.some((c) => /^Trocas oficiais suas/.test(c.rot) && c.n === 1), 'funil fecha o total de trocas oficiais suas', z.m.categorias)
+// sem t_troca (dado antigo), usa o abate bruto registrado, dito como fato
+z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', trocou: true, trocada_por: 'voce', resposta_sua: true, t_resposta_sua: 0.5, motivo: 'm' })])
+ok(/troca oficial realizada por você \(seu abate a \+0,5 s\)/.test(z.cs[0].txt), 'sem o tempo oficial, mostra o abate bruto como fato', z.cs[0].txt)
+// amostra real anonimizada (opcional): 12 trocas oficiais = 4 na meta + 7 fora + 1 indeterminada
+if (process.argv[2]) {
+  const O = JSON.parse(fs.readFileSync(path.resolve(process.argv[2]), 'utf8')); z = tela(O)
+  const tot = z.m.categorias.find((c) => /^Trocas oficiais suas/.test(c.rot)), soma = z.m.excluidos.reduce((n, e) => n + e.n, 0)
+  ok(z.m.num === 4 && z.m.den === 7 && soma + z.m.den === O.length && tot && tot.n === 12, 'amostra real: 4/7, 139 linhas e 12 trocas oficiais', { num: z.m.num, den: z.m.den, soma, tot })
+  const c = z.cs.find((o) => +o.partida === 5 && +o.r === 15 && o.trocou), ic = z.m.incompletos.find((o) => +o.k === 5 && +o.r === 15 && Math.abs(o.t - 56.38) < 0.001)
+  ok(c && /troca oficial realizada por você/.test(c.txt) && ic && /troca oficial realizada por você/.test(ic.rot), 'amostra real: P5 R15 mostra a troca no caso e na lista final', { c: c && c.txt, ic: ic && ic.rot })
+}
+
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0
