@@ -207,6 +207,42 @@ ok(len(xs) == 1 and not xs[0]['trocada'] and xs[0]['estado'] == 'condicao', 'mor
 xs = roda([(T0, '3', '2'), (T0, '5', '4')], marca_a_partir(0.0))
 ok(sorted(x['colega'] for x in xs) == ['n2', 'n4'], 'duas vítimas distintas no mesmo tick continuam duas linhas', [x['colega'] for x in xs])
 
+# ---------------------------------------------------------------- entradas ausentes ou NaN (revisão P1)
+import json as _json  # noqa: E402
+NAN = float('nan')
+def sem_nan(xs):
+    try:
+        _json.dumps(xs, allow_nan=False)
+        return True
+    except ValueError:
+        return False
+xs = tenta(lambda: roda([(T0, '3', '2')], marca_a_partir(0.125), jog=dict(JOG, **{'2': (NAN, 0, 0, 2)})))
+x = um(xs) if isinstance(xs, list) else None
+ok(x and x['estado'] == 'sem_posicao' and x['d_plano'] is None and sem_nan(xs), 'X da vítima NaN → posição desconhecida (sem NaN no JSON)', xs if not x else (x['estado'], x['d_plano']))
+xs = tenta(lambda: roda([(T0, '3', '2')], marca_a_partir(0.125), jog=dict(JOG, **{'2': (1, 0, NAN, 2)})))
+x = um(xs) if isinstance(xs, list) else None
+ok(x and x['estado'] == 'so_plano' and x['dz'] is None and x['d_plano'] == 1.0 and sem_nan(xs), 'Z da vítima NaN → altura desconhecida, plano preservado', xs if not x else (x['estado'], x['dz']))
+xs = tenta(lambda: roda([(T0, '3', '2')], marca_a_partir(0.125), jog=dict(JOG, **{'3': (3, NAN, 0, 3)})))
+x = um(xs) if isinstance(xs, list) else None
+ok(x and x['d_ass'] is None and x['estado'] == 'condicao' and sem_nan(xs), 'Y do agressor NaN → distância até o agressor desconhecida', xs if not x else (x['d_ass'], x['estado']))
+xs = tenta(lambda: roda([(T0, '3', '2'), (T0 + 640, '5', '4')], marca_a_partir(0.0), jog=dict(JOG, **{'3': (3, 0, 0, NAN)})))
+ok(isinstance(xs, list) and um(xs, 'n4') is not None, 'time do agressor NaN: sem exceção, as outras mortes seguem', xs)
+xs = tenta(lambda: roda([(T0, '3', '2'), (T0 + 640, '5', '4')], marca_a_partir(0.0), jog=dict(JOG, **{'2': (1, 0, 0, NAN)})))
+ok(isinstance(xs, list) and um(xs, 'n2') is None and um(xs, 'n4') is not None, 'time da vítima NaN: colega não confirmado, sem linha; as outras seguem', xs)
+xs = tenta(lambda: roda([(T0, '3', '2')], marca_a_partir(0.0), jog=dict(JOG, **{'1': (0, 0, 0, NAN)})))
+ok(xs == [], 'seu time NaN: sem linha e sem exceção', xs)
+class VidaNula(Demo):
+    def parse_ticks(s, cols, ticks):
+        df = Demo.parse_ticks(s, cols, ticks)
+        if 'X' in cols:
+            df['is_alive'] = df['is_alive'].astype(object)
+            df.loc[df.steamid == '1', 'is_alive'] = None
+        return df
+c_ = SimpleNamespace(p=VidaNula(JOG, [(T0, '3', '2')], marca_a_partir(0.0)), ME='1', k=7, rnd=lambda t, antes=15: dict(r=1, t0=0, t1=64 * 120), R=[])
+xs = tenta(lambda: [Linha(x) for x in TC.contexto(c_)['trocas_ctx']])
+x = um(xs) if isinstance(xs, list) else None
+ok(x and x['estado'] == 'indeterminado' and 'sua vida' in x['motivo'], 'sua vida desconhecida no instante da morte → indeterminado', xs if not x else (x['estado'], x['motivo']))
+
 # ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
 from app import estudo  # noqa: E402
 import tempfile  # noqa: E402

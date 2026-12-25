@@ -102,6 +102,36 @@ def _marca(mask, me):
         return None
 
 
+def _num(x):
+    """Número finito ou None (NaN, None, texto)."""
+    try:
+        f = float(x)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _time(x):
+    """Time 2/3 como int, ou None se ausente/NaN/inválido."""
+    f = _num(x)
+    return int(f) if f is not None and f in (2.0, 3.0) else None
+
+
+def _dist(p, q):
+    """(d_plano, dz) em metros entre duas linhas; None no que faltar (sem XY = posição desconhecida; sem Z = altura)."""
+    if p is None or q is None:
+        return None, None
+    px, py, qx, qy = _num(p.X), _num(p.Y), _num(q.X), _num(q.Y)
+    pz, qz = _num(p.Z), _num(q.Z)
+    d = None if None in (px, py, qx, qy) else math.hypot(px - qx, py - qy) / UNID_M
+    z = None if None in (pz, qz) else (pz - qz) / UNID_M
+    return d, z
+
+
+def _r1(x):
+    return None if x is None else round(x, 1)
+
+
 def _vazio(s):
     return s in ('', 'nan', 'None', 'NaN', None)
 
@@ -184,11 +214,11 @@ def contexto(c):
     base = p.parse_ticks(['X', 'Y', 'Z', 'team_num', 'is_alive', 'name'], ticks=[t - 1 for t in tks])
     base['steamid'] = base.steamid.astype(str)
     por_tick = {int(tk): g for tk, g in base.groupby('tick')}
-    time_em = {(int(tk), sid): (None if tm != tm else int(tm)) for tk, sid, tm in zip(base.tick, base.steamid, base.team_num)}
+    time_em = {(int(tk), sid): _time(tm) for tk, sid, tm in zip(base.tick, base.steamid, base.team_num)}
     rep = base.groupby(['tick', 'steamid']).size()
     repetido = {(int(tk), sid) for (tk, sid), n in rep.items() if n > 1}   # mesma identidade em dois jogadores (ex.: bots 0)
     eu = base[base.steamid == ME]
-    meu_tm = {int(t) + 1: int(tm) for t, tm in zip(eu.tick, eu.team_num)}
+    meu_tm = {int(t) + 1: _time(tm) for t, tm in zip(eu.tick, eu.team_num) if _time(tm) is not None}
 
     # pareamento oficial por round: só eliminações dentro do round (t0 ≤ tick ≤ fim), na ordem dos eventos
     rounds = {}
@@ -222,16 +252,19 @@ def contexto(c):
         if g is None:
             continue
         me, v, a = g[g.steamid == ME], g[g.steamid == d.u], g[g.steamid == d.a]
-        if not len(me) or not bool(me.is_alive.iloc[0]) or not len(v) or int(v.team_num.iloc[0]) != tm or (len(a) and int(a.team_num.iloc[0]) == tm):
-            continue
+        vivo_eu = _bool3(me.is_alive.iloc[0]) if len(me) == 1 else None
+        if not len(me) or vivo_eu is False or len(v) != 1 or _time(v.team_num.iloc[0]) != tm:
+            continue     # você morto, ou o colega não confirmado no seu time (time ausente/NaN): sem linha
+        if len(a) == 1 and _time(a.team_num.iloc[0]) == tm:
+            continue     # eliminação por alguém do seu time
         R0 = c.rnd(t)
         if not R0 or R0.get('t1') is None or not (R0['t0'] <= t <= R0['t1']):
             continue   # antes do fim do freeze (pós-round anterior), pós-round ou fim desconhecido: fora (não penaliza),
             #            o mesmo recorte do pareamento oficial
-        cand.append((t, d, me.iloc[0], v.iloc[0], a.iloc[0] if len(a) else None, R0))
+        cand.append((t, d, me.iloc[0], v.iloc[0], a.iloc[0] if len(a) == 1 else None, R0, vivo_eu))
 
     # marcação e vida de todos, de 0,125 s em 0,125 s até o fim da janela (ou do round)
-    jan = sorted({t + i for t, _d, _m, _v, _a, R0 in cand for i in range(0, jan_tk + 1, PASSO_TK) if t + i <= R0['t1']})
+    jan = sorted({t + i for t, _d, _m, _v, _a, R0, _ve in cand for i in range(0, jan_tk + 1, PASSO_TK) if t + i <= R0['t1']})
     vis = {}
     if jan:
         try:
@@ -252,13 +285,9 @@ def contexto(c):
         mortes.setdefault(d.u, []).append(int(d.tick))
 
     out = []
-    for t, d, me, v, a, R0 in cand:
-        dpl = float(math.hypot(me.X - v.X, me.Y - v.Y) / UNID_M)
-        dz = float((me.Z - v.Z) / UNID_M)
-        da = dza = None
-        if a is not None:
-            da = float(math.hypot(me.X - a.X, me.Y - a.Y) / UNID_M)
-            dza = float((me.Z - a.Z) / UNID_M)
+    for t, d, me, v, a, R0, vivo_eu in cand:
+        dpl, dz = _dist(me, v)
+        da, dza = _dist(me, a)
         fim_tk = min(t + jan_tk, int(R0['t1']))
         lei = None
         if vis is not None:
@@ -268,6 +297,8 @@ def contexto(c):
         cat = categoria(lei['t_viu'], lei['t_lacuna']) if lei else None
         viu = None if lei is None else (True if lei['t_viu'] is not None else (None if cat == 'indeterminada' else False))
         est, mot = classifica(dpl, dz, viu, cat)
+        if vivo_eu is None and est not in ('sem_posicao', 'longe', 'outro_nivel'):
+            est, mot = 'indeterminado', 'sua vida no instante da morte do colega é desconhecida'
         t_rest = None
         if lei and lei['t_viu'] is not None:
             t_rest = round((fim_tk - (t + lei['t_viu'] * TR)) / TR, 3)
@@ -279,7 +310,7 @@ def contexto(c):
         of = oficial.get(d.ordem_ev, dict(trocada=False, por_voce=False, dt=None, vingada_sem_par=False))
         out.append(dict(regra=REGRA, partida=c.k, r=R0['r'], tick=t, t=round((t - R0['t0']) / TR, 2), observador='voce',
                         colega=str(d.user_name), colega_id=d.u, assassino=str(d.attacker_name), assassino_id=d.a,
-                        d_plano=round(dpl, 1), dz=round(dz, 1), d_ass=None if da is None else round(da, 1), dz_ass=None if dza is None else round(dza, 1),
+                        d_plano=_r1(dpl), dz=_r1(dz), d_ass=_r1(da), dz_ass=_r1(dza),
                         viu=viu, t_viu=lei['t_viu'] if lei else None, t_lacuna=lei['t_lacuna'] if lei else None,
                         marca=cat, t_restante=t_rest, n_amostras=lei['n_amostras'] if lei else 0, n_desconhecidas=lei['n_desconhecidas'] if lei else 0,
                         parada=lei['parada'] if lei else None, t_leitura=lei['t_leitura'] if lei else None,
