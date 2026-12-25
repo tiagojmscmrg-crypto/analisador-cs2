@@ -546,16 +546,19 @@ def _oportunidades_plano(D, partidas, pasta):
                     out.append(dict(base, status='fora', causa='voce_morto', motivo='você já tinha morrido'))
                     continue
                 if not vp or not meus[i]:
-                    out.append(dict(base, status='inconc', motivo='sem a posição do colega' if not vp else 'sem a sua posição'))
+                    out.append(dict(base, status='inconc', causa='versao_antiga', motivo='sem a posição do colega' if not vp else 'sem a sua posição'))
                     continue
                 ex, ey = map(float, meus[i].split(','))
                 vx, vy = map(float, vp[-1].split(','))
                 d = ((ex - vx) ** 2 + (ey - vy) ** 2) ** 0.5 * esc
                 if d > 15:
-                    out.append(dict(base, dist=round(d, 1), status='fora', motivo='colega a mais de 15 m de você'))
+                    out.append(dict(base, dist=round(d, 1), status='fora', causa='longe', motivo='colega a mais de 15 m de você'))
                     continue
                 troca = next((x for x in por_round.get((kp, r), []) if x['a'] == eu[kp] and x['v'] == k['a'] and t <= float(x['t']) <= t + 5), None)
-                out.append(dict(base, dist=round(d, 1), status='ok' if troca else 'erro', trocou=bool(troca)))
+                # trocou = troca oficial individual (kills_all já recalculado pela regra única): o seu abate do
+                # assassino conta como troca e esta morte é a que ficou com o par; o abate em 5 s sozinho não basta
+                oficial = bool(troca and _b(troca.get('troca')) and _b(k.get('trocado')))
+                out.append(dict(base, dist=round(d, 1), status='ok' if troca else 'erro', trocou=oficial))
     return out
 
 

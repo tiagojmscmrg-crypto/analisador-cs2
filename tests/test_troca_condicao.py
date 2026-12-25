@@ -406,6 +406,24 @@ ok(len(m) == 1 and m[0]['status'] == 'inconc' and 'não verificável' in m[0]['m
    'meta: troca não verificável fica incerta (não "sem troca"), com o fato da sua resposta e o motivo', m and (m[0]['status'], m[0]['motivo']))
 ok(meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))), deb_atual=False) == [], 'meta: partida com a parte "trocas" desatualizada fica pendente')
 
+# partida ainda na versão antiga (só radar): `trocou` é a troca oficial individual, não "abateu em até 5 s"
+_rp0 = estudo._rp
+try:
+    kz = [dict(partida=9, r=1, t=1.0, a='A', v='C1', valida=True, pos_round=False, troca=False, trocado=False),
+          dict(partida=9, r=1, t=2.0, a='A', v='C2', valida=True, pos_round=False, troca=False, trocado=True),
+          dict(partida=9, r=1, t=3.0, a='EU', v='A', valida=True, pos_round=False, troca=True, trocado=False),
+          dict(partida=9, r=2, t=1.0, a='B', v='C3', valida=True, pos_round=False, troca=False, trocado=False)]
+    estudo._rp = lambda k, pasta: dict(radar='de_mirage', trilha={1: ('0,0;0,0;0,0;0,0', None), 2: ('0,0;0,0', None)},
+                                       colegas={1: [('C1', '1,0;1,0'), ('C2', '1,0;1,0;1,0')], 2: [('C3', '999,0;999,0')]})
+    Dz = lambda n: {'placar': [dict(partida=9, nome='EU', eu=True)], 'kills_all': kz}.get(n, [])   # noqa: E731
+    with tempfile.TemporaryDirectory() as pasta:
+        pz = {(x['r'], x['colega']): x for x in estudo.oportunidades(Dz, [dict(partida=9)], pasta)}
+finally:
+    estudo._rp = _rp0
+ok(pz[(1, 'C1')]['trocou'] is False and pz[(1, 'C2')]['trocou'] is True,
+   'versão antiga: só a morte que ficou com o par oficial é troca sua (a outra é vingada sem par)', {k: v.get('trocou') for k, v in pz.items()})
+ok(pz[(1, 'C2')]['causa'] == 'versao_antiga' and pz[(2, 'C3')]['causa'] == 'longe', 'versão antiga: causa estruturada (pendente e longe)', {k: v.get('causa') for k, v in pz.items()})
+
 # ---------------------------------------------------------------- compatibilidade
 ok(TC.classifica(2.9, 0.0, True)[0] == 'condicao' and TC.classifica(12.0, 0.4, False)[0] == 'sem_visao', 'classifica(d, dz, viu) compatível')
 ok(tenta(lambda: TC.classifica(2.9, 0.0, True, 'tardia')[0] == 'tardia' and TC.classifica(2.9, 0.0, None, 'indeterminada')[0] == 'indeterminado') is True, 'classifica com a categoria da marca')

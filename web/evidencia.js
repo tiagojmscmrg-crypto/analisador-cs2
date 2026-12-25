@@ -148,7 +148,7 @@
     const causaT = (c) => c.causa || (c.status === 'pendente' ? 'versao_antiga'
       : c.estado === 'condicao' ? (c.pareamento === 'incerto' ? 'pareamento_incerto' : c.vingada_sem_par ? 'vingada_sem_par' : c.trocada_por === 'aliado' ? 'trocada_aliado' : 'condicao')
       : c.estado === 'indeterminado' ? (c.parada === 'ordem_incerta' ? 'ordem_incerta' : (c.cobertura === 'completa' || c.cobertura === 'parcial') ? 'vida_desconhecida' : 'leitura_marca_incompleta')
-      : c.estado === 'so_plano' ? 'dado_atual_incompleto' : c.estado === 'sem_posicao' ? 'posicao_ausente' : c.estado === 'sem_visao' ? 'sem_marca' : c.estado);
+      : c.estado === 'so_plano' ? (c.dz !== undefined ? 'dado_atual_incompleto' : 'versao_antiga') : c.estado === 'sem_posicao' ? 'posicao_ausente' : c.estado === 'sem_visao' ? 'sem_marca' : c.estado);
     const CAUSA = { versao_antiga: 'partida analisada por uma versão anterior (aguardando reanálise): só a proximidade no plano é conhecida',
       dado_atual_incompleto: 'dado atual incompleto nesta leitura (altura ou marca do jogo ausente)', altura_ausente: 'altura ausente nesta leitura (dado atual incompleto)',
       marca_nao_lida: 'marca do jogo não lida nesta leitura (dado atual incompleto)', posicao_ausente: 'posição ausente nesta leitura',
@@ -182,8 +182,9 @@
       const longeTrocou = F.filter((c) => c.trocou && !['condicao', 'so_plano'].includes(c.estado)).length;
       const incTrocou = inc.filter((c) => c.trocou === true).length;
       if (incTrocou) cats.push({ rot: 'Troca oficial sua com condição indeterminada', n: incTrocou, def: 'a regra oficial atribui a troca a você, mas a condição não pôde ser comprovada (ordem, leitura ou dado ausente): vale no placar, fica fora desta conta' });
-      const foraTrocou = (F || []).filter((c) => c.trocou === true).length;
-      cats.push({ rot: 'Trocas oficiais suas nesta amostra', n: ok.length + foraTrocou + incTrocou, def: `${ok.length} na meta · ${foraTrocou} fora da condição · ${incTrocou} com condição indeterminada (todas valem no placar)` });
+      const foraTrocou = F.filter((c) => c.trocou === true && c.estado !== 'so_plano').length;
+      const pendTrocou = F.filter((c) => c.trocou === true && c.estado === 'so_plano').length;
+      cats.push({ rot: 'Trocas oficiais suas nesta amostra', n: ok.length + foraTrocou + incTrocou + pendTrocou, def: `${ok.length} na meta · ${foraTrocou} fora da condição · ${incTrocou} com condição indeterminada${pendTrocou ? ` · ${pendTrocou} em partida aguardando reanálise` : ''} (todas valem no placar)` });
       if (longeTrocou) cats.push({ rot: 'Trocou fora da condição', n: longeTrocou, def: 'trocou mesmo longe, em outro andar, com marca tardia ou sem marca: a troca vale no placar, não entra nesta conta e está nos casos abaixo' });
       if (pend.length) cats.push({ rot: 'Só proximidade no plano', n: pend.length, def: `${pl(new Set(pend.map((c) => c.partida)).size, 'partida')} aguardando reanálise: falta a altura e a marca do assassino pelo jogo, por isso ficam fora da conta` });
     }

@@ -107,5 +107,16 @@ ok(z.m.den === 1 && z.m.excluidos.some((e) => /interrompida/.test(e.motivo) && e
 ok(z.m.categorias.some((c) => /interrompida/.test(c.rot) && c.n === 1 && /1 interrompida/.test(c.def)), 'funil explica a interrompida (o estágio fecha)', z.m.categorias)
 ok(/seu abate do assassino a \+0,4 s, depois do fim do round \(fato à parte, não é resposta\)/.test(z.cs.find((c) => c.r === 2).txt), 'abate fora do recorte aparece como fato à parte', z.cs.find((c) => c.r === 2).txt)
 
+// partida da versão antiga (linhas de _oportunidades_plano, sem dz): rótulo de versão antiga, nunca "dado atual incompleto"
+z = tela([{ partida: 9, r: 1, t: 10, colega: 'c', assassino: 'a', dist: 22, andar_incerto: false, estado: 'so_plano', status: 'fora', motivo: 'colega a mais de 15 m de você' },
+  { partida: 9, r: 2, t: 10, colega: 'c', assassino: 'a', dist: null, andar_incerto: false, estado: 'so_plano', status: 'inconc', motivo: 'sem a posição do colega' },
+  { partida: 9, r: 3, t: 10, colega: 'c', assassino: 'a', dist: 3, andar_incerto: false, estado: 'so_plano', status: 'pendente', condicao: null, causa: 'versao_antiga', motivo: 'aguardando reanálise' }])
+ok(z.m.excluidos.length === 1 && /versão anterior/.test(z.m.excluidos[0].motivo) && z.m.excluidos[0].n === 3, 'versão antiga sem causa: agrupada como aguardando reanálise', z.m.excluidos)
+// troca oficial em partida antiga: entra no total, separada de "fora da condição"
+z = tela([{ partida: 9, r: 1, t: 1, colega: 'c1', assassino: 'a', dist: 1, andar_incerto: false, estado: 'so_plano', status: 'pendente', causa: 'versao_antiga', trocou: false, motivo: 'm' },
+  { partida: 9, r: 1, t: 2, colega: 'c2', assassino: 'a', dist: 1, andar_incerto: false, estado: 'so_plano', status: 'pendente', causa: 'versao_antiga', trocou: true, motivo: 'm' }])
+const totA = z.m.categorias.find((c) => /^Trocas oficiais suas/.test(c.rot))
+ok(totA && totA.n === 1 && /0 fora da condição/.test(totA.def) && /1 em partida aguardando reanálise/.test(totA.def), 'troca de partida antiga: contada uma vez e separada de "fora da condição"', totA)
+
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0
