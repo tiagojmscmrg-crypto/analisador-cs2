@@ -176,9 +176,19 @@ ok(x and x['estado'] == 'indeterminado', 'sem marca com uma lacuna → indetermi
 # marcação no mesmo tick da sua morte: ordem não comprovada
 x = um(roda([(T0, '3', '2'), (T0 + 64, '5', '1')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 64 else []))
 ok(x and x['estado'] == 'indeterminado' and x['parada'] == 'ordem_incerta', 'marca no mesmo tick da sua morte → indeterminado', x and (x['estado'], x['parada']))
-# marcação no tick do seu abate do agressor: o abate prova a resposta → utilizável
+# marcação só no tick do seu abate do agressor (decisão de produto da revisão P1, substitui a exceção de d715107):
+# a eliminação não ordena a percepção anterior e pode vir de utilitário lançado antes → ordem incerta, fora dos dois
+# lados da meta; o abate continua no placar e a autoria fica registrada
 x = um(roda([(T0, '3', '2'), (T0 + 32, '1', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else []))
-ok(x and x['estado'] == 'condicao' and x['t_viu'] == 0.5 and x['trocou'], 'marca no tick do seu abate do agressor → condição e trocada por você', x and (x['estado'], x['t_viu'], x['trocou']))
+ok(x and x['estado'] == 'indeterminado' and x['parada'] == 'ordem_incerta' and x['t_viu'] is None and x['trocou'] and x['trocada_por'] == 'voce'
+   and x['resposta_sua'] and x['t_resposta_sua'] == 0.5 and x['tick'] == T0,
+   'marca só no tick do seu abate → ordem incerta; troca e autoria preservadas', x and (x['estado'], x['parada'], x['trocou'], x['t_resposta_sua']))
+x = um(roda([(T0, '3', '2'), (T0 + 32, '1', '3')], marca_a_partir(0.125)))
+ok(x and x['estado'] == 'condicao' and x['t_viu'] == 0.125 and x['trocou'], 'marca válida anterior ao abate continua utilizável', x and (x['estado'], x['t_viu']))
+x = um(roda([(T0, '3', '2'), (T0 + 32, '1', '3')], marca_a_partir(0.5), sem_linha=lambda tk, sid: tk == T0 + 32 and sid == '1'))
+ok(x and x['estado'] == 'indeterminado' and x['trocou'], 'marca no tick da troca sem a sua linha de vida → ordem incerta', x and (x['estado'], x['trocou']))
+x = um(roda([(T0, '3', '2'), (T0 + 32, '1', '3'), (T0 + 32, '5', '1')], marca_a_partir(0.5)))
+ok(x and x['estado'] == 'indeterminado' and x['trocou'], 'você e o agressor morrem no mesmo tick da marca → ordem incerta, troca preservada', x and (x['estado'], x['trocou']))
 # marcação no tick em que OUTRO aliado elimina o agressor: ordem não comprovada
 x = um(roda([(T0, '3', '2'), (T0 + 32, '4', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else []))
 ok(x and x['estado'] == 'indeterminado' and x['parada'] == 'ordem_incerta', 'marca no tick em que outro aliado elimina o agressor → indeterminado', x and (x['estado'], x['parada']))
@@ -291,6 +301,8 @@ ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após
 ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
 antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
 ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+m = meta(L(roda([(T0, '3', '2'), (T0 + 32, '1', '3')], lambda tk, sid: ['1'] if sid == '3' and tk == T0 + 32 else [])))
+ok(len(m) == 1 and m[0]['status'] == 'inconc' and m[0]['trocou'] and m[0]['estado'] == 'indeterminado', 'meta: marca só no tick da troca fica fora (incerta) e a troca é preservada', m and (m[0]['status'], m[0]['trocou']))
 m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))
 ok(len(m) == 1 and m[0]['status'] == 'inconc' and 'não verificável' in m[0]['motivo'] and m[0]['resposta_sua'] and m[0]['estado'] == 'condicao',
    'meta: troca não verificável fica incerta (não "sem troca"), com o fato da sua resposta e o motivo', m and (m[0]['status'], m[0]['motivo']))
