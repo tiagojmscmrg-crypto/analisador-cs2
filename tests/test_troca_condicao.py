@@ -315,6 +315,17 @@ ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após
 ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
 antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
 ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+# R2-B: triestado, tick e tempos chegam fiéis ao consumidor (e sobrevivem à serialização)
+m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))
+ok(len(m) == 1 and m[0].get('trocada') is None and m[0].get('vingada_sem_par') is None and m[0].get('trocou') is False,
+   'consumidor: desconhecido continua None (trocada, vingada_sem_par); trocou = troca individual confirmada', m and (m[0].get('trocada'), m[0].get('vingada_sem_par'), m[0].get('trocou')))
+ok(m and m[0].get('tick') == T0 and m[0].get('t_resposta_sua') == 0.5 and m[0].get('motivo_pareamento') and m[0].get('pareamento') == 'incerto',
+   'consumidor: tick original, tempo da resposta e motivo estruturado preservados', m and {k: m[0].get(k) for k in ('tick', 't_resposta_sua', 'motivo_pareamento')})
+j = _json.loads(_json.dumps(m))
+ok(j[0].get('trocada') is None and j[0].get('vingada_sem_par') is None, 'consumidor: null sobrevive à serialização JSON')
+m = meta(L(roda(TRADE, marca_a_partir(0.125))))
+ok(m and m[0].get('trocada') is True and m[0].get('vingada_sem_par') is False and m[0].get('t_troca') == 0.5 and m[0].get('dt_troca') == 0.5 and m[0].get('tick') == T0,
+   'consumidor: confirmado continua True/False, com tempo oficial da troca (t_troca, dt_troca)', m and {k: m[0].get(k) for k in ('trocada', 'vingada_sem_par', 't_troca', 'dt_troca', 'tick')})
 m = meta(L(roda([(T0, '3', '2')], lambda tk, sid: None if tk == T0 else marca_a_partir(1.0)(tk, sid))))
 ok(len(m) == 1 and m[0]['status'] == 'erro' and m[0]['cobertura'] == 'parcial' and m[0]['t_lacuna'] == 0.0 and m[0]['n_desconhecidas'] == 1,
    'meta: cobertura parcial entra com t_lacuna e n_desconhecidas preservados', m and {k: m[0].get(k) for k in ('status', 'cobertura', 't_lacuna', 'n_desconhecidas')})

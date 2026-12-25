@@ -454,7 +454,13 @@ def oportunidades(D, partidas, pasta):
     pendente = partida analisada antes desta regra: só a proximidade no plano é conhecida; fica fora do denominador;
     inconc = faltou posição ou a leitura da marca ficou incompleta (indeterminado): fora da meta.
     Só entram linhas da regra atual (`regra` == troca.REGRA) de partidas com a parte "trocas" em dia; nada é misturado
-    com resultados de versões anteriores."""
+    com resultados de versões anteriores.
+    Campos de fato, transportados como o motor os gravou: `trocada` e `vingada_sem_par` são triestado (True / False /
+    None = não verificável); `trocou` é a troca individual confirmada (a regra oficial atribuiu a troca a você);
+    `t_troca` é o tempo oficial dessa troca, `dt_troca` o da troca por qualquer aliado e `t_resposta_sua` o tempo bruto do
+    seu abate do assassino (fato, mesmo sem pareamento); `tick` é o tick original da morte do colega; `t` é o instante
+    real no round (o recuo do Replay é aplicado só na tela)."""
+    b3 = lambda v: None if v is None else _b(v)  # noqa: E731
     from .motor import troca as TC
     out = []
     ctx = {}
@@ -474,9 +480,10 @@ def oportunidades(D, partidas, pasta):
             est = x['estado']
             base = dict(partida=kp, r=int(x['r']), t=float(x['t']), colega=x['colega'], assassino=x['assassino'], dist=x['d_plano'], dz=x['dz'],
                         dist_ass=x.get('d_ass'), dz_ass=x.get('dz_ass'), viu=x.get('viu'), t_viu=x.get('t_viu'), t_restante=x.get('t_restante'),
-                        marca=x.get('marca'), estado=est, trocou=_b(x.get('trocou')), trocada=_b(x.get('trocada')), trocada_por=x.get('trocada_por'),
-                        vingada_sem_par=_b(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao')
-            base.update(pareamento=x.get('pareamento'), resposta_sua=_b(x.get('resposta_sua')), t_resposta_sua=x.get('t_resposta_sua'),
+                        marca=x.get('marca'), estado=est, trocou=_b(x.get('trocou')), trocada=b3(x.get('trocada')), trocada_por=x.get('trocada_por'),
+                        vingada_sem_par=b3(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao',
+                        tick=x.get('tick'), t_troca=x.get('t_troca'), dt_troca=x.get('dt_troca'), motivo_pareamento=x.get('motivo_pareamento'))
+            base.update(pareamento=x.get('pareamento'), resposta_sua=b3(x.get('resposta_sua')), t_resposta_sua=x.get('t_resposta_sua'),
                         t_lacuna=x.get('t_lacuna'), n_desconhecidas=x.get('n_desconhecidas'), n_amostras=x.get('n_amostras'), cobertura=x.get('cobertura'))
             if est == 'condicao' and x.get('pareamento') == 'incerto':
                 fato = f" (você eliminou o assassino a +{seg(x.get('t_resposta_sua'))} s)" if base['resposta_sua'] else ''

@@ -3,6 +3,15 @@
 const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path')
 const ctx = { window: {}, console, dash: { data: () => ({ status: 'ok', data: [] }) } }; ctx.window.dash = ctx.dash
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'evidencia.js'), 'utf8'), ctx)
+// caminho real da tela: casosOp('troca') extraído de web/app.js (o mesmo texto que roda no painel)
+const APP = fs.readFileSync(path.join(__dirname, '..', 'web', 'app.js'), 'utf8')
+const i0 = APP.indexOf('  function casosOp(k) {'), i1 = APP.indexOf('  const LST =', i0)
+if (i0 < 0 || i1 < 0) throw Error('casosOp não localizado em web/app.js')
+let OPS = []
+Object.assign(ctx, { ord: () => ({}), crCh: (o) => `${o.partida}/${o.r}` })
+ctx.dash.data = (k) => ({ status: 'ok', data: k === 'oportunidades' ? OPS : [] })
+vm.runInNewContext(APP.slice(i0, i1) + '\nwindow.casosOpTeste = casosOp;', ctx)
+const tela = (ops) => { OPS = ops; const cs = ctx.window.casosOpTeste('troca'); return { cs, m: ctx.window.csEvMeta('troca', { alvo: 60 }, { usa: cs, dep: cs, ant: [], fora: cs.fora }) } }
 let falhas = 0
 const ok = (c, nome, extra) => { console.log((c ? 'OK   ' : 'FALHA') + ' ' + nome + (c ? '' : '  ' + JSON.stringify(extra))); if (!c) falhas++ }
 const caso = (o) => ({ partida: 1, r: 1, t: 10, colega: 'c', mapa: '', ...o })
@@ -42,6 +51,15 @@ m = meta([{ partida: 1, r: 1, t: 10, t_viu: 1, status: 'erro', estado: 'condicao
 ok(m.num === 1 && m.den === 2 && m.categorias.some((c) => /não verificável/.test(c.rot) && c.n === 1 && /1 com eliminação sua/.test(c.def))
    && m.categorias.some((c) => /1 com cobertura parcial/.test(c.def)) && m.excluidos.length === 1 && /não verificável \(falta/.test(m.excluidos[0].motivo),
    'funil pelo caminho da tela: não verificável, cobertura parcial e motivo agregado', { num: m.num, den: m.den, cats: m.categorias, ex: m.excluidos })
+
+// R2-B: triestado, tick e tempos atravessam a tela (casosOp real)
+let z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'condicao', pareamento: 'incerto', trocada: null, vingada_sem_par: null, trocou: false,
+  resposta_sua: true, t_resposta_sua: 0.5, tick: 640, motivo_pareamento: 'x', motivo: 'troca não verificável: x' }),
+  caso({ r: 2, colega: 'c', dist: 3, dz: 0, status: 'ok', estado: 'condicao', pareamento: 'confiavel', trocada: true, vingada_sem_par: false, trocou: true,
+  t_troca: 0.5, dt_troca: 0.5, tick: 900, t_viu: 0.125, motivo: 'trocou em 0,5 s' })])
+const ci = z.cs.find((c) => c.r === 1), co = z.cs.find((c) => c.r === 2)
+ok(ci && ci.trocada === null && ci.vingada_sem_par === null && ci.tick === 640 && ci.t_real === 10 && ci.t === 7, 'tela: desconhecido segue null; tick e instante real separados do recuo do Replay', ci)
+ok(co && co.trocada === true && co.vingada_sem_par === false && co.t_troca === 0.5 && co.dt_troca === 0.5, 'tela: confirmado segue true/false, com o tempo oficial da troca', co)
 
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0

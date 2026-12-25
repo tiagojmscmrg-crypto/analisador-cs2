@@ -9,7 +9,8 @@
     const parc = o.cobertura === 'parcial' ? ` (cobertura parcial: sem dado a +${fmt(o.t_lacuna, 3)} s; ${o.n_desconhecidas} amostra(s) sem dado)` : '';
     const viu = o.t_viu != null ? ` · marca do assassino a ${fmt(o.t_viu, 3)} s${parc}` : '';
     return { partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou,
-      trocada_por: o.trocada_por, vingada_sem_par: o.vingada_sem_par, pareamento: o.pareamento, resposta_sua: o.resposta_sua, t_resposta_sua: o.t_resposta_sua,
+      trocada: o.trocada, trocada_por: o.trocada_por, vingada_sem_par: o.vingada_sem_par, pareamento: o.pareamento, resposta_sua: o.resposta_sua, t_resposta_sua: o.t_resposta_sua,
+      t_real: o.t, tick: o.tick, t_troca: o.t_troca, dt_troca: o.dt_troca, motivo_pareamento: o.motivo_pareamento, causa: o.causa,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
       cobertura: o.cobertura, t_lacuna: o.t_lacuna, n_desconhecidas: o.n_desconhecidas, n_amostras: o.n_amostras,
       txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}` };
   };
