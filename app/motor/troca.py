@@ -32,6 +32,10 @@ LIMITE_MARCA_S = 2.0   # EXPERIMENTAL: primeira marca até este tempo (inclusive
 PASSO_TK = 8        # 0,125 s
 TR = 64
 REGRA = 2
+# armas que o demoparser2 0.42.2 usa para morte pelo mundo (observadas nas demos: queda = matador igual à vítima com
+# 'world'; bomba = sem matador com 'planted_c4'). Sem uma delas, a causa não é inferida.
+MUNDO_ARMAS = ('world', 'planted_c4')
+INTERRUPCAO = {'mundo': 'pelo mundo: queda ou bomba', 'suicidio': 'por ele mesmo', 'team_kill': 'por um colega dele'}
 
 
 def _v(x):
@@ -230,9 +234,10 @@ def contexto(c):
             t1 = int(d.tick) - 1
             a_ = None if _vazio(d.a) else d.a
             amb = (t1, d.a) in repetido or (t1, d.u) in repetido
-            ms.append(dict(t=int(d.tick) / TR, a=a_, v=d.u, ta=time_em.get((t1, d.a)), tv=time_em.get((t1, d.u)), ambigua=amb, _o=d.ordem_ev))
+            mundo = str(getattr(d, 'weapon', '') or '') in MUNDO_ARMAS
+            ms.append(dict(t=int(d.tick) / TR, a=a_, v=d.u, ta=time_em.get((t1, d.a)), tv=time_em.get((t1, d.u)), ambigua=amb, mundo=mundo, _o=d.ordem_ev))
         cl = TO.classifica(ms, JANELA_S)
-        elim[r] = [(int(round(m['t'] * TR)), m['a'], m['v'], m['tipo']) for m in cl]
+        elim[r] = [(int(round(m['t'] * TR)), m['a'], m['v'], m['tipo'], m['_o']) for m in cl]
         for m in cl:
             info = dict(trocada=bool(m['trade_death']), por_voce=False, dt=m['dt'] if m['trade_death'] else None,
                         vingada_sem_par=bool(m['vingada_sem_par']), tipo=m['tipo'])
@@ -240,18 +245,27 @@ def contexto(c):
                 info['por_voce'] = cl[m['par']]['a'] == ME
             oficial[m['_o']] = info
 
-    cand = []
+    cand, diag = [], []
     for d in de.itertuples():
         t = int(d.tick)
         tm = meu_tm.get(t)
-        if tm is None or d.u == ME or _vazio(d.a) or d.a == ME:
+        if d.u == ME or _vazio(d.a) or d.a == ME:
             continue
         g = por_tick.get(t - 1)
         if g is None:
             continue
         me, v, a = g[g.steamid == ME], g[g.steamid == d.u], g[g.steamid == d.a]
         vivo_eu = _bool3(me.is_alive.iloc[0]) if len(me) == 1 else None
-        if not len(me) or vivo_eu is False or len(v) != 1 or _time(v.team_num.iloc[0]) != tm:
+        Rd = c.rnd(t)
+        no_round = bool(Rd and Rd.get('t1') is not None and Rd['t0'] <= t <= Rd['t1'])
+        # diagnóstico de qualidade (fora da meta): candidato plausível que não pôde ser confirmado como colega
+        if no_round and len(me) == 1 and vivo_eu is not False:
+            mot_d = ('seu_time_desconhecido' if tm is None else 'colega_sem_linha' if len(v) != 1
+                     else 'time_colega_desconhecido' if _time(v.team_num.iloc[0]) is None else None)
+            if mot_d:
+                diag.append(dict(regra=REGRA, partida=c.k, r=Rd['r'], tick=t, t=round((t - Rd['t0']) / TR, 2), colega_id=d.u,
+                                 assassino_id=d.a, motivo=mot_d))
+        if tm is None or not len(me) or vivo_eu is False or len(v) != 1 or _time(v.team_num.iloc[0]) != tm:
             continue     # você morto, ou o colega não confirmado no seu time (time ausente/NaN): sem linha
         if len(a) == 1 and _time(a.team_num.iloc[0]) == tm:
             continue     # eliminação por alguém do seu time
@@ -320,16 +334,22 @@ def contexto(c):
         of = oficial.get(d.ordem_ev, dict(trocada=False, por_voce=False, dt=None, vingada_sem_par=False, tipo='desconhecido'))
         # pareamento confiável só se a própria morte e toda eliminação do agressor (como matador ou vítima) na janela
         # têm time e identidade conhecidos; senão a troca não é verificável (não vira "sem troca")
-        fim_par = t + jan_tk
-        envolv = [e for e in elim.get(R0['r'], []) if t <= e[0] <= fim_par and d.a in (e[1], e[2])]
+        # só eliminações do mesmo round, até o fim do recorte (menor entre fim do round e a janela) e depois da morte
+        # do colega na ordem dos eventos (no mesmo tick vale a ordem registrada)
+        envolv = [e for e in elim.get(R0['r'], []) if t <= e[0] <= fim_tk and (e[0] > t or e[4] > d.ordem_ev) and d.a in (e[1], e[2])]
         mot_par = None
         if of['tipo'] != 'inimigo':
             mot_par = 'falta o time ou a identidade de um dos envolvidos no instante da morte do colega'
         elif any(e[3] == 'desconhecido' for e in envolv):
             mot_par = 'falta o time ou a identidade de um envolvido numa eliminação do assassino dentro da janela'
         resp = next((e[0] for e in envolv if e[2] == d.a and e[1] == ME), None)
-        if resp is None:   # sua resposta registrada mesmo fora do pareamento (fato bruto)
-            resp = next((int(x.tick) for x in de.itertuples() if x.u == d.a and x.a == ME and t <= int(x.tick) <= fim_par), None)
+        # seu abate do assassino depois do recorte (pós-round ou outro round), até 5 s: fato separado, não é resposta
+        fora_rec = None
+        if resp is None:
+            fora_rec = next((int(x.tick) for x in de.itertuples() if x.u == d.a and x.a == ME and fim_tk < int(x.tick) <= t + jan_tk), None)
+        # o assassino eliminado no recorte por causa conhecida que não é troca (mundo, ele mesmo, colega dele)
+        morte_a = next((e for e in envolv if e[2] == d.a), None)
+        interrompida = morte_a[3] if morte_a is not None and morte_a[3] in INTERRUPCAO else None
         if mot_par:
             of = dict(trocada=None, por_voce=False, dt=None, vingada_sem_par=None, tipo=of['tipo'])
         out.append(dict(regra=REGRA, partida=c.k, r=R0['r'], tick=t, t=round((t - R0['t0']) / TR, 2), observador='voce',
@@ -343,5 +363,6 @@ def contexto(c):
                         trocou=bool(of['trocada'] and of['por_voce']), t_troca=of['dt'] if of['por_voce'] else None,
                         pareamento='incerto' if mot_par else 'confiavel', motivo_pareamento=mot_par,
                         resposta_sua=resp is not None, t_resposta_sua=None if resp is None else round((resp - t) / TR, 3),
+                        t_abate_seu_fora_recorte=None if fora_rec is None else round((fora_rec - t) / TR, 3), interrompida=interrompida,
                         janela_s=JANELA_S, limite_marca_s=LIMITE_MARCA_S, estado=est, causa=causa, motivo=mot))
-    return dict(trocas_ctx=out)
+    return dict(trocas_ctx=out, trocas_diag=diag)

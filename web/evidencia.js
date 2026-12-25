@@ -15,9 +15,10 @@
     const trocaSua = window.csTrocaSuaTxt(o);
     return { partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou,
       trocada: o.trocada, trocada_por: o.trocada_por, vingada_sem_par: o.vingada_sem_par, pareamento: o.pareamento, resposta_sua: o.resposta_sua, t_resposta_sua: o.t_resposta_sua,
-      t_real: o.t, tick: o.tick, t_troca: o.t_troca, dt_troca: o.dt_troca, motivo_pareamento: o.motivo_pareamento, causa: o.causa, parada: o.parada,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
+      t_real: o.t, tick: o.tick, t_troca: o.t_troca, dt_troca: o.dt_troca, motivo_pareamento: o.motivo_pareamento, causa: o.causa, parada: o.parada,
+      interrompida: o.interrompida, t_abate_seu_fora_recorte: o.t_abate_seu_fora_recorte,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
       cobertura: o.cobertura, t_lacuna: o.t_lacuna, n_desconhecidas: o.n_desconhecidas, n_amostras: o.n_amostras,
-      txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}${o.status !== 'ok' && trocaSua ? ` · ${trocaSua} (fora da meta)` : ''}` };
+      txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}${o.status !== 'ok' && trocaSua ? ` · ${trocaSua} (fora da meta)` : ''}${o.t_abate_seu_fora_recorte != null ? ` · seu abate do assassino a +${fmt(o.t_abate_seu_fora_recorte, 1)} s, depois do fim do round (fato à parte, não é resposta)` : ''}` };
   };
   const pl = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
   const ABERTOS = new Set(); const FILTRO = {};
@@ -154,6 +155,7 @@
       vida_desconhecida: 'sua vida no instante da morte é desconhecida', leitura_marca_incompleta: 'leitura da marca incompleta (incerto)',
       ordem_incerta: 'marca no mesmo tick de uma eliminação (ordem não comprovada)', pareamento_incerto: 'troca não verificável (falta o time ou a identidade de um envolvido)',
       vingada_sem_par: 'o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)', trocada_aliado: 'trocada por outro aliado',
+      assassino_eliminado_sem_troca: 'o assassino foi eliminado sem troca (mundo, ele mesmo ou colega dele): oportunidade interrompida',
       tardia: EST.tardia, sem_marca: EST.sem_visao, longe: EST.longe, outro_nivel: EST.outro_nivel, voce_morto: 'você já tinha morrido' };
     const rotT = (c) => (causaT(c) === 'condicao' ? null : CAUSA[causaT(c)] || EST[c.estado]);
     for (const c of inc) conta((k === 'troca' && rotT(c)) || c.motivo || c.txt || 'sem dado');
@@ -173,7 +175,8 @@
       cats.push({ rot: '…e marca do assassino observada até 2 s', n: comMarca, def: `${parciais} com cobertura parcial (marca observada até o limite, com lacuna na leitura); ${est('tardia')} sem marca até 2 s, só depois (revisão, fora da conta); ${est('sem_visao')} sem marca` });
       const aliado = F.filter((c) => c.estado === 'condicao' && c.trocada_por === 'aliado' && !c.vingada_sem_par).length, semPar = F.filter((c) => c.estado === 'condicao' && c.vingada_sem_par).length;
       if (incPar.length) cats.push({ rot: '…troca não verificável', n: incPar.length, def: `falta o time ou a identidade de um envolvido para aplicar a regra oficial: incertas, fora da conta (${incPar.filter((c) => c.resposta_sua).length} com eliminação sua do assassino registrada)` });
-      if (aliado || semPar) cats.push({ rot: '…trocada por outro aliado ou vingada sem par', n: aliado + semPar, def: `${aliado} trocada(s) por outro aliado · ${semPar} vingada(s) sem par: fora da conta` });
+      const interr = F.filter((c) => c.estado === 'condicao' && causaT(c) === 'assassino_eliminado_sem_troca').length;
+      if (aliado || semPar || interr) cats.push({ rot: interr ? '…trocada por outro aliado, vingada sem par ou interrompida' : '…trocada por outro aliado ou vingada sem par', n: aliado + semPar + interr, def: `${aliado} trocada(s) por outro aliado · ${semPar} vingada(s) sem par${interr ? ` · ${interr} interrompida(s): o assassino foi eliminado sem troca` : ''}: fora da conta` });
       cats.push({ rot: 'Condição de troca', n: av.length, def: 'é o denominador' });
       cats.push({ rot: 'Trocada por você', n: ok.length, def: 'a regra oficial atribui a troca a você, em até 5 s' });
       const longeTrocou = F.filter((c) => c.trocou && !['condicao', 'so_plano'].includes(c.estado)).length;

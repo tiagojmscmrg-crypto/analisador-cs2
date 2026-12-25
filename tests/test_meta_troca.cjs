@@ -100,5 +100,12 @@ z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'pendente', estado: 'so_pl
   caso({ r: 3, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', cobertura: 'insuficiente', motivo: 'z' }), caso({ r: 4, colega: 'c', dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', cobertura: 'completa', motivo: 'w' })])
 ok(z.m.excluidos.length === 4, 'sem o campo causa: deriva por status, estado e cobertura', z.m.excluidos)
 
+// ponto 5: oportunidade interrompida por causa conhecida e abate fora do recorte (fato à parte)
+z = tela([caso({ colega: 'c', dist: 3, dz: 0, status: 'fora', estado: 'condicao', causa: 'assassino_eliminado_sem_troca', interrompida: 'mundo', trocada: false, motivo: 'o assassino foi eliminado pelo mundo: queda ou bomba antes de uma resposta sua' }),
+  caso({ r: 2, colega: 'c', dist: 3, dz: 0, status: 'erro', estado: 'condicao', causa: 'condicao', t_viu: 0, t_abate_seu_fora_recorte: 0.4, resposta_sua: false, motivo: 'sem troca sua em até 5 s' })])
+ok(z.m.den === 1 && z.m.excluidos.some((e) => /interrompida/.test(e.motivo) && e.n === 1), 'interrompida por causa conhecida: fora da conta, motivo agregado', z.m.excluidos)
+ok(z.m.categorias.some((c) => /interrompida/.test(c.rot) && c.n === 1 && /1 interrompida/.test(c.def)), 'funil explica a interrompida (o estágio fecha)', z.m.categorias)
+ok(/seu abate do assassino a \+0,4 s, depois do fim do round \(fato à parte, não é resposta\)/.test(z.cs.find((c) => c.r === 2).txt), 'abate fora do recorte aparece como fato à parte', z.cs.find((c) => c.r === 2).txt)
+
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0

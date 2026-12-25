@@ -46,11 +46,12 @@ class Demo:
         s.vivo_nulo = vivo_nulo or (lambda tk, sid: False)
 
     def morto_em(s, sid):
-        return min((t for t, a, v in s.mortes if v == sid), default=None)
+        return min((m[0] for m in s.mortes if m[2] == sid), default=None)
 
     def parse_event(s, ev):
-        return pd.DataFrame([dict(tick=t, attacker_steamid=a, user_steamid=v, user_name='n' + v, attacker_name='n' + str(a))
-                             for t, a, v in s.mortes])
+        # morte = (tick, matador, vítima[, arma]); arma 'world'/'planted_c4' = evidência de morte pelo mundo
+        return pd.DataFrame([dict(tick=m[0], attacker_steamid=m[1], user_steamid=m[2], user_name='n' + m[2], attacker_name='n' + str(m[1]),
+                                  weapon=m[3] if len(m) > 3 else 'ak47') for m in s.mortes])
 
     def parse_ticks(s, cols, ticks):
         rows = []
@@ -311,6 +312,46 @@ for causa, f in casos_causa:
 x = um(tenta(lambda: [Linha(y) for y in TC.contexto(SimpleNamespace(p=VidaNula(JOG, [(T0, '3', '2')], marca_a_partir(0.0)), ME='1', k=7, rnd=lambda t, antes=15: dict(r=1, t0=0, t1=64 * 120), R=[]))['trocas_ctx']]))
 ok(x and x.get('causa') == 'vida_desconhecida' and x['estado'] == 'indeterminado', 'causa estruturada: vida desconhecida (não leitura da marca)', x and (x.get('estado'), x.get('causa')))
 
+# ---------------------------------------------------------------- ponto 5: recorte da resposta, mundo explícito, diagnóstico
+def ctx_completo(mortes, marca, jog=JOG, rounds=None, **kw):
+    rounds = rounds or [dict(r=1, t0=0, t1=64 * 120)]
+    rnd = lambda t, antes=15: next((x for x in rounds if x['t0'] - antes * TR <= t <= x['t1']), None)  # noqa: E731
+    return TC.contexto(SimpleNamespace(p=Demo(jog, mortes, marca, **kw), ME='1', k=7, rnd=rnd, R=rounds))
+# resposta sua no round seguinte (intervalo curto): não é resposta; fica como fato separado
+R4 = [dict(r=1, t0=0, t1=T0 + 8), dict(r=2, t0=T0 + 16, t1=T0 + 640)]
+x = um(roda([(T0, '3', '2'), (T0 + 24, '1', '3')], marca_a_partir(0), rounds=R4))
+ok(x and not x['trocou'] and not x['resposta_sua'] and x['t_resposta_sua'] is None and x['t_abate_seu_fora_recorte'] == 0.375,
+   'abate seu no round seguinte: não é resposta; registrado à parte (+0,375 s)', x and (x['resposta_sua'], x['t_abate_seu_fora_recorte']))
+R5 = [dict(r=1, t0=0, t1=T0 + 64), dict(r=2, t0=T0 + 2000, t1=T0 + 4000)]
+x = um(roda([(T0, '3', '2'), (T0 + 128, '1', '3')], marca_a_partir(0), rounds=R5))
+ok(x and not x['resposta_sua'] and x['t_abate_seu_fora_recorte'] == 2.0, 'abate seu no pós-round: fato separado, não resposta', x and (x['resposta_sua'], x['t_abate_seu_fora_recorte']))
+# ordem no mesmo tick: seu abate do agressor registrado ANTES da morte do colega não é resposta a ela
+x = um(roda([(T0, '1', '3'), (T0, '3', '2')], marca_a_partir(0)))
+ok(x is None or (not x['resposta_sua'] and not x['trocou']), 'mesmo tick, seu abate antes da morte do colega na ordem: não é resposta', x and (x['resposta_sua'], x['trocou']))
+x = um(roda([(T0, '3', '2'), (T0, '1', '3')], marca_a_partir(0)))
+ok(x and x['resposta_sua'] and x['t_resposta_sua'] == 0.0 and x['trocou'], 'mesmo tick, seu abate depois da morte do colega na ordem: resposta e troca', x and (x['resposta_sua'], x['trocou']))
+# agressor eliminado pelo mundo (evidência do parser) dentro da janela, sem troca: interrupção conhecida
+x = um(roda([(T0, '3', '2'), (T0 + 64, '3', '3', 'world')], marca_a_partir(0)))
+ok(x and x['pareamento'] == 'confiavel' and x['interrompida'] == 'mundo' and not x['trocada'] and x['estado'] == 'condicao',
+   'agressor morto pelo mundo (weapon=world): pareamento confiável, interrupção registrada', x and (x['pareamento'], x['interrompida']))
+x = um(roda([(T0, '3', '2'), (T0 + 64, None, '3', 'planted_c4')], marca_a_partir(0)))
+ok(x and x['interrompida'] == 'mundo', 'agressor morto pela bomba (weapon=planted_c4, sem matador): mundo', x and x['interrompida'])
+x = um(roda([(T0, '3', '2'), (T0 + 64, None, '3', 'ak47')], marca_a_partir(0)))
+ok(x and x['pareamento'] == 'incerto' and x['interrompida'] is None, 'agressor morto sem matador e sem evidência: não verificável (não inventa mundo)', x and (x['pareamento'], x['interrompida']))
+x = um(roda([(T0, '3', '2'), (T0 + 64, '5', '3')], marca_a_partir(0)))
+ok(x and x['interrompida'] == 'team_kill', 'agressor morto por um colega dele: interrupção conhecida (team kill)', x and x['interrompida'])
+x = um(roda([(T0, '3', '2'), (T0 + 64, '3', '3', 'hegrenade')], marca_a_partir(0)))
+ok(x and x['interrompida'] == 'suicidio', 'agressor se mata com a própria granada: suicídio', x and x['interrompida'])
+# diagnóstico separado: colega ou você com time incerto não viram oportunidade, mas ficam registrados
+o_ = ctx_completo([(T0, '3', '2'), (T0 + 640, '5', '4')], marca_a_partir(0.0), jog=dict(JOG, **{'2': (1, 0, 0, NAN)}))
+dg = o_.get('trocas_diag') or []
+ok(um([Linha(y) for y in o_['trocas_ctx']], 'n2') is None and any(d['tick'] == T0 and d['motivo'] == 'time_colega_desconhecido' for d in dg),
+   'colega com time desconhecido: sem oportunidade, com diagnóstico', dg)
+o_ = ctx_completo([(T0, '3', '2')], marca_a_partir(0.0), jog=dict(JOG, **{'1': (0, 0, 0, NAN)}))
+ok(o_['trocas_ctx'] == [] and any(d['motivo'] == 'seu_time_desconhecido' for d in (o_.get('trocas_diag') or [])), 'seu time desconhecido: diagnóstico', o_.get('trocas_diag'))
+o_ = ctx_completo([(T0, '3', '2')], marca_a_partir(0.0))
+ok(o_.get('trocas_diag') == [], 'sem problema de identidade/time: diagnóstico vazio', o_.get('trocas_diag'))
+
 # ---------------------------------------------------------------- consumidor: meta de troca (app/estudo.py)
 from app import estudo  # noqa: E402
 import tempfile  # noqa: E402
@@ -333,6 +374,11 @@ ok(m and m[0]['status'] == 'fora' and m[0]['trocou'], 'meta: troca válida após
 ok(all('erro' not in x['motivo'] for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'meta: ausência de troca não é chamada de erro no texto')
 antigas = [dict(partida=7, r=1, t=10.0, colega='n2', assassino='n3', d_plano=1.0, dz=0.0, estado='condicao', motivo='x', trocou=False, t_viu=3.0, viu=True)]
 ok(meta(antigas) == [], 'meta: linha da regra 1 (salva antes) não é misturada com a regra 2')
+m = meta(L(roda([(T0, '3', '2'), (T0 + 64, '3', '3', 'world')], marca_a_partir(0))))
+ok(m and m[0]['status'] == 'fora' and m[0]['causa'] == 'assassino_eliminado_sem_troca' and 'mundo' in m[0]['motivo'],
+   'meta: agressor eliminado pelo mundo sem troca fica fora (não penaliza), com motivo', m and (m[0]['status'], m[0].get('causa'), m[0]['motivo']))
+m = meta(L(roda([(T0, '3', '2'), (T0 + 24, '1', '3')], marca_a_partir(0), rounds=R4)))
+ok(m and m[0].get('t_abate_seu_fora_recorte') == 0.375 and m[0]['resposta_sua'] is False, 'meta: abate fora do recorte chega como fato separado', m and m[0].get('t_abate_seu_fora_recorte'))
 m = meta(L(roda(TRADE, marca_a_partir(0.125), sem_linha=lambda tk, sid: tk == T0 - 1 and sid == '3')))
 ok(m and m[0].get('causa') == 'pareamento_incerto', 'consumidor: causa do pareamento incerto', m and m[0].get('causa'))
 m = meta(L(roda([(T0, '3', '2'), (T0 + 64, '4', '3')], marca_a_partir(0.0))))

@@ -483,7 +483,8 @@ def oportunidades(D, partidas, pasta):
                         marca=x.get('marca'), estado=est, trocou=_b(x.get('trocou')), trocada=b3(x.get('trocada')), trocada_por=x.get('trocada_por'),
                         vingada_sem_par=b3(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao',
                         tick=x.get('tick'), t_troca=x.get('t_troca'), dt_troca=x.get('dt_troca'), motivo_pareamento=x.get('motivo_pareamento'),
-                        causa=x.get('causa'), parada=x.get('parada'))
+                        causa=x.get('causa'), parada=x.get('parada'), interrompida=x.get('interrompida'),
+                        t_abate_seu_fora_recorte=x.get('t_abate_seu_fora_recorte'))
             base.update(pareamento=x.get('pareamento'), resposta_sua=b3(x.get('resposta_sua')), t_resposta_sua=x.get('t_resposta_sua'),
                         t_lacuna=x.get('t_lacuna'), n_desconhecidas=x.get('n_desconhecidas'), n_amostras=x.get('n_amostras'), cobertura=x.get('cobertura'))
             if est == 'condicao' and x.get('pareamento') == 'incerto':
@@ -496,6 +497,9 @@ def oportunidades(D, partidas, pasta):
                     out.append(dict(base, status='fora', causa='vingada_sem_par', motivo='o assassino foi eliminado, mas a troca ficou com uma morte mais recente (vingada sem par)'))
                 elif base['trocada']:
                     out.append(dict(base, status='fora', causa='trocada_aliado', motivo=f"trocada por outro aliado em {seg(x.get('dt_troca'))} s"))
+                elif x.get('interrompida') in TC.INTERRUPCAO:
+                    out.append(dict(base, status='fora', causa='assassino_eliminado_sem_troca',
+                                    motivo=f"o assassino foi eliminado {TC.INTERRUPCAO[x['interrompida']]} antes de uma resposta sua: oportunidade interrompida, fora da conta"))
                 else:
                     out.append(dict(base, status='erro', motivo=f'sem troca sua em até {TC.JANELA_S:.0f} s'))
             elif est in ('sem_posicao', 'indeterminado'):
