@@ -6,7 +6,8 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'evidencia.
 let falhas = 0
 const ok = (c, nome, extra) => { console.log((c ? 'OK   ' : 'FALHA') + ' ' + nome + (c ? '' : '  ' + JSON.stringify(extra))); if (!c) falhas++ }
 const caso = (o) => ({ partida: 1, r: 1, t: 10, colega: 'c', mapa: '', ...o })
-const meta = (usa, fora = []) => ctx.window.csEvMeta('troca', { alvo: 60 }, { usa, dep: usa, ant: [], fora })
+// mesmo caminho da tela (casosOp em app.js): casos usáveis passam por csCasoTroca; os de fora vão inteiros
+const meta = (usa, fora = []) => { const u = usa.map((o) => ({ ...ctx.window.csCasoTroca({ colega: 'c', dist: 1, dz: 0, ...o }), mapa: '' })); return ctx.window.csEvMeta('troca', { alvo: 60 }, { usa: u, dep: u, ant: [], fora }) }
 
 // rótulo da primeira categoria e agregação (achados anteriores, mantidos)
 let m = meta([caso({ estado: 'indeterminado', status: 'inconc', motivo: 'sem dado a +0,125 s' }), caso({ r: 2, estado: 'indeterminado', status: 'inconc', motivo: 'sem dado a +0,5 s' })],
@@ -29,6 +30,18 @@ m = meta([caso({ estado: 'condicao', status: 'erro', cobertura: 'parcial', t_lac
 ok(m.den === 2 && m.num === 1, 'cobertura parcial entra na conta; insuficiente fica fora', [m.num, m.den])
 ok(!m.categorias.some((c) => /leitura completa/.test(c.rot)) && m.categorias.some((c) => /1 com cobertura parcial/.test(c.def)), 'funil separa cobertura parcial e não diz "leitura completa"', m.categorias)
 ok(!m.categorias.some((c) => /primeira marca/.test(c.rot)), 'funil fala de marca observada, não de primeira marca', m.categorias.map((c) => c.rot))
+
+// caminho da tela: campos novos chegam ao funil e ao texto do caso (achado do Code Review, rodada 2)
+const c1 = ctx.window.csCasoTroca({ partida: 1, r: 1, t: 10, colega: 'c', dist: 2, dz: 0, t_viu: 1, status: 'erro', estado: 'condicao', cobertura: 'parcial', t_lacuna: 0, n_desconhecidas: 1, n_amostras: 9, motivo: 'sem troca sua em até 5 s' })
+ok(c1.cobertura === 'parcial' && c1.t_lacuna === 0 && c1.n_desconhecidas === 1 && /cobertura parcial: sem dado a \+0,000 s; 1 amostra/.test(c1.txt), 'caso da tela leva cobertura, t_lacuna e n_desconhecidas (e mostra no texto)', c1)
+const c2 = ctx.window.csCasoTroca({ partida: 1, r: 2, t: 10, colega: 'c', dist: 2, dz: 0, t_viu: 0.125, status: 'inconc', estado: 'condicao', pareamento: 'incerto', resposta_sua: true, t_resposta_sua: 0.5, motivo: 'troca não verificável: x' })
+ok(c2.pareamento === 'incerto' && c2.resposta_sua === true && c2.t_resposta_sua === 0.5, 'caso da tela leva pareamento e a sua resposta', c2)
+m = meta([{ partida: 1, r: 1, t: 10, t_viu: 1, status: 'erro', estado: 'condicao', cobertura: 'parcial', t_lacuna: 0, n_desconhecidas: 1, motivo: 'sem troca sua em até 5 s' },
+  { partida: 1, r: 2, t: 10, t_viu: 0.125, status: 'inconc', estado: 'condicao', pareamento: 'incerto', resposta_sua: true, motivo: 'troca não verificável: x (você eliminou o assassino a +0,5 s)' },
+  { partida: 1, r: 3, t: 10, t_viu: 0.125, status: 'ok', estado: 'condicao', trocou: true, cobertura: 'completa', motivo: 'trocou em 0,5 s' }])
+ok(m.num === 1 && m.den === 2 && m.categorias.some((c) => /não verificável/.test(c.rot) && c.n === 1 && /1 com eliminação sua/.test(c.def))
+   && m.categorias.some((c) => /1 com cobertura parcial/.test(c.def)) && m.excluidos.length === 1 && /não verificável \(falta/.test(m.excluidos[0].motivo),
+   'funil pelo caminho da tela: não verificável, cobertura parcial e motivo agregado', { num: m.num, den: m.den, cats: m.categorias, ex: m.excluidos })
 
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0

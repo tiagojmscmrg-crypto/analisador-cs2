@@ -3,6 +3,16 @@
 (function () {
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const fmt = (v, d = 0) => (v == null || isNaN(+v) ? '—' : (+v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }));
+  // caso de troca como a tela o usa (casosOp em app.js): mesmos campos que o funil de csEvMeta('troca') lê
+  window.csCasoTroca = (o) => {
+    const alt = o.dz != null ? ` · ${Math.abs(o.dz) < 0.05 ? 'mesmo nível' : `${fmt(Math.abs(o.dz), 1)} m de altura`}` : '';
+    const parc = o.cobertura === 'parcial' ? ` (cobertura parcial: sem dado a +${fmt(o.t_lacuna, 3)} s; ${o.n_desconhecidas} amostra(s) sem dado)` : '';
+    const viu = o.t_viu != null ? ` · marca do assassino a ${fmt(o.t_viu, 3)} s${parc}` : '';
+    return { partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou,
+      trocada_por: o.trocada_por, vingada_sem_par: o.vingada_sem_par, pareamento: o.pareamento, resposta_sua: o.resposta_sua, t_resposta_sua: o.t_resposta_sua,
+      cobertura: o.cobertura, t_lacuna: o.t_lacuna, n_desconhecidas: o.n_desconhecidas, n_amostras: o.n_amostras,
+      txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}` };
+  };
   const pl = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
   const ABERTOS = new Set(); const FILTRO = {};
   const NAT = {
