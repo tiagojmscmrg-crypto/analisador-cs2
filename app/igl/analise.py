@@ -486,7 +486,20 @@ def trades(rounds, janela=None):
            'cada eliminação vinga só a morte mais recente que ela pode vingar.',
            'Suicídios, team kills e mortes com jogador ambíguo ficam fora.',
            'Não diferencia tentativa de troca de ausência de possibilidade; para isso, use a condição estimada de troca em Debrief.']
-    par_ev = lambda rd, m, txt: evidencia(rd['partida'], rd['r'], m['t'], txt, t2=(m['t'] + m['dt_troca']) if m.get('dt_troca') is not None else None)  # noqa: E731
+    nomes = {m.get('id_evento'): m['vitima'] for rd in rounds for m in rd['mortes'] if m.get('id_evento')}
+
+    def kill_ev(rd, m):
+        # relação de trade kill (`vinga`, P2): 1º evento = a morte vingada; 2º = esta eliminação, `dt` s depois
+        v = m.get('vinga') or {}
+        dt = v.get('dt', m.get('dt_troca'))
+        vingado = nomes.get(v.get('evento')) or 'um colega'
+        if v.get('autor_relacao') == 'propria_vitima':
+            txt = f"{m['matador']} eliminou o próprio matador, {m['vitima']}, depois de morto ({dt:.1f} s; troca estatística, não é apoio de colega)"
+        elif v.get('autor_relacao') == 'colega_ja_morto':
+            txt = f"{m['matador']}, já morto, eliminou {m['vitima']} e vingou {vingado} ({dt:.1f} s; troca estatística, não é apoio de colega)"
+        else:
+            txt = f"{m['matador']} vingou {vingado} matando {m['vitima']} ({dt:.1f} s)"
+        return evidencia(rd['partida'], rd['r'], (m['t'] - dt) if dt is not None else m['t'], txt, t2=m['t'] if dt is not None else None)
     adv_m = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'adv' and m['tipo'] == 'inimigo']
     out = [
         taxa('trocadas', 'Trade deaths: mortes do seu time trocadas', len(troc), len(mortes),
@@ -494,11 +507,13 @@ def trades(rounds, janela=None):
              evidencias=[evidencia(rd['partida'], rd['r'], m['t'], f"{m['vitima']} morreu para {m['matador']} sem troca") for rd, m in nao]),
         taxa('kills_troca', 'Trade kills: eliminações que foram troca', len(tk), len(kills),
              metodo=f'eliminações do seu time que vingaram um colega em até {janela:g} s ÷ eliminações do seu time.', limitacoes=lim,
-             evidencias=[par_ev(rd, m, f"{m['matador']} vingou um colega matando {m['vitima']} ({m['dt_troca']:.1f} s)") for rd, m in tk]),
+             evidencias=[kill_ev(rd, m) for rd, m in tk]),
         taxa('adv_trocadas', 'Trade deaths do adversário', sum(1 for _, m in adv_m if m['trocado']), len(adv_m),
              metodo=f'mortes do adversário vingadas por ele em até {janela:g} s ÷ mortes do adversário pelo seu time.', limitacoes=lim),
     ]
-    dts = [m['dt_troca'] for rd, m in tk if m.get('dt_troca') is not None]
+    # tempos das trade kills pela relação `vinga` (numa cadeia, dt_troca guarda a relação seguinte)
+    dts = [(m.get('vinga') or {}).get('dt', m.get('dt_troca')) for rd, m in tk]
+    dts = [d for d in dts if d is not None]
     excl = defaultdict(int)
     for rd in rounds:
         for m in rd['mortes']:

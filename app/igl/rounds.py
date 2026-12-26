@@ -12,6 +12,7 @@ import os
 
 from ..estat import economia as eco_e
 from ..estat import ids, numerico, trocas
+from ..correcoes import _rel, ids_evento
 from . import config as cfg_m
 from . import replaydata
 from .confiab import VERSAO
@@ -78,13 +79,14 @@ def _economia(deb, k, n_rounds, lim):
     return eco_e.por_time(deb.get('economia'), deb.get('eco_jog'), deb.get('placar', []), k, n_rounds, lim)
 
 
-def mortes_round(ks, el, janela):
-    """Mortes de um round já filtradas, com identidade e classificação de troca do motor único."""
+def mortes_round(ks, el, janela, ide=None):
+    """Mortes de um round já filtradas, com identidade e classificação de troca do motor único. `ide`: identidade
+    estável de cada linha (correcoes.ids_evento), levada às relações `vinga`/`vingada_por`."""
     ms = []
     for x in ks:
         a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
         amb = a in el['ambiguos'] or v in el['ambiguos']
-        ms.append(dict(t=_n(x.get('t')) or 0.0, a=(el['sid'].get(a) or ('nome:' + a)) if a else '',
+        ms.append(dict(id=x.get('id_evento') or (ide or {}).get(id(x)), t=_n(x.get('t')) or 0.0, a=(el['sid'].get(a) or ('nome:' + a)) if a else '',
                        v=el['sid'].get(v) or ('nome:' + v), ta=el['time'].get(a), tv=el['time'].get(v), ambigua=amb,
                        matador=x.get('a'), vitima=x.get('v'), abertura_gravada=_b(x.get('abertura')), arma=x.get('arma') or ''))
     return trocas.classifica(ms, janela)
@@ -110,6 +112,7 @@ def _monta(k, deb, pasta, p, cfg):
     fora = sorted({r for r, (a, b) in pres.items() if (a, b) != (el['n_meu'], el['n_adv'])})
     if fora:
         avisos.append(f'{len(fora)} round(s) com outro número de jogadores (saída, entrada ou reconexão): começam pela presença observada no replay')
+    ide = ids_evento([x for x in deb.get('kills_all', []) if int(x.get('partida', k)) == k], k)
     rounds = []
     for rd in rds:
         r = int(rd['r'])
@@ -118,12 +121,14 @@ def _monta(k, deb, pasta, p, cfg):
         plant_time = el['time'].get(ids.norm(rd.get('plant_quem'))) if rd.get('plant_quem') else None
         if plant_t is not None and plant_time is None:
             plant_time = 'meu' if rd.get('lado') == 'TR' else 'adv'  # só o lado TR planta
-        ms = mortes_round(ks, el, janela)
+        ms = mortes_round(ks, el, janela, ide)
         n0 = pres.get(r, (el['n_meu'], el['n_adv']))
         estados, desconhecidos, usadas = numerico.estados(ms, n0[0], n0[1], plant_t)
         mortes = [dict(t=m['t'], vitima=m['vitima'], vitima_sid=m['v'], time_vitima=m['tv'], matador=m['matador'],
                        matador_sid=m['a'], time_matador=m['ta'], tipo=m['tipo'], troca=m['trade_kill'], trocado=m['trade_death'],
-                       dt_troca=m['dt'], vingada_sem_par=m['vingada_sem_par'], arma=m.get('arma', '')) for m in usadas]
+                       dt_troca=m['dt'], vingada_sem_par=m['vingada_sem_par'], arma=m.get('arma', ''),
+                       # relações independentes (P2): dt_troca acima fica só por compatibilidade
+                       id_evento=m.get('id'), vinga=_rel(m['vinga']), vingada_por=_rel(m['vingada_por'])) for m in usadas]
         prim = next((m for m in mortes if m['tipo'] == 'inimigo'), None)
         vivos_plant = None
         if plant_t is not None:

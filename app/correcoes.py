@@ -23,17 +23,32 @@ def _rel(r):
     return {k: v for k, v in r.items() if k != 'indice'}
 
 
-def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
-    els = {}
+def _por_round(kills, k=0):
     por_round = {}
     for x in kills:
-        por_round.setdefault((int(x.get('partida', 0)), int(x.get('r', 0))), []).append(x)
-    for (k, r), ks in por_round.items():
+        por_round.setdefault((int(x.get('partida', k)), int(x.get('r', 0))), []).append(x)
+    return por_round
+
+
+def ids_evento(kills, k=0):
+    """Identidade estável de cada linha de kills_all: partida:round:posição no round, com a ordem estável por tempo que a
+    regra usa (todas as linhas do round contam, inclusive inválidas e pós-round). Devolve {id(linha): 'k:r:o'}."""
+    out = {}
+    for (kk, r), ks in _por_round(kills, k).items():
+        for o, x in enumerate(sorted(ks, key=lambda x: float(x.get('t') or 0))):
+            out[id(x)] = f'{kk}:{r}:{o}'
+    return out
+
+
+def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
+    els = {}
+    ide = ids_evento(kills)
+    for (k, r), ks in _por_round(kills).items():
         el = els.get(k) or els.setdefault(k, ids.elenco(placar, k))
         ms = []
-        for o, x in enumerate(sorted(ks, key=lambda x: float(x.get('t') or 0))):
+        for x in sorted(ks, key=lambda x: float(x.get('t') or 0)):
             # identidade estável do evento: partida:round:posição no round (ordem estável por tempo, a mesma da regra)
-            x['id_evento'] = f'{k}:{r}:{o}'
+            x['id_evento'] = ide[id(x)]
             x['vinga'] = x['vingada_por'] = None
             if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
                 x['troca'] = x['trocado'] = False
