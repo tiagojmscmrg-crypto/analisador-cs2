@@ -406,6 +406,10 @@ ok(len(m) == 1 and m[0]['status'] == 'inconc' and 'não verificável' in m[0]['m
    'meta: troca não verificável fica incerta (não "sem troca"), com o fato da sua resposta e o motivo', m and (m[0]['status'], m[0]['motivo']))
 ok(meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))), deb_atual=False) == [], 'meta: partida com a parte "trocas" desatualizada fica pendente')
 
+# elenco sintético da partida antiga (SteamIDs fictícios): você e colegas no time 'meu', o adversário A em 'adv'
+PLZ = [dict(partida=9, nome='EU', eu=True, time='meu', steamid='76561190000000100')] + \
+      [dict(partida=9, nome=f'C{i}', time='meu', steamid=f'765611900000001{i:02d}') for i in range(1, 11)] + \
+      [dict(partida=9, nome=n, time='adv', steamid=f'7656119000000020{j}') for j, n in enumerate(('A', 'B'))]
 # partida ainda na versão antiga (só radar): `trocou` é a troca oficial individual, não "abateu em até 5 s"
 _rp0 = estudo._rp
 try:
@@ -415,7 +419,7 @@ try:
           dict(partida=9, r=2, t=1.0, a='B', v='C3', valida=True, pos_round=False, troca=False, trocado=False)]
     estudo._rp = lambda k, pasta: dict(radar='de_mirage', trilha={1: ('0,0;0,0;0,0;0,0', None), 2: ('0,0;0,0', None)},
                                        colegas={1: [('C1', '1,0;1,0'), ('C2', '1,0;1,0;1,0')], 2: [('C3', '999,0;999,0')]})
-    Dz = lambda n: {'placar': [dict(partida=9, nome='EU', eu=True)], 'kills_all': kz}.get(n, [])   # noqa: E731
+    Dz = lambda n: {'placar': PLZ, 'kills_all': kz}.get(n, [])   # noqa: E731
     with tempfile.TemporaryDirectory() as pasta:
         pz = {(x['r'], x['colega']): x for x in estudo.oportunidades(Dz, [dict(partida=9)], pasta)}
 finally:
@@ -435,14 +439,14 @@ try:
     kz += [_m(4, 0.69, 'A', 'C4', trocado=True), _m(4, 5.69, 'EU', 'A', troca=True)]           # 5,00 s exatos
     kz += [_m(5, 0.69, 'A', 'C5'), _m(5, 5.70, 'EU', 'A')]                                     # 5,01 s: regra oficial não trocou
     kz += [_m(6, 1.0, 'A', 'C6'), _m(6, 2.0, 'A', 'C7', trocado=True), _m(6, 3.0, 'EU', 'A', troca=True)]  # vingada sem par
-    kz += [_m(7, 1.0, 'A', 'C8', trocado=None), _m(7, 2.0, 'EU', 'A', troca=True)]              # par sem registro
+    kz += [_m(7, 1.0, 'A', 'C8', trocado=None), _m(7, 2.0, 'EU', 'A', troca=True)]              # par não gravado
     kz += [_m(8, 1.0, 'A', 'C9', trocado=True), _m(8, 2.0, 'C10', 'A', troca=True)]            # outro aliado
     tr = lambda: ('0,0;0,0;0,0;0,0;0,0;0,0;0,0', None)  # noqa: E731
     estudo._rp = lambda k, pasta: dict(radar='de_mirage', trilha={r_: tr() for r_ in range(1, 9)},
                                        colegas={1: [('C1', '1,0;1,0')], 2: [('C2', '999,0;999,0')], 3: [('C3', ';')], 4: [('C4', '1,0;1,0')],
                                                 5: [('C5', '1,0;1,0')], 6: [('C6', '1,0;1,0'), ('C7', '1,0;1,0;1,0')], 7: [('C8', '1,0;1,0')],
                                                 8: [('C9', '1,0;1,0')]})
-    Dz = lambda n: {'placar': [dict(partida=9, nome='EU', eu=True)], 'kills_all': kz}.get(n, [])   # noqa: E731
+    Dz = lambda n: {'placar': PLZ, 'kills_all': kz}.get(n, [])   # noqa: E731
     with tempfile.TemporaryDirectory() as pasta:
         lz = {x['colega']: x for x in estudo.oportunidades(Dz, [dict(partida=9)], pasta)}
 finally:
@@ -452,7 +456,25 @@ ok([(lz[c]['status'], lz[c]['trocou']) for c in ('C1', 'C2', 'C3')] == [('penden
 ok(lz['C4']['trocou'] is True and lz['C4']['t_troca'] == 5.0, 'legado: fronteira exata 0,69 → 5,69 s (sem janela em float)', (lz['C4']['trocou'], lz['C4']['t_troca']))
 ok(lz['C5']['trocou'] is False, 'legado: 5,01 s segue a regra oficial (não trocada)', lz['C5']['trocou'])
 ok(lz['C6']['trocou'] is False and lz['C6']['vingada_sem_par'] is True and lz['C7']['trocou'] is True, 'legado: vingada sem par nunca vira troca oficial', (lz['C6'], lz['C7']['trocou']))
-ok(lz['C8']['trocou'] is None and lz['C9']['trocou'] is False, 'legado: par sem registro = desconhecido (None); trocada por outro aliado = False', (lz['C8']['trocou'], lz['C9']['trocou']))
+ok(lz['C8']['trocou'] is True and lz['C9']['trocou'] is False, 'legado: sem o par gravado, a regra oficial decide; trocada por outro aliado = False', (lz['C8']['trocou'], lz['C9']['trocou']))
+# par não gravado como confirmado: a regra oficial (janela fixa de 5 s) decide; envolvido fora do elenco = desconhecido
+try:
+    kz = [_m(1, 1.0, 'A', 'C1'), _m(1, 2.0, 'EU', 'X')]                                         # X fora do elenco
+    kz += [_m(1, 1.5, 'X', 'C2'), _m(1, 3.0, 'EU', 'X')]                                        # assassino X sem time
+    kz += [_m(2, 1.0, 'A', 'C3'), _m(2, 8.0, 'A', 'C4', trocado=True), _m(2, 9.0, 'EU', 'A', troca=True)]  # C3 fora da janela
+    kz += [_m(3, 1.0, 'A', 'C5'), _m(3, 2.0, 'A', 'C6', trocado=True), _m(3, 3.0, 'C1', 'A', troca=True)]  # vingada; troca de aliado
+    kz += [_m(4, 1.0, 'A', 'C7', trocado=True), _m(4, 7.0, 'EU', 'A', troca=True)]              # gravado com janela de 7 s (IGL)
+    estudo._rp = lambda k, pasta: dict(radar='de_mirage', trilha={r_: tr() for r_ in range(1, 5)},
+                                       colegas={1: [('C1', '1,0;1,0'), ('C2', '1,0;1,0')], 2: [('C3', '1,0;1,0'), ('C4', '1,0;1,0')],
+                                                3: [('C5', '1,0;1,0'), ('C6', '1,0;1,0;1,0')], 4: [('C7', '1,0;1,0')]})
+    with tempfile.TemporaryDirectory() as pasta:
+        lw = {x['colega']: x for x in estudo.oportunidades(Dz, [dict(partida=9)], pasta)}
+finally:
+    estudo._rp = _rp0
+ok(lw['C2']['trocou'] is None and lw['C2']['vingada_sem_par'] is None, 'legado: assassino fora do elenco = par não verificável (None), não "não trocou"', lw['C2'])
+ok(lw['C3']['vingada_sem_par'] is False and lw['C4']['trocou'] is True, 'legado: morte fora da janela não é vingada sem par', (lw['C3']['vingada_sem_par'], lw['C4']['trocou']))
+ok(lw['C5']['vingada_sem_par'] is True and lw['C5']['trocou'] is False and lw['C6']['trocou'] is False, 'legado: vingada sem par vale também com troca de outro aliado', (lw['C5'], lw['C6']['trocou']))
+ok(lw['C7']['trocou'] is False and lw['C7']['t_troca'] is None, 'legado: par gravado com janela de 7 s não vira troca de 5 s (regra oficial fixa)', lw['C7'])
 ok(all(x['proveniencia'] == 'legado' for x in lz.values()) and all(x['status'] != 'ok' and x['status'] != 'erro' for x in lz.values()),
    'legado: proveniência explícita e sempre fora do denominador', {c: (x['status'], x.get('proveniencia')) for c, x in lz.items()})
 ok(all(x.get('proveniencia') == 'atual' for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'atual: proveniência explícita')

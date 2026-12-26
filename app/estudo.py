@@ -515,41 +515,68 @@ def oportunidades(D, partidas, pasta):
     return out
 
 
-def _troca_oficial_legado(k, mortes_round, eu):
-    """Fato oficial de troca para a morte `k` de um colega, lido de kills_all (já recalculado pela regra única):
-    sem segunda janela de tempo. Devolve (trocou, vingada_sem_par, t_troca):
-    trocou True = esta morte ficou com o par oficial e quem matou o assassino foi você; False = não trocada,
-    trocada por outro aliado ou vingada sem par; None = o par não pode ser identificado (desconhecido, não falso)."""
+def _trocas_oficiais_legado(mortes_round, placar, k, eu):
+    """Fato oficial de troca das mortes de um round de partida antiga, pela mesma regra do motor atual
+    (estat.trocas.classifica, janela fixa de troca.JANELA_S, aritmética exata), com as identidades do placar.
+    Devolve {id(linha de kills_all): (trocou, vingada_sem_par, t_troca)}; None = par não verificável
+    (tipo desconhecido, envolvido sem time/identidade na janela ou morte duplicada): desconhecido, não falso."""
     from decimal import Decimal
-    td = k.get('trocado')
-    abates = [x for x in mortes_round if x['v'] == k['a'] and _b(x.get('troca'))]
-    if td is None or td == '':
-        return None, None, None
-    if not _b(td):
-        return False, (True if any(x['a'] == eu for x in abates) else False), None
-    if len(abates) != 1:
-        return None, None, None
-    x = abates[0]
-    if x['a'] != eu:
-        return False, False, None
+    from .estat import ids, trocas as TO
+    from .motor import troca as TC
+    el = ids.elenco(placar, k)
+    idt = lambda n: (el['sid'].get(ids.norm(n)) or 'nome:' + ids.norm(n)) if ids.norm(n) else ''  # noqa: E731
+    ms = [dict(t=float(x.get('t') or 0), a=idt(x.get('a')), v=idt(x.get('v')), ta=el['time'].get(ids.norm(x.get('a'))),
+               tv=el['time'].get(ids.norm(x.get('v'))), ambigua=ids.norm(x.get('a')) in el['ambiguos'] or ids.norm(x.get('v')) in el['ambiguos'], _x=x)
+          for x in sorted(mortes_round, key=lambda x: float(x.get('t') or 0))]
+    cl = TO.classifica(ms, TC.JANELA_S)
+    jan = Decimal(repr(float(TC.JANELA_S)))
+    me = idt(eu)
+    out = {}
+    for i, m in enumerate(cl):
+        tm = Decimal(repr(float(m['t'])))
+        envolv = [e for e in cl[i + 1:] if m['a'] in (e['a'], e['v']) and Decimal(repr(float(e['t']))) - tm <= jan]
+        if m['tipo'] != 'inimigo' or any(e['tipo'] == 'desconhecido' for e in envolv):
+            out[id(m['_x'])] = (None, None, None)
+            continue
+        por_voce = bool(m['trade_death'] and m['par'] is not None and cl[m['par']]['a'] == me)
+        out[id(m['_x'])] = (por_voce, bool(m['vingada_sem_par']), m['dt'] if por_voce else None)
+    return out
+
+
+def _par_gravado_legado(k, mortes_round, eu):
+    """Par oficial já gravado em kills_all (troca=True no abate do assassino e trocado=True nesta morte): é evidência
+    confirmada do par; vale se o intervalo exato estiver dentro da janela fixa do motor (a de kills_all segue a
+    configuração do IGL). Devolve (trocou, False, t_troca) ou None quando não há par gravado confirmado."""
+    from decimal import Decimal
+    from .motor import troca as TC
+    if not _b(k.get('trocado')):
+        return None
+    ab = [x for x in mortes_round if x['v'] == k['a'] and _b(x.get('troca'))]
+    if len(ab) != 1:
+        return None
     try:
-        dt = float(round(Decimal(repr(float(x['t']))) - Decimal(repr(float(k['t']))), 3))
+        dt = Decimal(repr(float(ab[0]['t']))) - Decimal(repr(float(k['t'])))
     except (TypeError, ValueError):
-        dt = None
-    return True, False, dt
+        return None
+    if not 0 <= dt <= Decimal(repr(float(TC.JANELA_S))):
+        return None
+    eu_ = ab[0]['a'] == eu
+    return eu_, False, float(round(dt, 2)) if eu_ else None
 
 
 def _oportunidades_plano(D, partidas, pasta):
     """Regra antiga, só com o radar: usada enquanto a partida não é reanalisada.
-    O fato oficial da troca (`trocou`, `vingada_sem_par`, `t_troca`) vem de kills_all e é transportado em todas as
-    linhas, independentemente da posição; a linha continua fora do denominador."""
+    O fato oficial da troca (`trocou`, `vingada_sem_par`, `t_troca`) é transportado em todas as linhas, independentemente
+    da posição: primeiro o par gravado em kills_all (confirmado dos dois lados, dentro dos 5 s exatos); sem ele, a regra
+    oficial do motor atual (janela fixa de 5 s) aplicada às eliminações do round, com `None` quando o par não é
+    verificável. A linha continua fora do denominador."""
     from .motor.mapdata import MD
     eu = {int(x['partida']): x.get('nome') for x in D('placar') if _b(x.get('eu'))}
     ks = [k for k in D('kills_all') if _b(k.get('valida')) and not _b(k.get('pos_round'))]
     por_round = {}
     for k in ks:
         por_round.setdefault((int(k['partida']), int(k['r'])), []).append(k)
-    out = []
+    out, oficiais = [], {}
     for p in partidas:
         kp = int(p['partida'])
         rp = _rp(kp, pasta)
@@ -566,7 +593,9 @@ def _oportunidades_plano(D, partidas, pasta):
                     continue
                 t = float(k['t'])
                 i = int(t)
-                trocou, vsp, t_troca = _troca_oficial_legado(k, por_round.get((kp, r), []), eu[kp])
+                if (kp, r) not in oficiais:
+                    oficiais[(kp, r)] = _trocas_oficiais_legado(por_round.get((kp, r), []), D('placar'), kp, eu[kp])
+                trocou, vsp, t_troca = _par_gravado_legado(k, por_round.get((kp, r), []), eu[kp]) or oficiais[(kp, r)].get(id(k), (None, None, None))
                 base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar, estado='so_plano',
                             proveniencia='legado', trocou=trocou, vingada_sem_par=vsp, t_troca=t_troca, trocada_por='voce' if trocou else None)
                 vp = [q for q in col[k['v']][:i + 1] if q]
