@@ -77,8 +77,15 @@ ok(all(r[x['vinga']['indice']]['vingada_por']['indice'] == i for i, x in enumera
 r = cl([M(10.0, 'B', 'A', 'b', 'a'), M(11.2, 'A', 'B', 'a', 'b', arma='hegrenade')])
 ok(r[0]['trade_death'] and r[1]['trade_kill'], 'póstuma: continua troca estatística (placar e totais)')
 ok(r[0]['vingada_por']['autor_relacao'] == 'propria_vitima' and r[1]['vinga']['autor_relacao'] == 'propria_vitima', 'póstuma: autoria própria explícita nas duas pontas')
+ok(r[0]['vingada_por']['postumo'] and not r[0]['vingada_por']['apoio_colega'], 'póstuma: sem apoio de colega')
 r = cl([M(10.0, 'B', 'A', 'b', 'a'), M(11.2, 'C', 'B', 'a', 'b')])
-ok(r[0]['vingada_por']['autor_relacao'] == 'colega' and r[0]['vingada_por']['autor'] == 'C', 'troca por colega: autoria de colega com o autor')
+ok(r[0]['vingada_por']['autor_relacao'] == 'colega' and r[0]['vingada_por']['autor'] == 'C' and r[0]['vingada_por']['apoio_colega']
+   and not r[0]['vingada_por']['postumo'], 'troca por colega vivo: autoria de colega, com apoio')
+# revisão interna: B mata A1 (10 s) e A2 (11 s); A1, já morto, mata B (12 s, granada) — o par fica com A2
+r = cl([M(10.0, 'B', 'A1', 'b', 'a', id='e0'), M(11.0, 'B', 'A2', 'b', 'a', id='e1'), M(12.0, 'A1', 'B', 'a', 'b', id='e2', arma='hegrenade')])
+ok(r[2]['vinga']['evento'] == 'e1' and r[0]['vingada_sem_par'], 'colega já morto: pareamento oficial da P1 mantido (morte mais recente)')
+ok(r[2]['vinga']['autor_relacao'] == 'colega_ja_morto' and r[2]['vinga']['postumo'] and not r[2]['vinga']['apoio_colega']
+   and r[1]['vingada_por']['autor_relacao'] == 'colega_ja_morto', 'colega já morto: abate póstumo, nunca apoio tático de colega', r[2]['vinga'])
 
 # 4. fronteira exata e proveniência da ordem
 r = cl([M(7.3, 'B', 'A', 'b', 'a'), M(12.3, 'C', 'B', 'a', 'b')])
@@ -86,7 +93,7 @@ ok(r[0]['vingada_por']['dt'] == 5.0 and r[0]['vingada_por']['proveniencia']['ord
 r = cl([M(5.0, 'B', 'A', 'b', 'a', tick=320), M(5.0, 'C', 'B', 'a', 'b', tick=320)])
 ok(r[0]['vingada_por']['dt'] == 0.0 and r[0]['vingada_por']['proveniencia']['ordem'] == 'mesmo tick, ordem dos eventos', 'mesmo tick: ordem pela sequência dos eventos registrada')
 r = cl([M(5.0, 'B', 'A', 'b', 'a'), M(5.0, 'C', 'B', 'a', 'b')])
-ok(r[0]['vingada_por']['proveniencia']['ordem'] == 'mesmo instante na fonte, ordem dos eventos', 'mesmo instante sem tick: proveniência diz que a ordem é a dos eventos')
+ok(r[0]['vingada_por']['proveniencia']['ordem'] == 'mesmo tempo registrado, ordem dos eventos sem tick', 'mesmo tempo sem tick: proveniência não afirma simultaneidade nem tick')
 r = cl([M(5.0, 'B', 'A', 'b', 'a'), M(10.001, 'C', 'B', 'a', 'b')])
 ok(r[0]['vingada_por'] is None and r[1]['vinga'] is None, '5,001 s: sem relação')
 
@@ -128,7 +135,11 @@ for n in range(20000):
         cadeias += bool(y['vinga'] and y['vingada_por'])
         postumas += bool(y['vinga'] and y['vinga']['autor_relacao'] == 'propria_vitima')
         if y['vinga']:
-            inc += (y['vinga']['autor_relacao'] == 'propria_vitima') != (y['a'] == r2[y['vinga']['indice']]['v'])
+            # autoria conferida de forma independente: o autor já tinha morrido antes no round?
+            morto_antes = any(r2[o]['v'] == y['a'] for o in range(i))
+            esp = 'propria_vitima' if y['a'] == r2[y['vinga']['indice']]['v'] else ('colega_ja_morto' if morto_antes else 'colega')
+            inc += y['vinga']['autor_relacao'] != esp or y['vinga']['postumo'] != morto_antes or y['vinga']['apoio_colega'] != (esp == 'colega')
+            postumas += esp == 'colega_ja_morto'
         bad = (bool(y['vinga']) != y['trade_kill']) or (bool(y['vingada_por']) != y['trade_death'])
         if y['vinga']:
             j = y['vinga']['indice']

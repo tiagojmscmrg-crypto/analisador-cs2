@@ -26,9 +26,12 @@ ao mesmo tempo trade kill e trade death (cadeia) guarde as duas:
 - `vinga`: esta eliminação como TRADE KILL — a morte vingada (índice, identidade do evento se a fonte a der), o
   intervalo exato e a autoria;
 - `vingada_por`: esta eliminação como TRADE DEATH — a eliminação que a vingou, o mesmo intervalo e a autoria.
-`autor_relacao` = 'colega' quando quem vinga é um colega da vítima, ou 'propria_vitima' na auto-vingança póstuma (a
-própria vítima elimina o matador depois de morta, por granada ou fogo): continua troca estatística (placar, totais),
-mas nunca é apoio tático de colega. `par`/`dt` continuam como antes (compatibilidade até a migração dos consumidores):
+`autor_relacao` = 'colega' quando quem vinga é um colega vivo da vítima; 'propria_vitima' na auto-vingança póstuma (a
+própria vítima elimina o matador depois de morta, por granada ou fogo); 'colega_ja_morto' quando quem vinga é um
+colega que já tinha morrido antes neste round (abate póstumo). `postumo` diz se o autor já estava morto e
+`apoio_colega` só é verdadeiro no primeiro caso: as póstumas continuam troca estatística (placar, totais), mas nunca
+são apoio tático de colega. Proveniência da ordem no mesmo instante: 'mesmo tick' só quando a fonte dá o tick; sem
+tick, 'mesmo tempo registrado' (o tempo pode estar arredondado) e a ordem é a da lista. `par`/`dt` continuam como antes (compatibilidade até a migração dos consumidores):
 numa cadeia eles guardam só a relação de trade death.
 """
 import math
@@ -100,7 +103,8 @@ def _ordem(q, x, d):
     tq, tx = q.get('tick'), x.get('tick')
     if tq is not None and tx is not None and tq == tx:
         return 'mesmo tick, ordem dos eventos'
-    return 'mesmo instante na fonte, ordem dos eventos'
+    # só o tempo registrado (pode estar arredondado): a ordem é a da lista, não sustentada por tick
+    return 'mesmo tempo registrado, ordem dos eventos sem tick'
 
 
 def classifica(mortes, janela=JANELA_PADRAO):
@@ -128,12 +132,14 @@ def classifica(mortes, janela=JANELA_PADRAO):
             ms[j]['trade_death'], ms[j]['par'], ms[j]['dt'] = True, i, round(float(tq - tx[j]), 2)
             q['trade_kill'], q['par'], q['dt'] = True, j, ms[j]['dt']
             d = tq - tx[j]
-            rel = 'propria_vitima' if q['a'] == ms[j]['v'] else 'colega'
+            # póstumo: quem vinga já tinha morrido antes neste round (granada/fogo); nunca é apoio tático de colega
+            postumo = any(not _vazia(ms[o].get('v')) and ms[o]['v'] == q['a'] for o in range(i))
+            rel = 'propria_vitima' if q['a'] == ms[j]['v'] else ('colega_ja_morto' if postumo else 'colega')
             prov = dict(regra='estat.trocas.classifica', janela=float(jan), ordem=_ordem(q, ms[j], d))
             q['vinga'] = dict(indice=j, evento=ms[j].get('id'), dt=float(d), vitima=ms[j]['v'], matador=ms[j]['a'],
-                              autor=q['a'], autor_relacao=rel, proveniencia=prov)
+                              autor=q['a'], autor_relacao=rel, postumo=postumo, apoio_colega=rel == 'colega', proveniencia=dict(prov))
             ms[j]['vingada_por'] = dict(indice=i, evento=q.get('id'), dt=float(d), autor=q['a'], autor_relacao=rel,
-                                        proveniencia=prov)
+                                        postumo=postumo, apoio_colega=rel == 'colega', proveniencia=dict(prov))
             for o in livres:
                 if o != j:
                     ms[o]['vingada_sem_par'] = True
