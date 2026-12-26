@@ -216,7 +216,10 @@ def test_configuracoes_persistem_e_restauram():
     from app.igl import config
     with tempfile.TemporaryDirectory() as d:
         c, info = config.salva(d, {'janela_troca': 3, 'metas': {'c5x4': 75}})
-        assert c['janela_troca'] == 3.0 and c['metas']['c5x4'] == 75 and info['recalcula_modelo']
+        # D1 (P2): a janela do IGL só muda o estudo de sensibilidade, não o modelo de round
+        assert c['janela_troca'] == 3.0 and c['metas']['c5x4'] == 75 and not info['recalcula_modelo']
+        c, info = config.salva(d, {'retake': {'raio_tentativa_m': 10}})
+        assert info['recalcula_modelo'] and info['mudou'] == ['retake']
         c, info = config.salva(d, {'metas': {'posplant': 70}})
         assert not info['recalcula_modelo'] and info['mudou'] == ['metas']
         assert config.carrega(d)['janela_troca'] == 3.0

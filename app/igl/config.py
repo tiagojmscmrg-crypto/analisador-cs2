@@ -6,6 +6,7 @@ comparações/objetivos (recalculado a cada consulta, sem custo).
 """
 import copy
 import json
+import math
 import os
 
 PADRAO = {
@@ -22,7 +23,9 @@ PADRAO = {
     'aliases_posicoes': {},
 }
 
-AFETA = {'janela_troca': 'modelo', 'retake': 'modelo', 'economia': 'modelo', 'metas': 'leitura', 'amostra_minima': 'leitura',
+# janela_troca: só o estudo de sensibilidade de trades (lido a cada consulta); os indicadores usam a janela estatística
+# fixa de 5 s (estat.trocas.JANELA_ESTATISTICA)
+AFETA = {'janela_troca': 'leitura', 'retake': 'modelo', 'economia': 'modelo', 'metas': 'leitura', 'amostra_minima': 'leitura',
          'confianca_alta_multiplo': 'leitura', 'fases': 'leitura', 'jogador_principal': 'leitura', 'equipe_principal': 'leitura',
          'mapas_favoritos': 'leitura', 'aliases_posicoes': 'leitura'}
 
@@ -43,8 +46,23 @@ def _mescla(base, novo):
     return out
 
 
+JANELA_MIN, JANELA_MAX = 0.5, 15.0
+
+
+def _janela(v):
+    """Janela do estudo de sensibilidade: número finito entre 0,5 e 15 s (vírgula aceita); vazio, zero, texto, NaN ou
+    infinito voltam ao padrão de 5 s."""
+    try:
+        x = float(str(v).replace(',', '.')) if v not in (None, '') else None
+    except (TypeError, ValueError):
+        x = None
+    if x is None or not math.isfinite(x) or x == 0:
+        return PADRAO['janela_troca']
+    return min(JANELA_MAX, max(JANELA_MIN, x))
+
+
 def valida(c):
-    c['janela_troca'] = min(15.0, max(0.5, float(c.get('janela_troca') or 5.0)))
+    c['janela_troca'] = _janela(c.get('janela_troca'))
     c['amostra_minima'] = max(1, int(c.get('amostra_minima') or 5))
     c['confianca_alta_multiplo'] = max(1, int(c.get('confianca_alta_multiplo') or 3))
     for k, v in list(c['metas'].items()):
@@ -93,4 +111,4 @@ def restaura(pasta):
 
 def chave_modelo(c):
     """Parte da configuração que muda o modelo de round (entra na chave do cache)."""
-    return json.dumps([c['janela_troca'], c['retake'], c['economia']], sort_keys=True)
+    return json.dumps([c['retake'], c['economia']], sort_keys=True)  # a janela não muda o modelo (D1)

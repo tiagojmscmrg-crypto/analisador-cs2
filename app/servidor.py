@@ -179,7 +179,7 @@ def _deb(nome):
             _agrupa_lineups(tudo['lineups'])
         except Exception:
             pass
-        # motor estatístico único: troca e compra pela mesma regra (e parâmetros) do IGL, em todas as telas
+        # motor estatístico único: troca (janela estatística fixa de 5 s, em todas as telas) e compra pelos parâmetros do IGL
         try:
             from .igl import config as igl_cfg
             cfg = igl_cfg.carrega(pd_)
@@ -187,7 +187,8 @@ def _deb(nome):
             cfg = None
         try:
             from .correcoes import corrige_troca
-            corrige_troca(tudo['kills_all'], tudo['placar'], cfg['janela_troca'] if cfg else 5.0)
+            from .estat.trocas import JANELA_ESTATISTICA
+            corrige_troca(tudo['kills_all'], tudo['placar'], JANELA_ESTATISTICA)
         except Exception:
             pass
         try:

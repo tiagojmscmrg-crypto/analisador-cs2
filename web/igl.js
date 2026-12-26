@@ -410,15 +410,15 @@
   function telaTrades() {
     const T = D.trades; const w = el('div', 'igl-pp');
     const a = el('div', 'igl-col'), b = el('div', 'igl-col');
-    a.append(bloco('Trades', T.metricas, `Janela atual: ${String(T.janela).replace('.', ',')} s (muda em Configurações do IGL; vale para todas as telas). Trade kill e trade death são contados separadamente: cada troca liga exatamente uma eliminação a uma morte.`));
+    a.append(bloco('Trades', T.metricas, `Janela estatística: ${String(T.janela).replace('.', ',')} s, fixa e a mesma em todas as telas. A janela das Configurações do IGL só muda o estudo de sensibilidade abaixo. Trade kill e trade death são contados separadamente: cada troca liga exatamente uma eliminação a uma morte.`));
     const d = el('section', 'igl-bl'); d.append(el('h3', null, 'Tempo entre a morte e a troca'));
     const mx = Math.max(1, ...T.distribuicao.map((x) => x.n)); const L = el('div', 'igl-barras');
     T.distribuicao.forEach((x) => { const r = el('div'); const bar = el('i'); bar.style.width = (100 * x.n / mx) + '%'; r.append(el('span', null, x.rotulo), el('span', 'igl-bar', null), el('b', null, String(x.n))); r.children[1].append(bar); L.append(r); });
     d.append(L, el('p', 'igl-nota', 'Trade kills do seu time por faixa. Abra as evidências em "Trade kills" para ver as duas pontas de cada troca no Replay.'));
     a.append(d);
-    const i = el('section', 'igl-bl'); i.append(el('h3', null, 'Impacto da janela de troca'));
-    i.append(el('p', 'igl-nota', 'As mesmas mortes reclassificadas com cada janela. Use para escolher uma janela coerente com o seu jogo; a linha marcada é a configurada.'));
-    const tb = miniTabela(['Janela', 'Trade deaths', '% das mortes', 'Trade kills', '% das eliminações'], T.impacto.map((x) => [`${String(x.janela).replace('.', ',')} s${x.atual ? ' ◀' : ''}`, `${x.trade_deaths} de ${x.mortes}`, pc(x.pct_deaths), `${x.trade_kills} de ${x.kills}`, pc(x.pct_kills)]));
+    const i = el('section', 'igl-bl'); i.append(el('h3', null, 'Estudo de sensibilidade da janela de troca'));
+    i.append(el('p', 'igl-nota', 'As mesmas mortes reclassificadas com cada janela, só para estudo: os indicadores acima usam sempre a janela estatística de 5 s (●). A linha ◀ é a configurada no IGL.'));
+    const tb = miniTabela(['Janela', 'Trade deaths', '% das mortes', 'Trade kills', '% das eliminações'], T.impacto.map((x) => [`${String(x.janela).replace('.', ',')} s${x.estatistica ? ' ●' : ''}${x.configurada ? ' ◀' : ''}`, `${x.trade_deaths} de ${x.mortes}`, pc(x.pct_deaths), `${x.trade_kills} de ${x.kills}`, pc(x.pct_kills)]));
     i.append(tb); b.append(i);
     const ex = el('section', 'igl-bl'); ex.append(el('h3', null, 'Fora da conta'));
     const nomes = { suicidio: 'Suicídio ou morte pelo mundo', team_kill: 'Team kill', desconhecido: 'Jogador desconhecido ou ambíguo' };
@@ -469,7 +469,7 @@
   function telaConfig() {
     const w = el('div', 'igl-tempo');
     const s = el('section', 'igl-bl'); s.append(el('h3', null, 'Configurações do IGL'));
-    s.append(el('p', 'igl-nota', 'Valem para a Central Estratégica e para as outras telas que usam os mesmos indicadores (trocas e compras). Mudar a janela de troca, os critérios de retake ou os limites de compra recalcula só o modelo das partidas; metas e fases mudam só a leitura.'));
+    s.append(el('p', 'igl-nota', 'Valem para a Central Estratégica e para as outras telas que usam os mesmos indicadores (trocas e compras). A janela de troca daqui só muda o estudo de sensibilidade de trades (os indicadores usam a janela estatística fixa de 5 s). Mudar os critérios de retake ou os limites de compra recalcula só o modelo das partidas; metas e fases mudam só a leitura.'));
     const f = el('div', 'igl-form'); s.append(f); w.append(s);
     const msg = el('p', 'igl-nota'); s.append(msg);
     f.append(el('p', 'igl-nota', 'Carregando…'));
@@ -478,7 +478,7 @@
       const campo = (rot, val, tipo, onv, dica) => { const l = el('label', 'igl-f'); l.append(el('span', null, rot)); const i = el('input'); i.type = tipo || 'number'; i.value = val == null ? '' : val; i.step = 'any'; if (dica) i.title = dica; i.onchange = () => onv(i.value); l.append(i); return l; };
       const grupo = (t) => { const g = el('fieldset', 'igl-fs'); g.append(el('legend', null, t)); f.append(g); return g; };
       const g1 = grupo('Trocas');
-      const js = el('label', 'igl-f'); js.append(el('span', null, 'Janela de troca')); const sj = el('select');
+      const js = el('label', 'igl-f'); js.append(el('span', null, 'Janela do estudo de sensibilidade')); const sj = el('select');
       [1, 2, 3, 4, 5, 6, 7].forEach((n) => { const o = el('option', null, n + ' s'); o.value = n; sj.append(o); }); const op = el('option', null, 'Personalizada'); op.value = 'p'; sj.append(op);
       const ij = el('input'); ij.type = 'number'; ij.step = '0.1'; ij.min = '0.5'; ij.max = '15'; ij.value = C.janela_troca;
       sj.value = [1, 2, 3, 4, 5, 6, 7].includes(+C.janela_troca) ? String(+C.janela_troca) : 'p'; ij.hidden = sj.value !== 'p';

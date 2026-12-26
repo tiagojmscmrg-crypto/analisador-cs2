@@ -105,7 +105,7 @@ def _monta(k, deb, pasta, p, cfg):
     ecom = _economia(deb, k, len(rds), cfg['economia'])
     if not ecom:
         avisos.append('sem a tabela de economia do jogo: compra pela estimativa do Debrief')
-    janela = float(cfg['janela_troca'])
+    janela = trocas.JANELA_ESTATISTICA  # fixa (D1): a configuração do IGL só entra no estudo de sensibilidade
     pres = ids.presentes_por_round(rp, el)
     fora = sorted({r for r, (a, b) in pres.items() if (a, b) != (el['n_meu'], el['n_adv'])})
     if fora:

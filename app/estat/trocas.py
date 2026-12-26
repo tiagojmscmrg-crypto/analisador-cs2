@@ -38,7 +38,11 @@ import math
 from decimal import Decimal
 
 JANELA_PADRAO = 5.0
+# janela estatística: fixa, a mesma em todas as telas (D1). A janela configurável do IGL vale só para o estudo de
+# sensibilidade (igl/analise.trades → impacto), nunca para os indicadores.
+JANELA_ESTATISTICA = JANELA_PADRAO
 JANELAS = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0)
+JANELAS_ESTUDO = (3.0, 5.0, 7.0)  # registradas sempre no estudo, além das demais e da configurada
 
 
 def _vazia(x):

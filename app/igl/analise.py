@@ -472,7 +472,11 @@ def _mortes_para(rd):
 
 
 def trades(rounds, janela=None):
-    janela = float(janela or CFG['janela_troca'])
+    """Indicadores de troca pela janela estatística fixa (5 s, D1) e, à parte, o estudo de sensibilidade: as mesmas
+    mortes reclassificadas com 1–7 s, sempre com 3, 5 e 7 s, e com a janela configurada no IGL (`janela`, ou a da
+    configuração). O estudo nunca muda os indicadores."""
+    estudo_j = float(janela or CFG['janela_troca'])
+    janela = trocas_e.JANELA_ESTATISTICA
     mortes = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'meu' and m['tipo'] == 'inimigo']
     troc = [(rd, m) for rd, m in mortes if m['trocado']]
     nao = [(rd, m) for rd, m in mortes if not m['trocado']]
@@ -503,7 +507,7 @@ def trades(rounds, janela=None):
     sem_par = sum(1 for _, m in mortes if m.get('vingada_sem_par'))
     # impacto da janela: reclassifica as mesmas mortes com cada janela
     imp = []
-    for j in sorted(set(trocas_e.JANELAS) | {janela}):
+    for j in sorted(set(trocas_e.JANELAS) | set(trocas_e.JANELAS_ESTUDO) | {estudo_j}):
         tm = td = nm = nk = 0
         for rd in rounds:
             ms = trocas_e.classifica(_mortes_para(rd), j)
@@ -517,8 +521,9 @@ def trades(rounds, janela=None):
                     nk += 1
                     tm += m['trade_kill']
         imp.append(dict(janela=j, trade_deaths=td, mortes=nm, pct_deaths=round(100.0 * td / nm, 1) if nm else None,
-                        trade_kills=tm, kills=nk, pct_kills=round(100.0 * tm / nk, 1) if nk else None, atual=j == janela))
-    return dict(metricas=out, distribuicao=trocas_e.distribuicao(dts, janela), janela=janela, impacto=imp,
+                        trade_kills=tm, kills=nk, pct_kills=round(100.0 * tm / nk, 1) if nk else None,
+                        estatistica=j == janela, configurada=j == estudo_j, atual=j == estudo_j))
+    return dict(metricas=out, distribuicao=trocas_e.distribuicao(dts, janela), janela=janela, janela_estudo=estudo_j, impacto=imp,
                 excluidas=dict(excl), vingadas_sem_par=sem_par)
 
 
