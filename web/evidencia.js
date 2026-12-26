@@ -6,19 +6,26 @@
   // texto do fato "troca oficial realizada por você": tempo oficial do pareamento; sem ele, o abate bruto registrado
   window.csTrocaSuaTxt = (o) => (!o || o.trocou !== true ? '' : o.t_troca != null ? `troca oficial realizada por você em ${fmt(o.t_troca, 1)} s`
     : o.t_resposta_sua != null ? `troca oficial realizada por você (seu abate a +${fmt(o.t_resposta_sua, 1)} s)` : 'troca oficial realizada por você');
+  // fatos oficiais de uma linha fora da meta, num texto só (caso e lista final): a troca oficial sua e o abate fora do
+  // recorte (depois do fim do round), cada um dito como fato à parte; nada disso pontua nem vira resposta comprovada
+  window.csTrocaFatosTxt = (o) => {
+    const sua = o && o.status !== 'ok' ? window.csTrocaSuaTxt(o) : '';
+    return [sua && `${sua} (fora da meta)`, o && o.t_abate_seu_fora_recorte != null ? `seu abate do assassino a +${fmt(o.t_abate_seu_fora_recorte, 1)} s, depois do fim do round (fato à parte, não é resposta)` : '']
+      .filter(Boolean).join(' · ');
+  };
   // caso de troca como a tela o usa (casosOp em app.js): mesmos campos que o funil de csEvMeta('troca') lê
   window.csCasoTroca = (o) => {
     const alt = o.dz != null ? ` · ${Math.abs(o.dz) < 0.05 ? 'mesmo nível' : `${fmt(Math.abs(o.dz), 1)} m de altura`}` : '';
     const parc = o.cobertura === 'parcial' ? ` (cobertura parcial: sem dado a +${fmt(o.t_lacuna, 3)} s; ${o.n_desconhecidas} amostra(s) sem dado)` : '';
     const viu = o.t_viu != null ? ` · marca do assassino a ${fmt(o.t_viu, 3)} s${parc}` : '';
     // troca oficial sua fora da meta (condição ausente, tardia ou indeterminada): fato mostrado, sem pontuar
-    const trocaSua = window.csTrocaSuaTxt(o);
+    const fatos = window.csTrocaFatosTxt(o);
     return { partida: o.partida, r: o.r, t: o.t - 3, status: o.status, motivo: o.status === 'inconc' ? o.motivo : '', condicao: o.condicao, estado: o.estado, trocou: o.trocou,
       trocada: o.trocada, trocada_por: o.trocada_por, vingada_sem_par: o.vingada_sem_par, pareamento: o.pareamento, resposta_sua: o.resposta_sua, t_resposta_sua: o.t_resposta_sua,
       t_real: o.t, tick: o.tick, t_troca: o.t_troca, dt_troca: o.dt_troca, motivo_pareamento: o.motivo_pareamento, causa: o.causa, parada: o.parada,
-      interrompida: o.interrompida, t_abate_seu_fora_recorte: o.t_abate_seu_fora_recorte,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
+      interrompida: o.interrompida, t_abate_seu_fora_recorte: o.t_abate_seu_fora_recorte, dz: o.dz, proveniencia: o.proveniencia,   // t = instante real − 3 s (recuo do Replay); t_real = instante real
       cobertura: o.cobertura, t_lacuna: o.t_lacuna, n_desconhecidas: o.n_desconhecidas, n_amostras: o.n_amostras,
-      txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}${o.status !== 'ok' && trocaSua ? ` · ${trocaSua} (fora da meta)` : ''}${o.t_abate_seu_fora_recorte != null ? ` · seu abate do assassino a +${fmt(o.t_abate_seu_fora_recorte, 1)} s, depois do fim do round (fato à parte, não é resposta)` : ''}` };
+      txt: `${o.colega} morreu a ${o.dist == null ? '?' : fmt(o.dist, 0)} m de você${alt}${viu} · ${o.motivo}${fatos ? ` · ${fatos}` : ''}` };
   };
   const pl = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
   const ABERTOS = new Set(); const FILTRO = {};
@@ -180,10 +187,16 @@
       cats.push({ rot: 'Condição de troca', n: av.length, def: 'é o denominador' });
       cats.push({ rot: 'Trocada por você', n: ok.length, def: 'a regra oficial atribui a troca a você, em até 5 s' });
       const longeTrocou = F.filter((c) => c.trocou && !['condicao', 'so_plano'].includes(c.estado)).length;
-      const incTrocou = inc.filter((c) => c.trocou === true).length;
+      // trocas oficiais suas fora da meta, em grupos exclusivos pela proveniência e pela causa estruturada:
+      // versão antiga (aguardando reanálise) · condição indeterminada na leitura atual · condição comprovadamente ausente
+      const legado = (c) => (c.proveniencia ? c.proveniencia === 'legado' : c.status === 'pendente' || (c.estado === 'so_plano' && c.dz === undefined));
+      const INDET = new Set(['altura_ausente', 'marca_nao_lida', 'posicao_ausente', 'dado_atual_incompleto']);
+      const grupo = (c) => (legado(c) ? 'legado' : c.status === 'inconc' || INDET.has(causaT(c)) ? 'indet' : 'fora');
+      const fatoT = [...inc, ...F].filter((c) => c.trocou === true);
+      const incTrocou = fatoT.filter((c) => grupo(c) === 'indet').length;
       if (incTrocou) cats.push({ rot: 'Troca oficial sua com condição indeterminada', n: incTrocou, def: 'a regra oficial atribui a troca a você, mas a condição não pôde ser comprovada (ordem, leitura ou dado ausente): vale no placar, fica fora desta conta' });
-      const foraTrocou = F.filter((c) => c.trocou === true && c.estado !== 'so_plano').length;
-      const pendTrocou = F.filter((c) => c.trocou === true && c.estado === 'so_plano').length;
+      const foraTrocou = fatoT.filter((c) => grupo(c) === 'fora').length;
+      const pendTrocou = fatoT.filter((c) => grupo(c) === 'legado').length;
       cats.push({ rot: 'Trocas oficiais suas nesta amostra', n: ok.length + foraTrocou + incTrocou + pendTrocou, def: `${ok.length} na meta · ${foraTrocou} fora da condição · ${incTrocou} com condição indeterminada${pendTrocou ? ` · ${pendTrocou} em partida aguardando reanálise` : ''} (todas valem no placar)` });
       if (longeTrocou) cats.push({ rot: 'Trocou fora da condição', n: longeTrocou, def: 'trocou mesmo longe, em outro andar, com marca tardia ou sem marca: a troca vale no placar, não entra nesta conta e está nos casos abaixo' });
       if (pend.length) cats.push({ rot: 'Só proximidade no plano', n: pend.length, def: `${pl(new Set(pend.map((c) => c.partida)).size, 'partida')} aguardando reanálise: falta a altura e a marca do assassino pelo jogo, por isso ficam fora da conta` });
@@ -213,8 +226,8 @@
       periodos: usa === dep && ant.length ? [{ rot: 'Antes da meta', ...per(ant) }, { rot: 'Desde a meta', ...per(dep) }] : [],
       categorias: cats, excluidos: Object.entries(motivos).map(([motivo, n]) => ({ motivo, n })),
       natureza: NATS[k] || ['calculo'], limites: lim,
-      incompletos: [...inc.map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, rot: `${k === 'troca' && c.trocou ? '↺' : '?'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.motivo || c.txt}${k === 'troca' && c.trocou ? ` · ${window.csTrocaSuaTxt(c)} (fora da meta)` : ''}` })),
-        ...(k === 'troca' ? (fora || []).filter((c) => ['outro_nivel', 'sem_visao', 'tardia', 'condicao'].includes(c.estado) || c.status === 'pendente' || c.trocou).map((c) => ({ k: c.partida, r: c.r, t: +c.t, rot: `${c.trocou ? '↺' : '·'} partida ${c.partida} · R${c.r} · ${c.colega}: ${c.motivo}` })) : [])],
+      incompletos: [...inc.map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, rot: `${k === 'troca' && c.trocou ? '↺' : '?'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.motivo || c.txt}${k === 'troca' && c.motivo && window.csTrocaFatosTxt(c) ? ` · ${window.csTrocaFatosTxt(c)}` : ''}` })),
+        ...(k === 'troca' ? (fora || []).filter((c) => ['outro_nivel', 'sem_visao', 'tardia', 'condicao'].includes(c.estado) || c.status === 'pendente' || c.trocou || c.t_abate_seu_fora_recorte != null).map((c) => ({ k: c.partida, r: c.r, t: +c.t, rot: `${c.trocou ? '↺' : '·'} partida ${c.partida} · R${c.r} · ${c.colega}: ${c.motivo}${window.csTrocaFatosTxt(c) ? ` · ${window.csTrocaFatosTxt(c)}` : ''}` })) : [])],
       casos: usa.filter((c) => c.status !== 'inconc').map((c) => ({ k: c.partida, r: c.r, t: +c.t + 3, st: c.status, gid: c.fl ? c.fl.gid : null, rot: `${c.status === 'ok' ? '✓' : '✕'} ${c.mapa} · partida ${c.partida} · R${c.r} · ${c.txt}` })),
     };
   };

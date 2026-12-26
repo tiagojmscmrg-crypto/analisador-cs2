@@ -484,7 +484,7 @@ def oportunidades(D, partidas, pasta):
                         vingada_sem_par=b3(x.get('vingada_sem_par')), andar_incerto=False, condicao=est == 'condicao',
                         tick=x.get('tick'), t_troca=x.get('t_troca'), dt_troca=x.get('dt_troca'), motivo_pareamento=x.get('motivo_pareamento'),
                         causa=x.get('causa'), parada=x.get('parada'), interrompida=x.get('interrompida'),
-                        t_abate_seu_fora_recorte=x.get('t_abate_seu_fora_recorte'))
+                        t_abate_seu_fora_recorte=x.get('t_abate_seu_fora_recorte'), proveniencia='atual')
             base.update(pareamento=x.get('pareamento'), resposta_sua=b3(x.get('resposta_sua')), t_resposta_sua=x.get('t_resposta_sua'),
                         t_lacuna=x.get('t_lacuna'), n_desconhecidas=x.get('n_desconhecidas'), n_amostras=x.get('n_amostras'), cobertura=x.get('cobertura'))
             if est == 'condicao' and x.get('pareamento') == 'incerto':
@@ -515,8 +515,34 @@ def oportunidades(D, partidas, pasta):
     return out
 
 
+def _troca_oficial_legado(k, mortes_round, eu):
+    """Fato oficial de troca para a morte `k` de um colega, lido de kills_all (já recalculado pela regra única):
+    sem segunda janela de tempo. Devolve (trocou, vingada_sem_par, t_troca):
+    trocou True = esta morte ficou com o par oficial e quem matou o assassino foi você; False = não trocada,
+    trocada por outro aliado ou vingada sem par; None = o par não pode ser identificado (desconhecido, não falso)."""
+    from decimal import Decimal
+    td = k.get('trocado')
+    abates = [x for x in mortes_round if x['v'] == k['a'] and _b(x.get('troca'))]
+    if td is None or td == '':
+        return None, None, None
+    if not _b(td):
+        return False, (True if any(x['a'] == eu for x in abates) else False), None
+    if len(abates) != 1:
+        return None, None, None
+    x = abates[0]
+    if x['a'] != eu:
+        return False, False, None
+    try:
+        dt = float(round(Decimal(repr(float(x['t']))) - Decimal(repr(float(k['t']))), 3))
+    except (TypeError, ValueError):
+        dt = None
+    return True, False, dt
+
+
 def _oportunidades_plano(D, partidas, pasta):
-    """Regra antiga, só com o radar: usada enquanto a partida não é reanalisada."""
+    """Regra antiga, só com o radar: usada enquanto a partida não é reanalisada.
+    O fato oficial da troca (`trocou`, `vingada_sem_par`, `t_troca`) vem de kills_all e é transportado em todas as
+    linhas, independentemente da posição; a linha continua fora do denominador."""
     from .motor.mapdata import MD
     eu = {int(x['partida']): x.get('nome') for x in D('placar') if _b(x.get('eu'))}
     ks = [k for k in D('kills_all') if _b(k.get('valida')) and not _b(k.get('pos_round'))]
@@ -540,7 +566,9 @@ def _oportunidades_plano(D, partidas, pasta):
                     continue
                 t = float(k['t'])
                 i = int(t)
-                base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar, estado='so_plano')
+                trocou, vsp, t_troca = _troca_oficial_legado(k, por_round.get((kp, r), []), eu[kp])
+                base = dict(partida=kp, r=r, t=t, colega=k['v'], assassino=k['a'], dist=None, dist_ass=None, andar_incerto=andar, estado='so_plano',
+                            proveniencia='legado', trocou=trocou, vingada_sem_par=vsp, t_troca=t_troca, trocada_por='voce' if trocou else None)
                 vp = [q for q in col[k['v']][:i + 1] if q]
                 if i >= len(meus):
                     out.append(dict(base, status='fora', causa='voce_morto', motivo='você já tinha morrido'))
@@ -554,11 +582,7 @@ def _oportunidades_plano(D, partidas, pasta):
                 if d > 15:
                     out.append(dict(base, dist=round(d, 1), status='fora', causa='longe', motivo='colega a mais de 15 m de você'))
                     continue
-                troca = next((x for x in por_round.get((kp, r), []) if x['a'] == eu[kp] and x['v'] == k['a'] and t <= float(x['t']) <= t + 5), None)
-                # trocou = troca oficial individual (kills_all já recalculado pela regra única): o seu abate do
-                # assassino conta como troca e esta morte é a que ficou com o par; o abate em 5 s sozinho não basta
-                oficial = bool(troca and _b(troca.get('troca')) and _b(k.get('trocado')))
-                out.append(dict(base, dist=round(d, 1), status='ok' if troca else 'erro', trocou=oficial))
+                out.append(dict(base, dist=round(d, 1), status='ok' if trocou else 'erro'))
     return out
 
 

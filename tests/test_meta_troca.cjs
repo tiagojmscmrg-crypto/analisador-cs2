@@ -118,5 +118,35 @@ z = tela([{ partida: 9, r: 1, t: 1, colega: 'c1', assassino: 'a', dist: 1, andar
 const totA = z.m.categorias.find((c) => /^Trocas oficiais suas/.test(c.rot))
 ok(totA && totA.n === 1 && /0 fora da condição/.test(totA.def) && /1 em partida aguardando reanálise/.test(totA.def), 'troca de partida antiga: contada uma vez e separada de "fora da condição"', totA)
 
+// R3-G: trocas oficiais fora da meta em grupos exclusivos (versão antiga · indeterminada na leitura atual · fora da condição)
+const tb = { partida: 1, t: 10, colega: 'c', dist: 3, trocou: true, trocada: true, trocada_por: 'voce', t_troca: 0.5, pareamento: 'confiavel' }
+z = tela([{ ...tb, partida: 1, r: 1, t: 10, status: 'fora', estado: 'so_plano', causa: 'altura_ausente', dz: null, proveniencia: 'atual', motivo: 'falta a altura' },
+  { ...tb, partida: 9, r: 2, t: 10, status: 'pendente', estado: 'so_plano', causa: 'versao_antiga', proveniencia: 'legado', motivo: 'aguardando reanálise' },
+  { ...tb, partida: 9, r: 3, t: 10, status: 'inconc', estado: 'so_plano', causa: 'versao_antiga', proveniencia: 'legado', dist: null, motivo: 'sem a posição do colega' },
+  { ...tb, partida: 1, r: 4, t: 10, status: 'fora', estado: 'tardia', causa: 'tardia', dz: 0, proveniencia: 'atual', motivo: 'marca tardia' },
+  { ...tb, partida: 1, r: 5, t: 10, status: 'fora', estado: 'so_plano', causa: 'marca_nao_lida', dz: 0, proveniencia: 'atual', motivo: 'marca não lida' }])
+const tg = z.m.categorias.find((c) => /^Trocas oficiais suas/.test(c.rot))
+ok(tg && tg.n === 5 && /0 na meta · 1 fora da condição · 2 com condição indeterminada · 2 em partida aguardando reanálise/.test(tg.def) && z.m.den === 0,
+  'grupos exclusivos: atual sem altura ou sem marca lida = indeterminada; antiga pendente e antiga sem posição = aguardando reanálise; tardia = fora', tg)
+ok(z.m.categorias.some((c) => /condição indeterminada/.test(c.rot) && c.n === 2), 'categoria indeterminada fecha com o total', z.m.categorias)
+// sem o campo proveniencia (dado gravado antes): so_plano sem dz é versão antiga, com dz é leitura atual
+z = tela([{ ...tb, r: 1, status: 'fora', estado: 'so_plano', causa: 'altura_ausente', dz: null, motivo: 'm' }, { ...tb, r: 2, status: 'pendente', estado: 'so_plano', causa: 'versao_antiga', motivo: 'm' }])
+ok(/1 com condição indeterminada · 1 em partida aguardando reanálise/.test(z.m.categorias.find((c) => /^Trocas oficiais suas/.test(c.rot)).def), 'sem proveniência: deriva por dz e status', z.m.categorias)
+// R3-H: fatos na linha final, sem repetir e sem pontuar
+z = tela([{ ...tb, r: 1, status: 'fora', estado: 'outro_nivel', causa: 'outro_nivel', dz: 3, motivo: 'outro andar' },
+  { colega: 'c', r: 2, t: 10, dist: 3, dz: 0, status: 'fora', estado: 'tardia', causa: 'tardia', trocou: false, t_abate_seu_fora_recorte: 0.8, motivo: 'marca tardia' },
+  { colega: 'c', r: 3, t: 10, dist: 3, dz: 0, status: 'inconc', estado: 'indeterminado', causa: 'ordem_incerta', trocou: false, t_abate_seu_fora_recorte: 0.8, motivo: 'ordem não comprovada' },
+  { colega: 'c', r: 4, t: 10, dist: 30, status: 'fora', estado: 'longe', causa: 'longe', trocou: false, t_abate_seu_fora_recorte: 1.2, motivo: 'longe' }])
+const lf = (r) => z.m.incompletos.filter((c) => +c.r === r)
+ok(lf(1).length === 1 && /troca oficial realizada por você em 0,5 s \(fora da meta\)/.test(lf(1)[0].rot) && lf(1)[0].t === 10, 'linha final de fora: troca oficial com tempo, no instante real', lf(1))
+ok([2, 3].every((r) => lf(r).length === 1 && /seu abate do assassino a \+0,8 s, depois do fim do round \(fato à parte, não é resposta\)/.test(lf(r)[0].rot)), 'abate fora do recorte na linha final (fora e inconc)', z.m.incompletos)
+ok(lf(4).length === 1 && /\+1,2 s/.test(lf(4)[0].rot), 'linha longe com abate fora do recorte não fica invisível', z.m.incompletos)
+ok(z.m.incompletos.every((c) => (c.rot.match(/troca oficial/g) || []).length <= 1 && (c.rot.match(/fim do round/g) || []).length <= 1) && z.m.den === 0, 'fatos não se repetem e não pontuam', z.m.incompletos)
+if (process.argv[2]) {
+  const O = JSON.parse(fs.readFileSync(path.resolve(process.argv[2]), 'utf8')); z = tela(O)
+  const fo = O.filter((o) => o.trocou === true && o.status === 'fora').map((o) => z.m.incompletos.find((c) => +c.k === +o.partida && +c.r === +o.r && Math.abs(c.t - o.t) < 0.001))
+  ok(fo.length === 7 && fo.every((c) => c && /troca oficial realizada por você em [\d,]+ s \(fora da meta\)/.test(c.rot)), 'amostra real: as 7 trocas fora da condição explícitas na linha final', fo.map((c) => c && c.rot))
+}
+
 console.log(`\n${falhas} falha(s)`)
 process.exitCode = falhas ? 1 : 0

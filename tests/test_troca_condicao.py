@@ -424,6 +424,39 @@ ok(pz[(1, 'C1')]['trocou'] is False and pz[(1, 'C2')]['trocou'] is True,
    'versão antiga: só a morte que ficou com o par oficial é troca sua (a outra é vingada sem par)', {k: v.get('trocou') for k, v in pz.items()})
 ok(pz[(1, 'C2')]['causa'] == 'versao_antiga' and pz[(2, 'C3')]['causa'] == 'longe', 'versão antiga: causa estruturada (pendente e longe)', {k: v.get('causa') for k, v in pz.items()})
 
+# R3-F: legado transporta o fato oficial em toda linha (perto, longe, sem posição), sem segunda janela em float
+_rp0 = estudo._rp
+try:
+    def _m(r, t, a, v, troca=False, trocado=False):
+        return dict(partida=9, r=r, t=t, a=a, v=v, valida=True, pos_round=False, troca=troca, trocado=trocado)
+    kz = []
+    for r_ in (1, 2, 3):
+        kz += [_m(r_, 1.0, 'A', f'C{r_}', trocado=True), _m(r_, 2.0, 'EU', 'A', troca=True)]
+    kz += [_m(4, 0.69, 'A', 'C4', trocado=True), _m(4, 5.69, 'EU', 'A', troca=True)]           # 5,00 s exatos
+    kz += [_m(5, 0.69, 'A', 'C5'), _m(5, 5.70, 'EU', 'A')]                                     # 5,01 s: regra oficial não trocou
+    kz += [_m(6, 1.0, 'A', 'C6'), _m(6, 2.0, 'A', 'C7', trocado=True), _m(6, 3.0, 'EU', 'A', troca=True)]  # vingada sem par
+    kz += [_m(7, 1.0, 'A', 'C8', trocado=None), _m(7, 2.0, 'EU', 'A', troca=True)]              # par sem registro
+    kz += [_m(8, 1.0, 'A', 'C9', trocado=True), _m(8, 2.0, 'C10', 'A', troca=True)]            # outro aliado
+    tr = lambda: ('0,0;0,0;0,0;0,0;0,0;0,0;0,0', None)  # noqa: E731
+    estudo._rp = lambda k, pasta: dict(radar='de_mirage', trilha={r_: tr() for r_ in range(1, 9)},
+                                       colegas={1: [('C1', '1,0;1,0')], 2: [('C2', '999,0;999,0')], 3: [('C3', ';')], 4: [('C4', '1,0;1,0')],
+                                                5: [('C5', '1,0;1,0')], 6: [('C6', '1,0;1,0'), ('C7', '1,0;1,0;1,0')], 7: [('C8', '1,0;1,0')],
+                                                8: [('C9', '1,0;1,0')]})
+    Dz = lambda n: {'placar': [dict(partida=9, nome='EU', eu=True)], 'kills_all': kz}.get(n, [])   # noqa: E731
+    with tempfile.TemporaryDirectory() as pasta:
+        lz = {x['colega']: x for x in estudo.oportunidades(Dz, [dict(partida=9)], pasta)}
+finally:
+    estudo._rp = _rp0
+ok([(lz[c]['status'], lz[c]['trocou']) for c in ('C1', 'C2', 'C3')] == [('pendente', True), ('fora', True), ('inconc', True)],
+   'legado: troca oficial preservada perto, longe e sem posição', {c: (lz[c]['status'], lz[c]['trocou']) for c in ('C1', 'C2', 'C3')})
+ok(lz['C4']['trocou'] is True and lz['C4']['t_troca'] == 5.0, 'legado: fronteira exata 0,69 → 5,69 s (sem janela em float)', (lz['C4']['trocou'], lz['C4']['t_troca']))
+ok(lz['C5']['trocou'] is False, 'legado: 5,01 s segue a regra oficial (não trocada)', lz['C5']['trocou'])
+ok(lz['C6']['trocou'] is False and lz['C6']['vingada_sem_par'] is True and lz['C7']['trocou'] is True, 'legado: vingada sem par nunca vira troca oficial', (lz['C6'], lz['C7']['trocou']))
+ok(lz['C8']['trocou'] is None and lz['C9']['trocou'] is False, 'legado: par sem registro = desconhecido (None); trocada por outro aliado = False', (lz['C8']['trocou'], lz['C9']['trocou']))
+ok(all(x['proveniencia'] == 'legado' for x in lz.values()) and all(x['status'] != 'ok' and x['status'] != 'erro' for x in lz.values()),
+   'legado: proveniência explícita e sempre fora do denominador', {c: (x['status'], x.get('proveniencia')) for c, x in lz.items()})
+ok(all(x.get('proveniencia') == 'atual' for x in meta(L(roda([(T0, '3', '2')], marca_a_partir(1.0))))), 'atual: proveniência explícita')
+
 # ---------------------------------------------------------------- compatibilidade
 ok(TC.classifica(2.9, 0.0, True)[0] == 'condicao' and TC.classifica(12.0, 0.4, False)[0] == 'sem_visao', 'classifica(d, dz, viu) compatível')
 ok(tenta(lambda: TC.classifica(2.9, 0.0, True, 'tardia')[0] == 'tardia' and TC.classifica(2.9, 0.0, None, 'indeterminada')[0] == 'indeterminado') is True, 'classifica com a categoria da marca')
