@@ -497,6 +497,9 @@ def trades(rounds, janela=None):
             txt = f"{m['matador']} eliminou o próprio matador, {m['vitima']}, depois de morto ({dt:.1f} s; troca estatística, não é apoio de colega)"
         elif v.get('autor_relacao') == 'colega_ja_morto':
             txt = f"{m['matador']}, já morto, eliminou {m['vitima']} e vingou {vingado} ({dt:.1f} s; troca estatística, não é apoio de colega)"
+        elif v.get('apoio_colega') is None and v:
+            txt = (f"{m['matador']} eliminou {m['vitima']} e vingou {vingado} ({dt:.1f} s; troca estatística; não dá para afirmar "
+                   f"se ele já estava morto: {', '.join(v.get('postumo_incerto') or ['evidência incompleta'])})")
         else:
             txt = f"{m['matador']} vingou {vingado} matando {m['vitima']} ({dt:.1f} s)"
         return evidencia(rd['partida'], rd['r'], (m['t'] - dt) if dt is not None else m['t'], txt, t2=m['t'] if dt is not None else None)

@@ -28,8 +28,10 @@ ao mesmo tempo trade kill e trade death (cadeia) guarde as duas:
 - `vingada_por`: esta eliminação como TRADE DEATH — a eliminação que a vingou, o mesmo intervalo e a autoria.
 `autor_relacao` = 'colega' quando quem vinga é um colega vivo da vítima; 'propria_vitima' na auto-vingança póstuma (a
 própria vítima elimina o matador depois de morta, por granada ou fogo); 'colega_ja_morto' quando quem vinga é um
-colega que já tinha morrido antes neste round (abate póstumo). `postumo` diz se o autor já estava morto e
-`apoio_colega` só é verdadeiro no primeiro caso: as póstumas continuam troca estatística (placar, totais), mas nunca
+colega que já tinha morrido antes neste round (abate póstumo). `postumo` diz se o autor já estava morto: True só
+com morte anterior comprovada; None quando a evidência é incerta (identidade ambígua, tempo inválido ou ordem não
+comprovada, listados em `postumo_incerto`); False sem morte anterior. `apoio_colega` é True só para colega vivo
+comprovado, None quando a autoria póstuma é incerta e False nos demais: as póstumas continuam troca estatística (placar, totais), mas nunca
 são apoio tático de colega. Proveniência da ordem no mesmo instante: 'mesmo tick' só quando a fonte dá o tick; sem
 tick, 'mesmo tempo registrado' (o tempo pode estar arredondado) e a ordem é a da lista. `par`/`dt` continuam como antes (compatibilidade até a migração dos consumidores):
 numa cadeia eles guardam só a relação de trade death.
@@ -111,6 +113,37 @@ def _ordem(q, x, d):
     return 'mesmo tempo registrado, ordem dos eventos sem tick'
 
 
+def _morto_antes(ms, tx, i):
+    """O autor da eliminação i já estava morto? True só com uma morte anterior dele comprovada (identidade não ambígua,
+    tempo válido e anterior, ou o mesmo tempo com ordem sustentada por tick e sequência da fonte); None quando a única
+    evidência é incerta (identidade ambígua, tempo inválido ou ordem não comprovada); False sem morte anterior.
+    Devolve (valor, motivos da incerteza)."""
+    q = ms[i]
+    ok, incertos = False, []
+    for o in range(i):
+        x = ms[o]
+        if _vazia(x.get('v')) or x['v'] != q['a']:
+            continue
+        if x.get('ambigua'):
+            incertos.append('identidade ambígua')
+        elif tx[o] is None or tx[i] is None:
+            incertos.append('tempo inválido')
+        elif tx[o] < tx[i]:
+            ok = True
+        elif tx[o] == tx[i]:
+            to, ti = x.get('tick'), q.get('tick')
+            so, si = x.get('seq'), q.get('seq')
+            if to is not None and ti is not None and (to < ti or (to == ti and so is not None and si is not None and so < si)):
+                ok = True
+            else:
+                incertos.append('ordem não comprovada')
+        else:
+            incertos.append('ordem não comprovada')
+    if ok:
+        return True, []
+    return (None, sorted(set(incertos))) if incertos else (False, [])
+
+
 def classifica(mortes, janela=JANELA_PADRAO):
     """`mortes`: um round, em ordem dos eventos; cada uma dict(t, a, v, ta, tv) com identidades já resolvidas
     (opcionais: `id`, identidade estável do evento, e `tick`).
@@ -136,14 +169,17 @@ def classifica(mortes, janela=JANELA_PADRAO):
             ms[j]['trade_death'], ms[j]['par'], ms[j]['dt'] = True, i, round(float(tq - tx[j]), 2)
             q['trade_kill'], q['par'], q['dt'] = True, j, ms[j]['dt']
             d = tq - tx[j]
-            # póstumo: quem vinga já tinha morrido antes neste round (granada/fogo); nunca é apoio tático de colega
-            postumo = any(not _vazia(ms[o].get('v')) and ms[o]['v'] == q['a'] for o in range(i))
+            # póstumo: quem vinga já tinha morrido antes neste round (granada/fogo); nunca é apoio tático de colega.
+            # Sem evidência confiável da morte anterior, fica desconhecido (None), sem mudar o pareamento.
+            postumo, motivos = _morto_antes(ms, tx, i)
             rel = 'propria_vitima' if q['a'] == ms[j]['v'] else ('colega_ja_morto' if postumo else 'colega')
+            apoio = (postumo is False) if rel == 'colega' and postumo is not None else (None if rel == 'colega' else False)
             prov = dict(regra='estat.trocas.classifica', janela=float(jan), ordem=_ordem(q, ms[j], d))
             q['vinga'] = dict(indice=j, evento=ms[j].get('id'), dt=float(d), vitima=ms[j]['v'], matador=ms[j]['a'],
-                              autor=q['a'], autor_relacao=rel, postumo=postumo, apoio_colega=rel == 'colega', proveniencia=dict(prov))
+                              autor=q['a'], autor_relacao=rel, postumo=postumo, postumo_incerto=motivos, apoio_colega=apoio,
+                              proveniencia=dict(prov))
             ms[j]['vingada_por'] = dict(indice=i, evento=q.get('id'), dt=float(d), autor=q['a'], autor_relacao=rel,
-                                        postumo=postumo, apoio_colega=rel == 'colega', proveniencia=dict(prov))
+                                        postumo=postumo, postumo_incerto=motivos, apoio_colega=apoio, proveniencia=dict(prov))
             for o in livres:
                 if o != j:
                     ms[o]['vingada_sem_par'] = True

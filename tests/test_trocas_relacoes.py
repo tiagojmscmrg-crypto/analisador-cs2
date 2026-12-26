@@ -107,6 +107,44 @@ ok(r[0]['vingada_por'] is None and r[1]['vinga'] is None, 'tempo inválido: sem 
 r = cl([M(1.0, 'B', 'A', 'b', None), M(2.0, 'C', 'B', 'a', 'b')])
 ok(r[0]['vingada_por'] is None and r[1]['vinga'] is None, 'time desconhecido: sem relação')
 
+# 5b. confiabilidade da autoria póstuma (etapa 2): só morte anterior comprovada afirma que o autor já estava morto
+def pos(ms):
+    r = cl(ms)
+    ref = classifica_p1([dict(m) for m in ms])
+    iguais = all(all(x[c] == y[c] for c in ('trade_kill', 'trade_death', 'par', 'dt', 'vingada_sem_par')) for x, y in zip(r, ref))
+    return r, iguais
+
+
+base_ = [M(10.0, 'B', 'A2', 'b', 'a')]
+casos = [
+    ('morte anterior com identidade ambígua', [M(5.0, 'X', 'A1', 'b', 'a', ambigua=True)], None, ['identidade ambígua'], None),
+    ('morte anterior com tempo inválido', [M('x', 'X', 'A1', 'b', 'a')], None, ['tempo inválido'], None),
+    ('morte anterior no mesmo tempo, sem tick', [M(12.0, 'X', 'A1', 'b', 'a')], None, ['ordem não comprovada'], None),
+    ('morte anterior comprovada por tempo menor', [M(5.0, 'X', 'A1', 'b', 'a')], True, [], False),
+    ('sem morte anterior do autor', [], False, [], True),
+]
+for nome, extra, post, mot, apoio in casos:
+    ms = base_ + extra + [M(12.0, 'A1', 'B', 'a', 'b', tick=None)]
+    ms = sorted(ms, key=lambda m: (0 if m['v'] == 'A2' else 1 if m['v'] == 'A1' else 2))
+    r, iguais = pos(ms)
+    t = next(x for x in r if x['a'] == 'A1')
+    v = t['vinga']
+    esp_rel = 'colega_ja_morto' if post else 'colega'
+    ok(iguais and v and v['postumo'] is post and v['postumo_incerto'] == mot and v['apoio_colega'] is apoio and v['autor_relacao'] == esp_rel,
+       f'autoria: {nome} → postumo={post}, apoio_colega={apoio}; pareamento igual à P1', v)
+# mesmo tempo com tick: tick menor ou mesma sequência anterior comprovam; mesmo tick sem sequência não
+for nome, tk, sq, esp in (('tick anterior', (318, 320), (None, None), True), ('mesmo tick, sequência anterior', (320, 320), (7, 9), True),
+                          ('mesmo tick, sem sequência', (320, 320), (None, None), None)):
+    ms = [M(10.0, 'B', 'A2', 'b', 'a'), M(12.0, 'X', 'A1', 'b', 'a', tick=tk[0], seq=sq[0]), M(12.0, 'A1', 'B', 'a', 'b', tick=tk[1], seq=sq[1])]
+    r, iguais = pos(ms)
+    v = r[2]['vinga']
+    ok(iguais and v['postumo'] is esp, f'autoria no mesmo tempo: {nome} → postumo={esp}', v)
+# auto-vingança no mesmo tempo sem tick: autoria própria pela identidade, mas "já morto" não comprovado
+r, iguais = pos([M(10.0, 'B', 'A', 'b', 'a'), M(10.0, 'A', 'B', 'a', 'b')])
+v = r[1]['vinga']
+ok(iguais and v['autor_relacao'] == 'propria_vitima' and v['postumo'] is None and v['apoio_colega'] is False and r[0]['trade_death'],
+   'auto-vingança no mesmo tempo sem tick: própria vítima, póstumo não comprovado, troca estatística mantida', v)
+
 # 6. propriedade: em rounds aleatórios, marcas/par/dt/vingada sem par idênticos à P1 e relações coerentes
 random.seed(20261226)
 dif = inc = cadeias = postumas = 0
@@ -135,10 +173,13 @@ for n in range(20000):
         cadeias += bool(y['vinga'] and y['vingada_por'])
         postumas += bool(y['vinga'] and y['vinga']['autor_relacao'] == 'propria_vitima')
         if y['vinga']:
-            # autoria conferida de forma independente: o autor já tinha morrido antes no round?
-            morto_antes = any(r2[o]['v'] == y['a'] for o in range(i))
+            # autoria conferida de forma independente: o autor já tinha morrido antes no round? (sem tick no gerador:
+            # morte anterior com tempo menor = comprovado; só com o mesmo tempo = não comprovado)
+            ant = [r2[o]['t'] for o in range(i) if r2[o]['v'] == y['a']]
+            morto_antes = True if any(t0 < y['t'] for t0 in ant) else (None if ant else False)
             esp = 'propria_vitima' if y['a'] == r2[y['vinga']['indice']]['v'] else ('colega_ja_morto' if morto_antes else 'colega')
-            inc += y['vinga']['autor_relacao'] != esp or y['vinga']['postumo'] != morto_antes or y['vinga']['apoio_colega'] != (esp == 'colega')
+            apoio = (None if morto_antes is None else morto_antes is False) if esp == 'colega' else False
+            inc += y['vinga']['autor_relacao'] != esp or y['vinga']['postumo'] is not morto_antes or y['vinga']['apoio_colega'] is not apoio
             postumas += esp == 'colega_ja_morto'
         bad = (bool(y['vinga']) != y['trade_kill']) or (bool(y['vingada_por']) != y['trade_death'])
         if y['vinga']:
