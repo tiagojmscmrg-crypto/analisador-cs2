@@ -1,0 +1,161 @@
+"""P2 etapa 1: relações independentes de troca (`vinga` / `vingada_por`) e auto-vingança póstuma.
+
+Garante que as relações novas não mudam nada do que a P1 aprovou (marcas, par, dt, vingada sem par: comparação com a
+implementação de referência da P1 em rounds aleatórios) e que cada eliminação guarda as duas relações numa cadeia."""
+import copy
+import os
+import random
+import sys
+from decimal import Decimal
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from app.estat import trocas  # noqa: E402
+from app.correcoes import corrige_troca  # noqa: E402
+
+falhas = 0
+
+
+def ok(cond, nome, info=None):
+    global falhas
+    if cond:
+        print('OK   ', nome)
+    else:
+        falhas += 1
+        print('FALHA', nome, '' if info is None else info)
+
+
+def classifica_p1(mortes, janela=5.0):
+    """Referência: o pareamento como aprovado na P1 (81f3a3f), sem as relações."""
+    ms = trocas.sem_duplicadas(mortes)
+    for m in ms:
+        m['tipo'] = trocas.tipo(m)
+        m['trade_kill'] = m['trade_death'] = m['vingada_sem_par'] = False
+        m['par'] = m['dt'] = None
+    jan = trocas._exato(janela)
+    tx = [trocas._exato(m.get('t')) for m in ms]
+    for i, q in enumerate(ms):
+        if q['tipo'] != 'inimigo' or tx[i] is None:
+            continue
+        cand = [j for j in range(i) if ms[j]['tipo'] == 'inimigo' and ms[j]['a'] == q['v'] and ms[j]['tv'] == q['ta']
+                and tx[j] is not None and 0 <= tx[i] - tx[j] <= jan]
+        livres = [j for j in cand if not ms[j]['trade_death']]
+        if livres:
+            j = max(livres, key=lambda j: (tx[j], j))
+            ms[j]['trade_death'], ms[j]['par'], ms[j]['dt'] = True, i, round(float(tx[i] - tx[j]), 2)
+            q['trade_kill'], q['par'], q['dt'] = True, j, ms[j]['dt']
+            for o in livres:
+                if o != j:
+                    ms[o]['vingada_sem_par'] = True
+    return ms
+
+
+def M(t, a, v, ta, tv, **kw):
+    return dict(t=t, a=a, v=v, ta=ta, tv=tv, **kw)
+
+
+def cl(ms, janela=5.0):
+    return trocas.classifica([dict(m) for m in ms], janela)
+
+
+# 1. exemplo da revisão: B1 mata A1 (10 s); A2 mata B1 (11 s); B2 mata A2 (14 s)
+r = cl([M(10.0, 'B1', 'A1', 'B', 'A', id='e0'), M(11.0, 'A2', 'B1', 'A', 'B', id='e1'), M(14.0, 'B2', 'A2', 'B', 'A', id='e2')])
+ok(r[1]['trade_kill'] and r[1]['trade_death'], 'cadeia: o evento do meio é trade kill e trade death')
+ok(r[1]['vinga']['evento'] == 'e0' and r[1]['vinga']['dt'] == 1.0, 'cadeia: relação anterior preservada (vinga e0, 1 s)', r[1]['vinga'])
+ok(r[1]['vingada_por']['evento'] == 'e2' and r[1]['vingada_por']['dt'] == 3.0, 'cadeia: relação posterior preservada (vingada por e2, 3 s)', r[1]['vingada_por'])
+ok(r[1]['par'] == 2 and r[1]['dt'] == 3.0, 'compatibilidade: par/dt continuam como na P1 (relação de trade death)', (r[1]['par'], r[1]['dt']))
+ok(r[0]['vingada_por']['indice'] == 1 and r[2]['vinga']['indice'] == 1 and r[0]['vinga'] is None and r[2]['vingada_por'] is None,
+   'cadeia: pontas com uma relação só, recíprocas pelo índice')
+
+# 2. cadeia com intervalos diferentes e quatro elos (relações recíprocas encadeadas)
+r = cl([M(1.0, 'A1', 'B1', 'A', 'B'), M(1.25, 'B2', 'A1', 'B', 'A'), M(6.0, 'A2', 'B2', 'A', 'B'), M(6.5, 'B3', 'A2', 'B', 'A')])
+ok([x['trade_kill'] for x in r] == [False, True, True, True] and [x['trade_death'] for x in r] == [True, True, True, False], 'quatro elos: marcas')
+ok([x['vinga']['dt'] if x['vinga'] else None for x in r] == [None, 0.25, 4.75, 0.5], 'quatro elos: intervalos de vinga', [x['vinga'] for x in r])
+ok([x['vingada_por']['dt'] if x['vingada_por'] else None for x in r] == [0.25, 4.75, 0.5, None], 'quatro elos: intervalos de vingada_por')
+ok(all(r[x['vinga']['indice']]['vingada_por']['indice'] == i for i, x in enumerate(r) if x['vinga']), 'quatro elos: cada relação tem a recíproca')
+
+# 3. auto-vingança póstuma: B mata A (10 s); A, já morto, mata B com granada (11,2 s)
+r = cl([M(10.0, 'B', 'A', 'b', 'a'), M(11.2, 'A', 'B', 'a', 'b', arma='hegrenade')])
+ok(r[0]['trade_death'] and r[1]['trade_kill'], 'póstuma: continua troca estatística (placar e totais)')
+ok(r[0]['vingada_por']['autor_relacao'] == 'propria_vitima' and r[1]['vinga']['autor_relacao'] == 'propria_vitima', 'póstuma: autoria própria explícita nas duas pontas')
+r = cl([M(10.0, 'B', 'A', 'b', 'a'), M(11.2, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_por']['autor_relacao'] == 'colega' and r[0]['vingada_por']['autor'] == 'C', 'troca por colega: autoria de colega com o autor')
+
+# 4. fronteira exata e proveniência da ordem
+r = cl([M(7.3, 'B', 'A', 'b', 'a'), M(12.3, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_por']['dt'] == 5.0 and r[0]['vingada_por']['proveniencia']['ordem'] == 'tempo', '7,30 → 12,30: intervalo exato de 5 s', r[0]['vingada_por'])
+r = cl([M(5.0, 'B', 'A', 'b', 'a', tick=320), M(5.0, 'C', 'B', 'a', 'b', tick=320)])
+ok(r[0]['vingada_por']['dt'] == 0.0 and r[0]['vingada_por']['proveniencia']['ordem'] == 'mesmo tick, ordem dos eventos', 'mesmo tick: ordem pela sequência dos eventos registrada')
+r = cl([M(5.0, 'B', 'A', 'b', 'a'), M(5.0, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_por']['proveniencia']['ordem'] == 'mesmo instante na fonte, ordem dos eventos', 'mesmo instante sem tick: proveniência diz que a ordem é a dos eventos')
+r = cl([M(5.0, 'B', 'A', 'b', 'a'), M(10.001, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_por'] is None and r[1]['vinga'] is None, '5,001 s: sem relação')
+
+# 5. vingada sem par, duplicada, tempo inválido, desconhecido: sem relação inventada
+r = cl([M(1.0, 'B', 'A1', 'b', 'a'), M(2.0, 'B', 'A2', 'b', 'a'), M(3.0, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_sem_par'] and r[0]['vingada_por'] is None and r[1]['vingada_por']['indice'] == 2, 'vingada sem par: sem relação; a mais recente fica com o par')
+r = cl([M(1.0, 'B', 'A', 'b', 'a'), M(1.0, 'B', 'A', 'b', 'a'), M(2.0, 'C', 'B', 'a', 'b')])
+ok(len(r) == 2 and r[0]['vingada_por']['indice'] == 1, 'duplicada: fica fora e não cria relação')
+r = cl([M('x', 'B', 'A', 'b', 'a'), M(2.0, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_por'] is None and r[1]['vinga'] is None, 'tempo inválido: sem relação')
+r = cl([M(1.0, 'B', 'A', 'b', None), M(2.0, 'C', 'B', 'a', 'b')])
+ok(r[0]['vingada_por'] is None and r[1]['vinga'] is None, 'time desconhecido: sem relação')
+
+# 6. propriedade: em rounds aleatórios, marcas/par/dt/vingada sem par idênticos à P1 e relações coerentes
+random.seed(20261226)
+dif = inc = cadeias = postumas = 0
+for n in range(20000):
+    ev, t = [], round(random.uniform(0, 5), 2)
+    vivos = {'a': ['A1', 'A2', 'A3'], 'b': ['B1', 'B2', 'B3']}
+    for _ in range(random.randint(1, 6)):
+        t = round(t + random.choice([0, 0, 0.01, 0.5, 1.0, 2.37, 4.99, 5.0, 5.01, 6.0]), 2)
+        ta = random.choice('ab')
+        tv = 'b' if ta == 'a' else 'a'
+        if not vivos[tv]:
+            break
+        # matador do time ta (vivo ou já morto: o morto cobre a auto-vingança póstuma); 5%: identidade do outro time
+        a = random.choice(['A1', 'A2', 'A3'] if ta == 'a' else ['B1', 'B2', 'B3'])
+        if random.random() < 0.05:
+            a = random.choice(vivos[tv])
+        v = random.choice(vivos[tv])
+        vivos[tv].remove(v)
+        ev.append(M(t, a, v, ta if random.random() > 0.02 else None, tv, id=f'{n}:{len(ev)}'))
+    r1 = classifica_p1(copy.deepcopy(ev))
+    r2 = trocas.classifica(copy.deepcopy(ev))
+    for x, y in zip(r1, r2):
+        if any(x[c] != y[c] for c in ('tipo', 'trade_kill', 'trade_death', 'vingada_sem_par', 'par', 'dt')):
+            dif += 1
+    for i, y in enumerate(r2):
+        cadeias += bool(y['vinga'] and y['vingada_por'])
+        postumas += bool(y['vinga'] and y['vinga']['autor_relacao'] == 'propria_vitima')
+        if y['vinga']:
+            inc += (y['vinga']['autor_relacao'] == 'propria_vitima') != (y['a'] == r2[y['vinga']['indice']]['v'])
+        bad = (bool(y['vinga']) != y['trade_kill']) or (bool(y['vingada_por']) != y['trade_death'])
+        if y['vinga']:
+            j = y['vinga']['indice']
+            bad |= r2[j]['vingada_por'] is None or r2[j]['vingada_por']['indice'] != i or r2[j]['vingada_por']['dt'] != y['vinga']['dt']
+            bad |= y['vinga']['evento'] != r2[j].get('id') or Decimal(repr(y['t'])) - Decimal(repr(r2[j]['t'])) != Decimal(repr(y['vinga']['dt']))
+            if not y['vingada_por']:
+                bad |= y['par'] != j or y['dt'] != round(y['vinga']['dt'], 2)
+        if y['vingada_por'] and not y['vinga']:
+            bad |= y['par'] != y['vingada_por']['indice']
+        inc += bad
+ok(dif == 0, f'20000 rounds aleatórios: marcas, par, dt e vingada sem par idênticos à P1 ({dif} diferenças)')
+ok(inc == 0 and cadeias > 0 and postumas > 0, f'relações coerentes e recíprocas, intervalo exato e autoria ({inc} incoerências; {cadeias} cadeias e {postumas} póstumas exercitadas)')
+
+# 7. kills_all corrigido: identidade do evento, relações gravadas, compatibilidade
+pl = [dict(partida=1, nome='A1', time='meu', steamid='76561190000000001'), dict(partida=1, nome='A2', time='meu', steamid='76561190000000002'),
+      dict(partida=1, nome='B1', time='adv', steamid='76561190000000003'), dict(partida=1, nome='B2', time='adv', steamid='76561190000000004')]
+ks = [dict(partida=1, r=3, t=14.0, a='B2', v='A2', valida=True, pos_round=False), dict(partida=1, r=3, t=10.0, a='B1', v='A1', valida=True, pos_round=False),
+      dict(partida=1, r=3, t=11.0, a='A2', v='B1', valida=True, pos_round=False), dict(partida=1, r=3, t=-3.0, a='A1', v='B2', valida=False, pos_round=False)]
+corrige_troca(ks, pl)
+by = {x['id_evento']: x for x in ks}
+ok(sorted(by) == ['1:3:0', '1:3:1', '1:3:2', '1:3:3'], 'kills_all: identidade partida:round:posição', sorted(by))
+meio = next(x for x in ks if x['a'] == 'A2')
+ok(meio['troca'] and meio['trocado'] and meio['vinga']['evento'] == '1:3:1' and meio['vingada_por']['evento'] == '1:3:3'
+   and meio['vinga']['dt'] == 1.0 and meio['vingada_por']['dt'] == 3.0, 'kills_all: as duas relações da cadeia com intervalos próprios', meio)
+ok('indice' not in meio['vinga'] and meio['vinga']['proveniencia']['regra'] == 'estat.trocas.classifica', 'kills_all: relação sem índice interno, com proveniência')
+inv = next(x for x in ks if x['valida'] is False)
+ok(inv['vinga'] is None and inv['vingada_por'] is None and not inv['troca'], 'kills_all: linha inválida sem relação')
+
+print(f'\n{falhas} falha(s)')
+sys.exit(1 if falhas else 0)

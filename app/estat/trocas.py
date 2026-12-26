@@ -20,6 +20,16 @@ vazio (None, texto em branco ou NaN) = 'desconhecido' e não pareia; os times po
 'mundo' só quando a fonte o indica (m['mundo'] is True), mesmo se a fonte gravar matador = vítima; 'suicidio' quando
 matador e vítima são a mesma identidade sem essa evidência. Tempo inválido (não numérico, NaN, infinito): a morte fica
 na lista, não é deduplicada nem pareada e não interrompe as demais.
+
+Relações (contrato canônico da P2): cada eliminação recebe duas relações independentes, para que uma eliminação que é
+ao mesmo tempo trade kill e trade death (cadeia) guarde as duas:
+- `vinga`: esta eliminação como TRADE KILL — a morte vingada (índice, identidade do evento se a fonte a der), o
+  intervalo exato e a autoria;
+- `vingada_por`: esta eliminação como TRADE DEATH — a eliminação que a vingou, o mesmo intervalo e a autoria.
+`autor_relacao` = 'colega' quando quem vinga é um colega da vítima, ou 'propria_vitima' na auto-vingança póstuma (a
+própria vítima elimina o matador depois de morta, por granada ou fogo): continua troca estatística (placar, totais),
+mas nunca é apoio tático de colega. `par`/`dt` continuam como antes (compatibilidade até a migração dos consumidores):
+numa cadeia eles guardam só a relação de trade death.
 """
 import math
 from decimal import Decimal
@@ -83,14 +93,27 @@ def sem_duplicadas(mortes):
     return out
 
 
+def _ordem(q, x, d):
+    """Proveniência da ordem entre a morte vingada e a troca: no mesmo instante, a ordem vem da sequência dos eventos."""
+    if d:
+        return 'tempo'
+    tq, tx = q.get('tick'), x.get('tick')
+    if tq is not None and tx is not None and tq == tx:
+        return 'mesmo tick, ordem dos eventos'
+    return 'mesmo instante na fonte, ordem dos eventos'
+
+
 def classifica(mortes, janela=JANELA_PADRAO):
-    """`mortes`: um round, em ordem dos eventos; cada uma dict(t, a, v, ta, tv) com identidades já resolvidas.
-    Acrescenta em cada uma: tipo, trade_kill, trade_death, par (índice da outra ponta), dt (s), vingada_sem_par."""
+    """`mortes`: um round, em ordem dos eventos; cada uma dict(t, a, v, ta, tv) com identidades já resolvidas
+    (opcionais: `id`, identidade estável do evento, e `tick`).
+    Acrescenta em cada uma: tipo, trade_kill, trade_death, par (índice da outra ponta), dt (s), vingada_sem_par e as
+    relações independentes `vinga` e `vingada_por` (ver o topo do módulo)."""
     ms = sem_duplicadas(mortes)
     for m in ms:
         m['tipo'] = tipo(m)
         m['trade_kill'] = m['trade_death'] = m['vingada_sem_par'] = False
         m['par'] = m['dt'] = None
+        m['vinga'] = m['vingada_por'] = None
     jan = _exato(janela)
     tx = [_exato(m.get('t')) for m in ms]
     for i, q in enumerate(ms):
@@ -104,6 +127,13 @@ def classifica(mortes, janela=JANELA_PADRAO):
             j = max(livres, key=lambda j: (tx[j], j))
             ms[j]['trade_death'], ms[j]['par'], ms[j]['dt'] = True, i, round(float(tq - tx[j]), 2)
             q['trade_kill'], q['par'], q['dt'] = True, j, ms[j]['dt']
+            d = tq - tx[j]
+            rel = 'propria_vitima' if q['a'] == ms[j]['v'] else 'colega'
+            prov = dict(regra='estat.trocas.classifica', janela=float(jan), ordem=_ordem(q, ms[j], d))
+            q['vinga'] = dict(indice=j, evento=ms[j].get('id'), dt=float(d), vitima=ms[j]['v'], matador=ms[j]['a'],
+                              autor=q['a'], autor_relacao=rel, proveniencia=prov)
+            ms[j]['vingada_por'] = dict(indice=i, evento=q.get('id'), dt=float(d), autor=q['a'], autor_relacao=rel,
+                                        proveniencia=prov)
             for o in livres:
                 if o != j:
                     ms[o]['vingada_sem_par'] = True

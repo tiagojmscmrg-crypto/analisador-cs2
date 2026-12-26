@@ -3,6 +3,10 @@
 kills_all.troca / trocado: recalculados pela regra única de troca (app/estat/trocas.py), com a janela das
 configurações do IGL (padrão 5 s). Até a 0.1.43 a regra gravada conferia se o matador tinha morrido antes e marcava
 só ~0,5% das eliminações; "trocado" contava qualquer morte do matador, até por colega ou pelo mundo.
+Cada linha também recebe `id_evento` (partida:round:posição no round, na ordem estável por tempo usada pela regra) e
+as relações independentes `vinga` (como trade kill) e `vingada_por` (como trade death), com intervalo exato, autoria
+(`autor_relacao`: 'colega' ou 'propria_vitima', a auto-vingança póstuma) e proveniência. Linha inválida, pós-round
+ou duplicada: sem relação.
 
 rounds_deb.compra_meu / compra_adv e economia.tipo: reclassificados pela regra única de compra
 (app/estat/economia.py) sobre o equipamento e o caixa observados no fim do tempo de compra (eco_jog). O valor gravado fica em
@@ -10,6 +14,13 @@ compra_meu_gravada / compra_adv_gravada / tipo_gravado.
 """
 from .estat import economia as eco_e
 from .estat import ids, trocas
+
+
+def _rel(r):
+    """Relação de troca como fica gravada na linha de kills_all (sem índices internos)."""
+    if not r:
+        return None
+    return {k: v for k, v in r.items() if k != 'indice'}
 
 
 def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
@@ -20,16 +31,21 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
     for (k, r), ks in por_round.items():
         el = els.get(k) or els.setdefault(k, ids.elenco(placar, k))
         ms = []
-        for x in sorted(ks, key=lambda x: float(x.get('t') or 0)):
+        for o, x in enumerate(sorted(ks, key=lambda x: float(x.get('t') or 0))):
+            # identidade estável do evento: partida:round:posição no round (ordem estável por tempo, a mesma da regra)
+            x['id_evento'] = f'{k}:{r}:{o}'
+            x['vinga'] = x['vingada_por'] = None
             if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
                 x['troca'] = x['trocado'] = False
                 continue
             a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
-            ms.append(dict(t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=el['sid'].get(v) or 'nome:' + v,
+            ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=el['sid'].get(v) or 'nome:' + v,
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'], _x=x))
         vistos = set()
         for m in trocas.classifica(ms, janela):
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
+            m['_x']['vinga'] = _rel(m['vinga'])
+            m['_x']['vingada_por'] = _rel(m['vingada_por'])
             vistos.add(id(m['_x']))
         for m in ms:  # duplicadas: ficam sem troca
             if id(m['_x']) not in vistos:
