@@ -115,7 +115,8 @@ def _ordem(q, x, d):
 
 def _morto_antes(ms, tx, i):
     """O autor da eliminação i já estava morto? True só com uma morte anterior dele comprovada (identidade não ambígua,
-    tempo válido e anterior, ou o mesmo tempo com ordem sustentada por tick e sequência da fonte); None quando a única
+    tempo válido e anterior, ou o mesmo tempo com ordem sustentada por tick e sequência da fonte; `tempo_invalido` marca
+    um tempo que o chamador substituiu para manter o pareamento); None quando a única
     evidência é incerta (identidade ambígua, tempo inválido ou ordem não comprovada); False sem morte anterior.
     Devolve (valor, motivos da incerteza)."""
     q = ms[i]
@@ -126,7 +127,7 @@ def _morto_antes(ms, tx, i):
             continue
         if x.get('ambigua'):
             incertos.append('identidade ambígua')
-        elif tx[o] is None or tx[i] is None:
+        elif tx[o] is None or tx[i] is None or x.get('tempo_invalido') or q.get('tempo_invalido'):
             incertos.append('tempo inválido')
         elif tx[o] < tx[i]:
             ok = True

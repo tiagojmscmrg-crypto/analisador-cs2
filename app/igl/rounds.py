@@ -86,7 +86,7 @@ def mortes_round(ks, el, janela, ide=None):
     for x in ks:
         a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
         amb = a in el['ambiguos'] or v in el['ambiguos']
-        ms.append(dict(id=x.get('id_evento') or (ide or {}).get(id(x)), t=_n(x.get('t')) or 0.0, a=(el['sid'].get(a) or ('nome:' + a)) if a else '',
+        ms.append(dict(id=x.get('id_evento') or (ide or {}).get(id(x)), t=_n(x.get('t')) or 0.0, tempo_invalido=_n(x.get('t')) is None, a=(el['sid'].get(a) or ('nome:' + a)) if a else '',
                        v=el['sid'].get(v) or ('nome:' + v), ta=el['time'].get(a), tv=el['time'].get(v), ambigua=amb,
                        matador=x.get('a'), vitima=x.get('v'), abertura_gravada=_b(x.get('abertura')), arma=x.get('arma') or ''))
     return trocas.classifica(ms, janela)

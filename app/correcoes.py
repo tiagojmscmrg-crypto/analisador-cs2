@@ -23,6 +23,14 @@ def _rel(r):
     return {k: v for k, v in r.items() if k != 'indice'}
 
 
+def _finito(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return False
+    return f == f and f not in (float('inf'), float('-inf'))
+
+
 def _por_round(kills, k=0):
     por_round = {}
     for x in kills:
@@ -54,8 +62,10 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
                 x['troca'] = x['trocado'] = False
                 continue
             a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
+            # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
             ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=el['sid'].get(v) or 'nome:' + v,
-                           ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'], _x=x))
+                           ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
+                           tempo_invalido=not _finito(x.get('t')), _x=x))
         vistos = set()
         for m in trocas.classifica(ms, janela):
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])

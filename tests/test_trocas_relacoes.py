@@ -132,6 +132,9 @@ for nome, extra, post, mot, apoio in casos:
     esp_rel = 'colega_ja_morto' if post else 'colega'
     ok(iguais and v and v['postumo'] is post and v['postumo_incerto'] == mot and v['apoio_colega'] is apoio and v['autor_relacao'] == esp_rel,
        f'autoria: {nome} → postumo={post}, apoio_colega={apoio}; pareamento igual à P1', v)
+# tempo substituído pelo chamador (ausente no dado): pareia como antes, mas não comprova a morte anterior
+r, iguais = pos([M(10.0, 'B', 'A2', 'b', 'a'), M(0.0, 'X', 'A1', 'b', 'a', tempo_invalido=True), M(12.0, 'A1', 'B', 'a', 'b')])
+ok(iguais and r[2]['vinga']['postumo'] is None and r[2]['vinga']['postumo_incerto'] == ['tempo inválido'], 'tempo marcado como inválido pelo chamador → postumo=None', r[2]['vinga'])
 # mesmo tempo com tick: tick menor ou mesma sequência anterior comprovam; mesmo tick sem sequência não
 for nome, tk, sq, esp in (('tick anterior', (318, 320), (None, None), True), ('mesmo tick, sequência anterior', (320, 320), (7, 9), True),
                           ('mesmo tick, sem sequência', (320, 320), (None, None), None)):
