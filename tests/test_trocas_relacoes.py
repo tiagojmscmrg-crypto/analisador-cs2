@@ -163,6 +163,13 @@ for primeiro in (True, False):
         v, iguais = autor_morto(primeiro, tk, sq)
         ok(iguais and v['postumo'] is esp and v['apoio_colega'] is ({True: False, False: True, None: None}[esp]),
            f'mesmo tempo, {nome}, {lado} → postumo={esp}', v)
+# morte do autor DEPOIS no tempo: nunca torna a autoria incerta, nem com identidade ambígua ou tempo inválido da troca
+for extra, nome in ((dict(ambigua=True), 'identidade ambígua'), (dict(), 'comum')):
+    ms = [M(10.0, 'E', 'T', 'b', 'a'), M(12.0, 'A', 'E', 'a', 'b'), dict(M(40.0, 'Z', 'A', 'b', 'a'), **extra)]
+    r, iguais = pos(ms)
+    v = r[1]['vinga']
+    ok(iguais and v['postumo'] is False and v['apoio_colega'] is True and v['postumo_incerto'] == [],
+       f'morte posterior do autor ({nome}) não deixa a autoria incerta', v)
 # auto-vingança no mesmo tempo sem tick: autoria própria pela identidade, mas "já morto" não comprovado
 r, iguais = pos([M(10.0, 'B', 'A', 'b', 'a'), M(10.0, 'A', 'B', 'a', 'b')])
 v = r[1]['vinga']
