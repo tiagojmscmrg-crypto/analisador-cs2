@@ -18,7 +18,7 @@ Cada componente é verdadeiro, falso ou desconhecido. A falta de informação nu
 ## Assistência: verificada, estimada ou desconhecida
 
 1. **Verificada (`demo`).** A nota do round (`nota_rounds.detalhe`, gravada pelo motor a partir do assistente do `player_death`) conta as assistências pelo round do jogo, que já avançou nos eventos pós-round do round anterior. A nota prova assistência dentro do round só quando tem mais assistências do que os eventos pós-round gravados no round poderiam explicar. Sem assistência na nota, A é falso.
-2. **Estimada (`replay`).** Quando a nota não decide, o contador de assistências do placar no replay (`replay_estado`) é usado como estimativa: conta a subida do contador logo depois de um abate de adversário do round. Uma subida sem um abate desses por perto é do pós-round, que o contador do jogo também conta. É o contador, não o evento: o resultado fica marcado como estimado.
+2. **Estimada (`replay`).** Quando a nota não decide, o contador de assistências do placar no replay (`replay_estado`) é usado como estimativa: conta a subida do contador logo depois de um abate de adversário do round. Uma subida sem um abate desses por perto é do pós-round, que o contador do jogo também conta. É o contador, não o evento: o resultado fica marcado como estimado. Homônimos (nome repetido no elenco ou no replay) não têm estimativa, e uma subida com um abate sem tempo no round deixa a assistência desconhecida.
 3. **Desconhecida.** Sem nota legível nem contador.
 
 ## Resultado e qualidade
@@ -33,7 +33,8 @@ A qualidade do resultado é `verificado` quando ele não depende de estimativa, 
 
 - **Placar** (`placar` servido): `kast` e `kast_pct` passam a ser os da versão 2 (rounds que contam, verificados ou estimados, sobre os rounds presentes na nota). O gravado fica em `kast_gravado` e `kast_pct_gravado`. Campos novos: `kast_v` (2), `kast_estado` (`verificado` | `estimado` | `indeterminado` | `sem_dados`), `kast_verificados`, `kast_estimados`, `kast_indeterminados`, `kast_pct_max` (se todos os indeterminados contassem) e `kast_rounds_presente`.
 - **Histórico** (`partidas` servido, de `indice.linha`): `kast_rounds` e `kast_pct` vêm do placar da versão 2; o gravado fica em `kast_rounds_gravado`.
-- **Sem dados para o cálculo** (partida sem `nota_rounds`): `kast` fica None, nunca a versão gravada misturada com a recalculada. As médias entre partidas (Evolução, comparação com o histórico, notas) usam só as partidas com o valor.
+- **Sem dados para o cálculo** (partida sem `nota_rounds`, ou falha no cálculo): `kast` fica None (`kast_estado = sem_dados`), nunca a versão gravada misturada com a recalculada.
+- **Com rounds indeterminados**, o `kast` do placar é o limite inferior e a tela mostra a faixa (`kast_pct`–`kast_pct_max`). No histórico, `kast_rounds` fica None, com a faixa em `kast_rounds_min`/`kast_rounds_max`. As médias entre partidas e jogadores (Evolução, comparação com o histórico e com os outros jogadores, notas) usam só os valores sem rounds indeterminados.
 - **Por round:** o conjunto `kast_rounds` (servido) tem K, A (e a fonte), S, T, resultado, qualidade e motivos de cada jogador-round.
 - Nenhum arquivo gravado é reescrito.
 
