@@ -294,7 +294,7 @@ def rounds_do_jogador(T, js, sid):
     rds = _tab(T.get('rounds_deb'))
     canon = _canonico(T)
     por_id = {k['id_evento']: k for k in canon}
-    modelo_ok = _mesma_divisao(eqn, _ids.elenco(_tab(T.get('placar')))['time'])
+    modelo_ok = _mesma_divisao(eqn, _ids.elenco(_tab(T.get('placar')))['time'], nomes_rep)
     # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
     ks = [k for k in canon if _bool(k.get('valida')) is not False and _num(k.get('t')) is not None]
     out = []
@@ -395,12 +395,15 @@ def _sem_par(kr, a_):
     return dict(t=_num(x.get('t')), por=x.get('a'), evento=x['id_evento'], pareada_com=x['vinga'].get('evento'))
 
 
-def _mesma_divisao(eqn, tempo_canonico):
+def _mesma_divisao(eqn, tempo_canonico, nomes_rep=()):
     """A Central e o contrato canônico separam os jogadores nas mesmas duas equipes? A Central lê a equipe relativa ao
     dono (`meu`/`adversario`, inclusive com rótulos de time fora do padrão); o canônico (estat.ids.elenco) só reconhece
-    `meu` e põe todo o resto em `adv`. Se as divisões não coincidem, a troca canônica não pode ser lida pela Central."""
+    `meu` e põe todo o resto em `adv`. Se as divisões não coincidem, a troca canônica não pode ser lida pela Central.
+    Nomes repetidos ficam de fora (o canônico os marca como ambíguos): são tratados morte a morte."""
     par = {}
     for n, e in eqn.items():
+        if n in nomes_rep:
+            continue
         c = tempo_canonico.get(_ids.norm(n))
         if c is None or par.setdefault(e, c) != c:
             return False

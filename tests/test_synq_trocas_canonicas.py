@@ -140,6 +140,15 @@ class Categorias(unittest.TestCase):
         self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
         self.assertNotIn(4, self.caso(c)['rounds'])
 
+    def test_nome_repetido_nao_deixa_a_partida_inteira_incerta(self):
+        # CR: um nome repetido (dois "Aliado 3") é tratado morte a morte, não pela divisão de equipes da partida
+        def ed(d):
+            P = d['placar']; d2 = list(P['v'][2]); d2[P['c'].index('steamid')] = '76561190000000009'; P['v'].append(d2)
+        self.mudar(ed)
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 22.5, 'Aliado 2', 'Rival 1'))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca']['autoria']), ('houve', 'colega_vivo'))
+
     def test_mesmo_tempo_com_a_linha_da_troca_antes_da_morte(self):
         # CR: no mesmo tempo, sem tick, a regra (P1) só pareia a troca listada depois da morte; listada antes, fica não
         # trocada na estatística, mas a Central diz que a ordem não está comprovada
