@@ -1,6 +1,6 @@
 # P2 — Trocas: estatística histórica e evidência verificável
 
-Este documento registra o contrato de trocas da P2 (etapas 3, 3.1 e 3.2) e as pendências obrigatórias para fechar a P2.
+Este documento registra o contrato de trocas da P2 (etapas 3, 3.1, 3.2 e a preparação da etapa 4) e as pendências obrigatórias para fechar a P2. O KAST, que lê este contrato, está em `docs/P2_KAST.md`.
 
 ## As duas camadas (sempre separadas)
 
@@ -22,6 +22,12 @@ Este documento registra o contrato de trocas da P2 (etapas 3, 3.1 e 3.2) e as pe
 - **Mundo:** só é reconhecido com evidência explícita (arma `world` ou `planted_c4`). Matador ausente não comprova mundo nem suicídio.
 - **Pós-round:** um evento pós-round (`correcoes.fora_do_round`) fica fora do pareamento e dos indicadores de round. Um abate comprovadamente posterior ao encerramento não gera troca, mesmo dentro de 5 s.
 
+## Candidatos e deduplicação na camada verificável (etapa 4)
+
+- **Identidade ausente:** os candidatos são os jogadores do elenco e toda identidade observada nos eventos do round, inclusive a de quem está fora do placar. A equipe dela não é presumida: sem equipe reconhecida, fica aberta (as duas opções nos mundos).
+- **Tempo inválido:** na camada histórica, o tempo inválido vale 0 e a linha que repete matador e vítima de uma eliminação no instante 0 é descartada como repetição (compatibilidade). Na camada verificável, esse 0 artificial não prova que é o mesmo evento: a linha é avaliada (`classifica(..., tempo_marcado=True)`), e as duas mortes da mesma vítima ficam indeterminadas (`morte duplicada`, `tempo inválido`). A repetição com o mesmo tempo válido continua `duplicada`.
+- **Acima do limite de mundos:** a avaliação por vizinhança só afirma o que vale em todo mundo. `troca_kill_verificavel` None é uma afirmação (o abate comprovadamente não é troca) e o oráculo dos testes a confere.
+
 ## Leitura única da fonte e efeito na camada histórica
 
 As duas camadas leem a fonte do mesmo jeito:
@@ -37,4 +43,4 @@ Por isso a marca histórica só muda em entradas que a fonte não sustenta, e ne
 
 1. **IGL: migrar as interpretações táticas para a camada verificável.** O IGL (`igl/rounds.mortes_round`, `igl/analise.trades`) pode manter por enquanto as marcas históricas nos totais. Antes de fechar a P2, toda leitura tática que ele fizer (apoio, resposta, trade kill como evidência) deve passar a ler `troca_verificavel` e as relações verificáveis do contrato.
 2. **Equipe desconhecida na origem (`app/motor/extras.py`).** Ao montar o placar, o motor grava `inimigo` para qualquer jogador cuja equipe não coincide com a do dono, inclusive quando a equipe é desconhecida. Na leitura, a equipe desconhecida já não vira adversário (`estat.ids.equipe`), mas a origem ainda deve gravar a equipe desconhecida como tal.
-3. **KAST (etapa 4):** o componente T deve ler o contrato (`troca_verificavel`), sem regras próprias.
+3. **KAST (etapa 4):** feito. O componente T lê o contrato (`troca_verificavel`), sem regra própria (ver `docs/P2_KAST.md`).
