@@ -129,6 +129,7 @@ def _calcula_partida(p, k, por):
         return sum(v) / len(v) if v else None
     mortes = por.get(('mortes_causa', k), [])
     nm = len(mortes)
+    nm_s = sum(1 for m in mortes if m.get('troca_estado') in ('houve', 'nao_houve')) if any('troca_estado' in m for m in mortes) else nm
     lan = por.get(('lances', k), [])
     rd = por.get(('rounds_deb', k), [])
     cc = por.get(('compras_conselho', k), [])
@@ -144,7 +145,9 @@ def _calcula_partida(p, k, por):
             ('adr', 'ADR', pr(eu, 'dano'), med(lambda x: pr(x, 'dano')), 30, False, '', 'média dos outros 9'),
         ],
         'posicao': [
-            ('sozinho', 'Mortes sem colega a até 15 m no mesmo andar, sem troca', (100 * sum(1 for m in mortes if ONDE['sozinho'](m)) / nm) if nm >= 3 else None,
+            # base: só as mortes com a troca conhecida (houve ou não houve); vingada sem par, desconhecida e não se
+            # aplica ficam fora dos dois lados (nunca contam como "não sozinho")
+            ('sozinho', 'Mortes sem colega a até 15 m no mesmo andar, sem troca', (100 * sum(1 for m in mortes if ONDE['sozinho'](m)) / nm_s) if nm_s >= 3 else None,
              40.0, 25, True, '%', 'régua: 40%'),
             ('mortes', 'Mortes por round', pr(eu, 'deaths'), med(lambda x: pr(x, 'deaths')), 0.15, True, '', 'média dos outros 9'),
             # KAST v2 (estat.kast): sem o cálculo, ou com rounds indeterminados (o valor é só um limite), fica sem o
