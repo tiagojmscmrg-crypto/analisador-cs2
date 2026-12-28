@@ -198,6 +198,18 @@ def _deb(nome):
             corrige_troca(tudo['kills_all'], tudo['placar'], JANELA_ESTATISTICA)
         except Exception:
             pass
+        # KAST v2 (definição única, estat.kast): lê o contrato de trocas acima; o valor gravado fica em kast_gravado
+        tudo['kast_rounds'] = []
+        try:
+            from .correcoes import contadores_assist_replay, corrige_kast
+            from .motor.pacote import ler_json
+
+            def _assist_replay(k):
+                f = os.path.join(pd_, 'rp', f'rp_{k}.json')
+                return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
+            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay)
+        except Exception:
+            pass
         try:
             from .correcoes import corrige_compras
             corrige_compras(tudo['rounds_deb'], tudo['economia'], cfg['economia'] if cfg else None, tudo['eco_jog'], tudo['placar'])
@@ -208,12 +220,34 @@ def _deb(nome):
     return _CACHE_DEB['v'][nome]
 
 
+def _partidas_kast(P):
+    """KAST do histórico (indice.linha.kast_rounds, gravado pelo motor) pela mesma versão do placar (KAST v2, calculado na
+    leitura): o gravado fica em kast_rounds_gravado; partida sem o cálculo fica sem KAST, nunca com a versão antiga
+    misturada às novas."""
+    from .correcoes import logico
+    try:
+        eu = {int(x.get('partida', 0)): x for x in _deb('placar') if logico(x.get('eu')) is True}
+    except Exception:
+        return P
+    for r in P:
+        x = eu.get(int(r.get('partida', 0)))
+        if 'kast_rounds_gravado' not in r:
+            r['kast_rounds_gravado'] = r.get('kast_rounds')
+        if x is None or x.get('kast_v') is None:
+            r.update(kast_rounds=None, kast_pct=None, kast_v=None, kast_estado='sem_dados')
+            continue
+        r.update(kast_rounds=x.get('kast'), kast_v=x.get('kast_v'), kast_estado=x.get('kast_estado'),
+                 kast_indeterminados=x.get('kast_indeterminados'), kast_estimados=x.get('kast_estimados'))
+        r['kast_pct'] = round(100 * r['kast_rounds'] / r['rounds'], 1) if r['kast_rounds'] is not None and r.get('rounds') else None
+    return P
+
+
 def _dados(nome):
     """Conteúdo de um conjunto de dados pelo nome que o painel usa (dash.data)."""
     pd_ = config.pasta_dados()
     if nome == 'partidas':
-        return analisador.partidas()
-    if nome in DEB:
+        return _partidas_kast(analisador.partidas())
+    if nome in DEB or nome == 'kast_rounds':
         return _deb(nome)
     m_ = re.match(r'rt_(\d+)_(\d+)$', nome)
     if m_:  # um round completo (Comparar rounds, A/B)

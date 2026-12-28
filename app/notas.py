@@ -119,7 +119,10 @@ def calcula(partidas, D):
                 ('sozinho', 'Mortes sem colega a até 15 m no mesmo andar, sem troca', (100 * sum(1 for m in mortes if ONDE['sozinho'](m)) / nm) if nm >= 3 else None,
                  40.0, 25, True, '%', 'régua: 40%'),
                 ('mortes', 'Mortes por round', pr(eu, 'deaths'), med(lambda x: pr(x, 'deaths')), 0.15, True, '', 'média dos outros 9'),
-                ('kast', 'KAST', 100 * (_n(eu.get('kast')) or 0) / rounds, med(lambda x: 100 * pr(x, 'kast')), 12, False, '%', 'média dos outros 9'),
+                # KAST v2 (estat.kast): partida sem o cálculo fica sem o item, nunca 0 nem a versão gravada
+                ('kast', 'KAST', (100 * _n(eu.get('kast')) / rounds) if _n(eu.get('kast')) is not None else None,
+                 (lambda v: (sum(v) / len(v)) if v else None)([100 * pr(x, 'kast') for x in outros if _n(x.get('kast')) is not None]),
+                 12, False, '%', 'média dos outros 9'),
                 ('costas', 'Mortes de lado ou pelas costas', (100 * sum(1 for m in mortes if ONDE['costas'](m)) / nm) if nm >= 3 else None,
                  20.0, 20, True, '%', 'régua: 20%'),
             ],
