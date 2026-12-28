@@ -122,6 +122,16 @@ def main():
                                'qualquer que seja a ordem da lista', 'matador ausente não prova mundo', 'nunca como resultado negativo'):
                         if tr not in v['orig']:
                             falhas.append(f'{nome}: origem dos dados sem {tr!r}')
+                # CR 3.1: round só com morte de tempo inválido — a tela não pode dizer "sem abate nem morte sua"
+                grava_r4(pasta, [(4, float('nan'), 'Rival 1', 'Você')])
+                pg.evaluate("()=>{SYNQ.irDestino('centralN'); SYNQ.estado.sel.partida=1; SYNQ.estado.sel.jogador=null; return SYNQ.recarregar()}")
+                pg.wait_for_function("()=>document.querySelector('#synq .synq-r[data-r=\"4\"]')", timeout=8000)
+                pg.wait_for_timeout(150)
+                pg.click('#synq .synq-r[data-r="4"]')
+                pg.wait_for_timeout(150)
+                notas = pg.evaluate("()=>[...document.querySelectorAll('#synq .synq-nota, #synq figcaption')].map(x=>x.textContent).join(' | ')")
+                if 'sem abate nem morte' in notas.lower() or 'tempo inválido' not in notas:
+                    falhas.append(f'morte sem tempo: {notas!r}')
                 # navegação: com a autoria incerta (caso 9:13), Rever pela morte abre o R4 no instante certo e volta
                 grava_r4(pasta, CASOS[3][1])
                 pg.evaluate("()=>{SYNQ.irDestino('centralN'); SYNQ.estado.sel.partida=1; SYNQ.estado.sel.jogador=null; return SYNQ.recarregar()}")

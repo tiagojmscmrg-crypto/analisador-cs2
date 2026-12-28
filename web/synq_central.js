@@ -248,6 +248,13 @@
     if (pm) partes.push(pm.den ? `Por morte elegível: ${pm.num} de ${pm.den} não trocada${pm.num === 1 ? '' : 's'}.` : 'Por morte elegível: nenhuma morte com troca comprovada ou comprovadamente ausente.');
     return partes.join(' ');
   }
+  /** Lance do jogador que conta no round, mas sem instante (tempo inválido na exportação): 'morte', 'abate', 'lance'
+   *  ou null. Nunca dizer "sem abate nem morte" quando o round tem morte ou abate só sem tempo. */
+  const semTempo = (a) => {
+    if (!a || a.cobertura || a.eventos.length) return null;
+    const m = a.morreu === true, k = (a.abates || 0) + (a.abates_incertos || 0) > 0;
+    return m && k ? 'morte e abate seus' : m ? 'uma morte sua' : k ? 'um abate seu' : null;
+  };
   /** instante a rever num round: a sua morte, senão o primeiro evento seu; null = sem lance atribuível */
   const instante = (a) => { const e = a && (a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]); return e ? e.t : null; };
   /** O que o "Rever" faz, numa regra só para rótulos, títulos e leitores de tela: sem lance → início do round;
@@ -371,7 +378,9 @@
       const rv = botaoRever('synq-b synq-b-rv synq-play', doInicio ? `▶ Rever R${alvo.r} do início` : `▶ Rever R${alvo.r}`, alvo.r, tEv, `Rever round ${alvo.r}${ev ? (ev.tipo === 'morte' ? ', sua morte' : ', seu abate') : ''}`);
       const pf = el('button', 'synq-b', 'Perfil →'); pf.type = 'button'; pf.onclick = () => irDestino('profile');
       ac.append(rv, pf); c1e.append(ac);
-      if (!ev) c1e.append(el('p', 'synq-nota', alvo.cobertura ? 'Eventos deste jogador indisponíveis: o Replay começa no início do round.' : `Sem abate nem morte sua no R${alvo.r}: o Replay começa no início do round.`));
+      if (!ev) c1e.append(el('p', 'synq-nota', alvo.cobertura ? 'Eventos deste jogador indisponíveis: o Replay começa no início do round.'
+        : semTempo(alvo) ? `Há ${semTempo(alvo)} no R${alvo.r} com tempo inválido na exportação: sem instante para abrir, o Replay começa no início do round.`
+          : `Sem abate nem morte sua no R${alvo.r}: o Replay começa no início do round.`));
       else if (doInicio) c1e.append(el('p', 'synq-nota', `O lance é aos ${fmt(tEv)}: o Replay começa no início do round.`));
       if (alvo.eventos.length) {
         const ul = el('ul', 'synq-evs'); ul.setAttribute('aria-label', `Seus eventos no round ${alvo.r}`);
@@ -396,7 +405,7 @@
         });
         const sem = alvo.eventos.filter((e) => !e.pos).length;
         const leg = el('figcaption');
-        const qual = ev ? (ev.tipo === 'morte' ? 'morte ' : 'abate ') + relogio(tEv, alvo).txt : (alvo.cobertura ? 'eventos indisponíveis' : 'sem abate nem morte sua');
+        const qual = ev ? (ev.tipo === 'morte' ? 'morte ' : 'abate ') + relogio(tEv, alvo).txt : (alvo.cobertura ? 'eventos indisponíveis' : semTempo(alvo) ? `${semTempo(alvo)}, sem tempo` : 'sem abate nem morte sua');
         leg.append(el('span', 'synq-lg', `R${alvo.r} · ${alvo.lado || '?'} · ${qual}${alvo.plant.estado === 'incerto' ? ' · horário do plant incerto' : ''}`));
         const li = el('span', 'synq-leg'); li.append(el('i', 'synq-lk'), document.createTextNode('abate'), el('i', 'synq-lm'), document.createTextNode('morte'));
         if (alvo.eventos.some((e) => e.pos && e.tipo !== 'morte' && e.tipo !== 'abate')) li.append(el('i', 'synq-lo'), document.createTextNode('aliado/incerto'));
