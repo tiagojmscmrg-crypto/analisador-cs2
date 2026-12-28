@@ -62,7 +62,7 @@ Regras: frase tática só pela camada verificável (`troca_estado`); "sem troca"
 
 **Quando o round fica parcial:**
 - o contrato não leu alguma linha do round; ou
-- as notas registram mortes ou abates que os eventos distintos da tabela não explicam. A atribuição é conjunta (`_atribuicao_conjunta`): um evento serve a no máximo um abate e uma morte, nunca do mesmo jogador.
+- as notas registram mortes ou abates que os eventos distintos da tabela não explicam. A atribuição é conjunta (`_atribuicao_conjunta`): um evento serve a no máximo um abate e uma morte, nunca do mesmo jogador nem o abate de um e a morte de um colega dele (a nota só conta abate de adversário).
 
 Sem notas, não há prova de lacuna.
 
@@ -75,7 +75,7 @@ Sem notas, não há prova de lacuna.
 **Trade kill com a morte vingada não identificável** (por exemplo, duas mortes no mesmo instante): `vinga_fato.estado` é `houve`, `identificada` é False e não se escolhe vítima.
 
 **Localização de uma eliminação:** a regra é a mesma no servidor (`fato_troca._Indice.acha`) e no Replay (`web/js/troca.js`):
-- mesma gramática numérica e de identidade;
+- mesma gramática numérica e de identidade (números só com dígitos e espaços ASCII; `str.strip` do Python; partida pelo inteiro exato);
 - tolerância de 0,006 s;
 - quando há mais de uma linha compatível, só se resolve se as demais forem repetição registrada (`duplicada`).
 
