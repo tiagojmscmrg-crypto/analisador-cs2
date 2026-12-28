@@ -8,7 +8,13 @@ Os eventos gravados pelo analisador (kills_all, replay_eventos) trazem o nome do
 - SteamID que não é um SteamID64 (bot, '0', vazio) não vira identidade permanente;
 - entre partidas, o jogador é sempre o SteamID64, nunca o nome.
 """
+import math
+import re
 import unicodedata
+
+# Gramática numérica dos campos da fonte (a mesma de correcoes.numero e de synq._num / rpNum): números e textos decimais
+# simples; booleano, texto vazio, hexadecimal, 'nan' e 'inf' em texto não são números
+_RE_NUM = re.compile(r'^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$')
 
 # Rótulos de equipe aceitos no placar (relativos ao dono da partida, como o motor grava). Qualquer outro valor — vazio,
 # None, 'CT'/'T' (lado, que troca no intervalo) ou texto ambíguo — é equipe DESCONHECIDA: nunca vira adversário.
@@ -31,10 +37,36 @@ def steamid64(sid):
     return s if s.isdigit() and len(s) == 17 and s.startswith('7656') else ''
 
 
+def inteiro(v):
+    """Identificador inteiro EXATO pela gramática acima (3, 3.0, '3', ' 3 ', '3.0'), ou None: booleano, fração (1.5),
+    texto, vazio e não finito não são inteiros — nada é truncado."""
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return int(v) if math.isfinite(v) and v.is_integer() else None
+    if isinstance(v, str) and _RE_NUM.match(v):
+        f = float(v)
+        return int(f) if math.isfinite(f) and f.is_integer() else None
+    return None
+
+
+def partida(x, origem=None):
+    """Partida de uma linha: o campo `partida` pela gramática de `inteiro`; campo ausente ou vazio = `origem` (a
+    partida do arquivo de onde a linha veio, quando houver). None = ilegível: a linha não pertence a partida nenhuma."""
+    if not isinstance(x, dict):
+        return None
+    v = x.get('partida')
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return origem
+    return inteiro(v)
+
+
 def elenco(placar, k=None):
     """Elenco de uma partida. Devolve dict(time, sid, ambiguos, bots, desconhecidos, avisos, n_meu, n_adv, n_desconhecido).
     `time[nome]` é 'meu', 'adv' ou None (equipe desconhecida: rótulo vazio ou fora do padrão, ver `equipe`)."""
-    linhas = [x for x in placar if k is None or int(x.get('partida', k)) == int(k)]
+    linhas = [x for x in placar if isinstance(x, dict) and (k is None or partida(x, k) == inteiro(k))]
     vistos = {}
     for x in linhas:
         vistos.setdefault(norm(x.get('nome')), []).append(x)

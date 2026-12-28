@@ -7,6 +7,8 @@ média ponderada dos pilares. É uma estimativa do programa, não um número ofi
 """
 from collections import Counter
 
+from .estat import ids
+
 
 def _n(v):
     try:
@@ -84,88 +86,101 @@ def calcula(partidas, D):
     por = {}
     for nome in ('placar', 'mira_jogadores', 'mortes_causa', 'lances', 'rounds_deb', 'compras_conselho'):
         for r in D(nome):
-            por.setdefault((nome, int(r.get('partida', 0) or 0)), []).append(r)
+            kr = ids.partida(r, 0)   # gramática única; linha sem partida legível não entra em partida nenhuma
+            if kr is not None:
+                por.setdefault((nome, kr), []).append(r)
     out = []
     for p in partidas:
-        k = int(p['partida'])
-        pl = por.get(('placar', k), [])
-        eu = next((x for x in pl if _b(x.get('eu'))), None)
-        if not eu:
+        k = ids.partida(p)
+        if k is None:
             continue
-        outros = [x for x in pl if not _b(x.get('eu'))]
-        rounds = max(1, int(_n(eu.get('rounds')) or p.get('rounds') or 1))
-        med = lambda f: (sum(f(x) for x in outros) / len(outros)) if outros else None  # noqa: E731
-        pr = lambda x, c: (_n(x.get(c)) or 0) / max(1, _n(x.get('rounds')) or 1)  # noqa: E731
-        mj = por.get(('mira_jogadores', k), [])
-        mje = next((x for x in mj if _b(x.get('eu'))), {})
-        mjo = [x for x in mj if not _b(x.get('eu'))]
-
-        def mmed(c):
-            v = [_n(x.get(c)) for x in mjo if _n(x.get(c)) is not None]
-            return sum(v) / len(v) if v else None
-        mortes = por.get(('mortes_causa', k), [])
-        nm = len(mortes)
-        lan = por.get(('lances', k), [])
-        rd = por.get(('rounds_deb', k), [])
-        cc = por.get(('compras_conselho', k), [])
-        ab = (_n(eu.get('abert_k')) or 0) + (_n(eu.get('abert_d')) or 0)
-        perda = sum(min(0, (_n(x.get('prob_depois')) or 0) - (_n(x.get('prob_antes')) or 0)) for x in lan
-                    if x.get('coach_tipo') == 'erro' and _n(x.get('prob_antes')) is not None)
-        itens = {
-            'mira': [
-                ('bala', 'Precisão da 1ª bala', _n(mje.get('primeira_bala_pct')), mmed('primeira_bala_pct'), 10, False, '%', 'média dos outros 9'),
-                ('parado', 'Parado ao atirar', _n(mje.get('parado_pct')), mmed('parado_pct'), 15, False, '%', 'média dos outros 9'),
-                ('cabeca', 'Acertos na cabeça', _n(mje.get('cabeca_pct')), mmed('cabeca_pct'), 10, False, '%', 'média dos outros 9'),
-                ('abertura', 'Aberturas vencidas', (100 * (_n(eu.get('abert_k')) or 0) / ab) if ab >= 2 else None, 50.0, 25, False, '%', 'régua'),
-                ('adr', 'ADR', pr(eu, 'dano'), med(lambda x: pr(x, 'dano')), 30, False, '', 'média dos outros 9'),
-            ],
-            'posicao': [
-                ('sozinho', 'Mortes sem colega a até 15 m no mesmo andar, sem troca', (100 * sum(1 for m in mortes if ONDE['sozinho'](m)) / nm) if nm >= 3 else None,
-                 40.0, 25, True, '%', 'régua: 40%'),
-                ('mortes', 'Mortes por round', pr(eu, 'deaths'), med(lambda x: pr(x, 'deaths')), 0.15, True, '', 'média dos outros 9'),
-                # KAST v2 (estat.kast): sem o cálculo, ou com rounds indeterminados (o valor é só um limite), fica sem o
-                # item — nunca 0 nem a versão gravada
-                ('kast', 'KAST', (100 * _n(eu.get('kast')) / rounds) if _kast_ok(eu) else None,
-                 (lambda v: (sum(v) / len(v)) if v else None)([100 * pr(x, 'kast') for x in outros if _kast_ok(x)]),
-                 12, False, '%', 'média dos outros 9'),
-                ('costas', 'Mortes de lado ou pelas costas', (100 * sum(1 for m in mortes if ONDE['costas'](m)) / nm) if nm >= 3 else None,
-                 20.0, 20, True, '%', 'régua: 20%'),
-            ],
-            'decisao': [
-                ('erros', 'Chance perdida em erros (p.p. por round)', -100 * perda / rounds if lan else None, 8.0, 6, True, ' p.p.', 'régua: 8 p.p.'),
-                ('trocas', 'Trocas de morte', _n(eu.get('trade_k')), med(lambda x: _n(x.get('trade_k')) or 0), 2, False, '', 'média dos outros 9'),
-                ('vantagem', 'Vantagens desperdiçadas', float(sum(1 for r in rd if _b(r.get('f_vant_desperdicada')))) if rd else None,
-                 1.0, 2, True, '', 'régua: 1 por partida'),
-                ('compras', 'Compras fora do time (suas)', float(sum(1 for c in cc if 'você' in str(c.get('alerta', '')))) if cc else None,
-                 1.0, 2, True, '', 'régua: 1 por partida'),
-            ],
-            'util': [
-                ('cegou', 'Inimigos cegados por round', pr(eu, 'ini_cegados'), med(lambda x: pr(x, 'ini_cegados')), 0.3, False, '', 'média dos outros 9'),
-                ('aliados', 'Aliados cegados por round', pr(eu, 'ali_cegados'), med(lambda x: pr(x, 'ali_cegados')), 0.2, True, '', 'média dos outros 9'),
-                ('dano_util', 'Dano de HE e molotov por round', ((_n(eu.get('he_dano')) or 0) + (_n(eu.get('molotov_dano')) or 0)) / rounds,
-                 med(lambda x: ((_n(x.get('he_dano')) or 0) + (_n(x.get('molotov_dano')) or 0)) / max(1, _n(x.get('rounds')) or 1)), 10, False, '',
-                 'média dos outros 9'),
-                ('bolso', 'Granadas perdidas por morte ($)', (_n(eu.get('util_perdida')) or 0) / max(1, _n(eu.get('deaths')) or 1),
-                 med(lambda x: (_n(x.get('util_perdida')) or 0) / max(1, _n(x.get('deaths')) or 1)), 300, True, '', 'média dos outros 9'),
-            ],
-        }
-        if 'ini_cegados' not in eu:  # partida ainda sem o placar completo
-            continue
-        pil = []
-        for key, nome, peso in PILARES:
-            its = []
-            for (ik, inome, v, ref, folga, menor, suf, refn) in itens[key]:
-                n = _nota(v, ref, folga, menor)
-                its.append(dict(k=ik, nome=inome, v=None if v is None else round(v, 2), ref=None if ref is None else round(ref, 2),
-                                nota=None if n is None else round(n), suf=suf, refn=refn, menor=menor))
-            vs = [i['nota'] for i in its if i['nota'] is not None]
-            pil.append(dict(k=key, nome=nome, peso=peso, nota=round(sum(vs) / len(vs)) if vs else None, itens=its))
-        ok = [x for x in pil if x['nota'] is not None]
-        geral = round(sum(x['nota'] * x['peso'] for x in ok) / sum(x['peso'] for x in ok)) if ok else None
-        fraco = sorted([i for x in pil for i in x['itens'] if i['nota'] is not None], key=lambda i: i['nota'])
-        out.append(dict(partida=k, mapa=p.get('mapa'), data=p.get('data'), ordem=p.get('ordem'), nota=geral,
-                        letra=letra(geral) if geral is not None else '', pilares=pil, foco=_foco(fraco[:1], mortes)))
+        try:
+            n = _calcula_partida(p, k, por)
+        except Exception:   # uma partida com dados que não dão para ler não derruba as notas das outras
+            n = None
+        if n is not None:
+            out.append(n)
     return out
+
+
+def _calcula_partida(p, k, por):
+    pl = por.get(('placar', k), [])
+    eu = next((x for x in pl if _b(x.get('eu'))), None)
+    if not eu:
+        return None
+    outros = [x for x in pl if not _b(x.get('eu'))]
+    rounds = max(1, int(_n(eu.get('rounds')) or p.get('rounds') or 1))
+    med = lambda f: (sum(f(x) for x in outros) / len(outros)) if outros else None  # noqa: E731
+    pr = lambda x, c: (_n(x.get(c)) or 0) / max(1, _n(x.get('rounds')) or 1)  # noqa: E731
+    mj = por.get(('mira_jogadores', k), [])
+    mje = next((x for x in mj if _b(x.get('eu'))), {})
+    mjo = [x for x in mj if not _b(x.get('eu'))]
+
+    def mmed(c):
+        v = [_n(x.get(c)) for x in mjo if _n(x.get(c)) is not None]
+        return sum(v) / len(v) if v else None
+    mortes = por.get(('mortes_causa', k), [])
+    nm = len(mortes)
+    lan = por.get(('lances', k), [])
+    rd = por.get(('rounds_deb', k), [])
+    cc = por.get(('compras_conselho', k), [])
+    ab = (_n(eu.get('abert_k')) or 0) + (_n(eu.get('abert_d')) or 0)
+    perda = sum(min(0, (_n(x.get('prob_depois')) or 0) - (_n(x.get('prob_antes')) or 0)) for x in lan
+                if x.get('coach_tipo') == 'erro' and _n(x.get('prob_antes')) is not None)
+    itens = {
+        'mira': [
+            ('bala', 'Precisão da 1ª bala', _n(mje.get('primeira_bala_pct')), mmed('primeira_bala_pct'), 10, False, '%', 'média dos outros 9'),
+            ('parado', 'Parado ao atirar', _n(mje.get('parado_pct')), mmed('parado_pct'), 15, False, '%', 'média dos outros 9'),
+            ('cabeca', 'Acertos na cabeça', _n(mje.get('cabeca_pct')), mmed('cabeca_pct'), 10, False, '%', 'média dos outros 9'),
+            ('abertura', 'Aberturas vencidas', (100 * (_n(eu.get('abert_k')) or 0) / ab) if ab >= 2 else None, 50.0, 25, False, '%', 'régua'),
+            ('adr', 'ADR', pr(eu, 'dano'), med(lambda x: pr(x, 'dano')), 30, False, '', 'média dos outros 9'),
+        ],
+        'posicao': [
+            ('sozinho', 'Mortes sem colega a até 15 m no mesmo andar, sem troca', (100 * sum(1 for m in mortes if ONDE['sozinho'](m)) / nm) if nm >= 3 else None,
+             40.0, 25, True, '%', 'régua: 40%'),
+            ('mortes', 'Mortes por round', pr(eu, 'deaths'), med(lambda x: pr(x, 'deaths')), 0.15, True, '', 'média dos outros 9'),
+            # KAST v2 (estat.kast): sem o cálculo, ou com rounds indeterminados (o valor é só um limite), fica sem o
+            # item — nunca 0 nem a versão gravada
+            ('kast', 'KAST', (100 * _n(eu.get('kast')) / rounds) if _kast_ok(eu) else None,
+             (lambda v: (sum(v) / len(v)) if v else None)([100 * pr(x, 'kast') for x in outros if _kast_ok(x)]),
+             12, False, '%', 'média dos outros 9'),
+            ('costas', 'Mortes de lado ou pelas costas', (100 * sum(1 for m in mortes if ONDE['costas'](m)) / nm) if nm >= 3 else None,
+             20.0, 20, True, '%', 'régua: 20%'),
+        ],
+        'decisao': [
+            ('erros', 'Chance perdida em erros (p.p. por round)', -100 * perda / rounds if lan else None, 8.0, 6, True, ' p.p.', 'régua: 8 p.p.'),
+            ('trocas', 'Trocas de morte', _n(eu.get('trade_k')), med(lambda x: _n(x.get('trade_k')) or 0), 2, False, '', 'média dos outros 9'),
+            ('vantagem', 'Vantagens desperdiçadas', float(sum(1 for r in rd if _b(r.get('f_vant_desperdicada')))) if rd else None,
+             1.0, 2, True, '', 'régua: 1 por partida'),
+            ('compras', 'Compras fora do time (suas)', float(sum(1 for c in cc if 'você' in str(c.get('alerta', '')))) if cc else None,
+             1.0, 2, True, '', 'régua: 1 por partida'),
+        ],
+        'util': [
+            ('cegou', 'Inimigos cegados por round', pr(eu, 'ini_cegados'), med(lambda x: pr(x, 'ini_cegados')), 0.3, False, '', 'média dos outros 9'),
+            ('aliados', 'Aliados cegados por round', pr(eu, 'ali_cegados'), med(lambda x: pr(x, 'ali_cegados')), 0.2, True, '', 'média dos outros 9'),
+            ('dano_util', 'Dano de HE e molotov por round', ((_n(eu.get('he_dano')) or 0) + (_n(eu.get('molotov_dano')) or 0)) / rounds,
+             med(lambda x: ((_n(x.get('he_dano')) or 0) + (_n(x.get('molotov_dano')) or 0)) / max(1, _n(x.get('rounds')) or 1)), 10, False, '',
+             'média dos outros 9'),
+            ('bolso', 'Granadas perdidas por morte ($)', (_n(eu.get('util_perdida')) or 0) / max(1, _n(eu.get('deaths')) or 1),
+             med(lambda x: (_n(x.get('util_perdida')) or 0) / max(1, _n(x.get('deaths')) or 1)), 300, True, '', 'média dos outros 9'),
+        ],
+    }
+    if 'ini_cegados' not in eu:  # partida ainda sem o placar completo
+        return None
+    pil = []
+    for key, nome, peso in PILARES:
+        its = []
+        for (ik, inome, v, ref, folga, menor, suf, refn) in itens[key]:
+            n = _nota(v, ref, folga, menor)
+            its.append(dict(k=ik, nome=inome, v=None if v is None else round(v, 2), ref=None if ref is None else round(ref, 2),
+                            nota=None if n is None else round(n), suf=suf, refn=refn, menor=menor))
+        vs = [i['nota'] for i in its if i['nota'] is not None]
+        pil.append(dict(k=key, nome=nome, peso=peso, nota=round(sum(vs) / len(vs)) if vs else None, itens=its))
+    ok = [x for x in pil if x['nota'] is not None]
+    geral = round(sum(x['nota'] * x['peso'] for x in ok) / sum(x['peso'] for x in ok)) if ok else None
+    fraco = sorted([i for x in pil for i in x['itens'] if i['nota'] is not None], key=lambda i: i['nota'])
+    return dict(partida=k, mapa=p.get('mapa'), data=p.get('data'), ordem=p.get('ordem'), nota=geral,
+                letra=letra(geral) if geral is not None else '', pilares=pil, foco=_foco(fraco[:1], mortes))
 
 
 def _foco(itens, mortes):

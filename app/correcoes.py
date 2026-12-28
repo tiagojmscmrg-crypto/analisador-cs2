@@ -94,7 +94,7 @@ def _contexto(el, placar, k):
     equipes = {(el['sid'].get(n) or 'nome:' + n): t for n, t in el['time'].items()}
     homon = {}
     for x in placar:
-        if int(x.get('partida', k)) != int(k):
+        if ids.partida(x, k) != k:
             continue
         n = ids.norm(x.get('nome'))
         if n in el['ambiguos']:
@@ -126,12 +126,13 @@ def _finito(v):
 
 
 def _por_round(kills, k=0):
-    """{(partida, round): linhas}; linha sem round legível fica fora (não pertence a round nenhum)."""
+    """{(partida, round): linhas}; linha sem round ou partida legível fica fora (não pertence a round nenhum). A partida
+    segue a gramática única de ids.partida (inteiro exato; ausente = `k`)."""
     por_round = {}
     for x in kills:
-        r = rodada(x)
-        if r is not None:
-            por_round.setdefault((int(x.get('partida', k)), r), []).append(x)
+        r, kk = rodada(x), ids.partida(x, k)
+        if r is not None and kk is not None:
+            por_round.setdefault((kk, r), []).append(x)
     return por_round
 
 
@@ -176,66 +177,78 @@ def _rel_verificavel(d, q, rv, janela):
 def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
     els = {}
     ide = ids_evento(kills)
-    for x in kills:   # round ilegível: fora de qualquer round, sem identidade nem troca
+    def invalida(x, motivo):
+        x.update(id_evento=None, vinga=None, vingada_por=None, vingada_sem_par=False, troca=False, trocado=False,
+                 troca_verificavel='invalida', troca_motivos=[motivo], troca_kill_verificavel=None,
+                 vinga_verificavel=None, vingada_por_verificavel=None, vingada_sem_par_verificavel=None)
+    for x in kills:   # round ou partida ilegível: fora de qualquer round, sem identidade nem troca
         if rodada(x) is None:
-            x.update(id_evento=None, vinga=None, vingada_por=None, vingada_sem_par=False, troca=False, trocado=False,
-                     troca_verificavel='invalida', troca_motivos=['round ilegível'], troca_kill_verificavel=None,
-                     vinga_verificavel=None, vingada_por_verificavel=None, vingada_sem_par_verificavel=None)
+            invalida(x, 'round ilegível')
+        elif ids.partida(x, 0) is None:
+            invalida(x, 'partida ilegível')
     for (k, r), ks in _por_round(kills).items():
-        el = els.get(k) or els.setdefault(k, ids.elenco(placar, k))
-        ms = []
-        for x in sorted(ks, key=_chave_t):
-            # identidade estável do evento: partida:round:posição no round (ordem estável por tempo, a mesma da regra)
-            x['id_evento'] = ide[id(x)]
-            x['vinga'] = x['vingada_por'] = None
-            x['vingada_sem_par'] = False
-            x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = 'fora_do_round', [], None
-            for c in ('vinga_verificavel', 'vingada_por_verificavel', 'vingada_sem_par_verificavel'):
-                x[c] = None
-            # leitura única da fonte para as duas camadas: exclusão canônica (decisão de produto: o abate depois do
-            # encerramento não gera troca, nem estatística) e identidade ausente/NaN/booleano como ausente. Só muda a
-            # marca histórica em entradas que a fonte não sustenta (ver docs/P2_TROCAS_CONFIABILIDADE.md)
-            if fora_do_round(x):
-                x['troca'] = x['trocado'] = False
-                continue
-            a, v = identidade(x.get('a')), identidade(x.get('v'))
-            # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
-            ms.append(dict(id=x['id_evento'], t=_chave_t(x), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
-                           ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
-                           amb_a=a in el['ambiguos'], amb_v=v in el['ambiguos'],
-                           tempo_invalido=tempo(x) is None, mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
-        vistos = set()
-        cl = trocas.classifica(ms, janela)
-        # duas camadas: acima, a marca estatística histórica (ordem da lista); aqui, a evidência verificável (o que vale
-        # em todo mundo compatível com a fonte), com as relações próprias — nunca derivadas do pareamento histórico.
-        # A verificável parte das mesmas linhas, sem a deduplicação que só se apoia no 0 artificial do tempo inválido:
-        # a linha sem tempo pode ser outro evento, e a evidência dela pesa na confiabilidade (ver sem_duplicadas)
-        cl_v = trocas.classifica([dict(m) for m in ms], janela, tempo_marcado=True)
-        verificadas = set()
-        for m, c in zip(cl_v, trocas.verificavel(cl_v, janela, _contexto(el, placar, k))):
-            verificadas.add(id(m['_x']))
-            x = m['_x']
-            x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = c['estado'], c['motivos'], c['troca_kill']
-            if c['vinga'] is not None:
-                x['vinga_verificavel'] = dict(evento=cl_v[c['vinga']]['id'])
-            if c['vingada_por'] is not None:
-                q = cl_v[c['vingada_por']['indice']]
-                x['vingada_por_verificavel'] = _rel_verificavel(m, q, c['vingada_por'], janela)
-            if c['sem_par'] is not None:
-                p = c['sem_par']['pareada_com']
-                x['vingada_sem_par_verificavel'] = dict(evento=cl_v[c['sem_par']['indice']]['id'], pareada_com=cl_v[p]['id'] if p is not None else None)
-        for m in cl:
-            m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
-            m['_x']['vinga'] = _rel(m['vinga'])
-            m['_x']['vingada_por'] = _rel(m['vingada_por'])
-            m['_x']['vingada_sem_par'] = bool(m['vingada_sem_par'])   # assassino abatido na janela, mas pareado com outra morte
-            vistos.add(id(m['_x']))
-        for m in ms:  # duplicadas: ficam sem troca (a morte é a mesma da linha que ficou)
-            if id(m['_x']) not in vistos:
-                m['_x']['troca'] = m['_x']['trocado'] = False
-                if id(m['_x']) not in verificadas:   # repetição de fato (mesmo tempo válido); a de tempo inválido foi avaliada
-                    m['_x']['troca_verificavel'] = 'duplicada'
+        try:
+            _troca_round(k, r, ks, kills, placar, janela, els, ide)
+        except Exception as e:   # falha num round não derruba os demais: o round fica sem troca, com o motivo
+            for x in ks:
+                invalida(x, f'falha na leitura do round ({type(e).__name__})')
     return kills
+
+
+def _troca_round(k, r, ks, kills, placar, janela, els, ide):
+    el = els.get(k) or els.setdefault(k, ids.elenco(placar, k))
+    ms = []
+    for x in sorted(ks, key=_chave_t):
+        # identidade estável do evento: partida:round:posição no round (ordem estável por tempo, a mesma da regra)
+        x['id_evento'] = ide[id(x)]
+        x['vinga'] = x['vingada_por'] = None
+        x['vingada_sem_par'] = False
+        x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = 'fora_do_round', [], None
+        for c in ('vinga_verificavel', 'vingada_por_verificavel', 'vingada_sem_par_verificavel'):
+            x[c] = None
+        # leitura única da fonte para as duas camadas: exclusão canônica (decisão de produto: o abate depois do
+        # encerramento não gera troca, nem estatística) e identidade ausente/NaN/booleano como ausente. Só muda a
+        # marca histórica em entradas que a fonte não sustenta (ver docs/P2_TROCAS_CONFIABILIDADE.md)
+        if fora_do_round(x):
+            x['troca'] = x['trocado'] = False
+            continue
+        a, v = identidade(x.get('a')), identidade(x.get('v'))
+        # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
+        ms.append(dict(id=x['id_evento'], t=_chave_t(x), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
+                       ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
+                       amb_a=a in el['ambiguos'], amb_v=v in el['ambiguos'],
+                       tempo_invalido=tempo(x) is None, mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
+    vistos = set()
+    cl = trocas.classifica(ms, janela)
+    # duas camadas: acima, a marca estatística histórica (ordem da lista); aqui, a evidência verificável (o que vale
+    # em todo mundo compatível com a fonte), com as relações próprias — nunca derivadas do pareamento histórico.
+    # A verificável parte das mesmas linhas, sem a deduplicação que só se apoia no 0 artificial do tempo inválido:
+    # a linha sem tempo pode ser outro evento, e a evidência dela pesa na confiabilidade (ver sem_duplicadas)
+    cl_v = trocas.classifica([dict(m) for m in ms], janela, tempo_marcado=True)
+    verificadas = set()
+    for m, c in zip(cl_v, trocas.verificavel(cl_v, janela, _contexto(el, placar, k))):
+        verificadas.add(id(m['_x']))
+        x = m['_x']
+        x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = c['estado'], c['motivos'], c['troca_kill']
+        if c['vinga'] is not None:
+            x['vinga_verificavel'] = dict(evento=cl_v[c['vinga']]['id'])
+        if c['vingada_por'] is not None:
+            q = cl_v[c['vingada_por']['indice']]
+            x['vingada_por_verificavel'] = _rel_verificavel(m, q, c['vingada_por'], janela)
+        if c['sem_par'] is not None:
+            p = c['sem_par']['pareada_com']
+            x['vingada_sem_par_verificavel'] = dict(evento=cl_v[c['sem_par']['indice']]['id'], pareada_com=cl_v[p]['id'] if p is not None else None)
+    for m in cl:
+        m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
+        m['_x']['vinga'] = _rel(m['vinga'])
+        m['_x']['vingada_por'] = _rel(m['vingada_por'])
+        m['_x']['vingada_sem_par'] = bool(m['vingada_sem_par'])   # assassino abatido na janela, mas pareado com outra morte
+        vistos.add(id(m['_x']))
+    for m in ms:  # duplicadas: ficam sem troca (a morte é a mesma da linha que ficou)
+        if id(m['_x']) not in vistos:
+            m['_x']['troca'] = m['_x']['trocado'] = False
+            if id(m['_x']) not in verificadas:   # repetição de fato (mesmo tempo válido); a de tempo inválido foi avaliada
+                m['_x']['troca_verificavel'] = 'duplicada'
 
 
 # Assistências de um jogador-round no detalhe da nota (motor/extras: "+3 assistência", "+6 assistências"; 3 pontos por
@@ -279,12 +292,8 @@ def contadores_assist_replay(tabelas):
 
 
 def _partida(x):
-    """Partida da linha como o contrato de trocas a agrupa (int, como _por_round e ids.elenco), ou None se ele não a lê:
-    o KAST e o contrato veem as mesmas linhas em cada partida."""
-    try:
-        return int(x.get('partida', 0))
-    except (TypeError, ValueError, OverflowError):
-        return None
+    """Partida da linha pela gramática única (ids.partida: inteiro exato, campo ausente = 0, como no contrato)."""
+    return ids.partida(x, 0)
 
 
 def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
@@ -311,7 +320,7 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
     sem = dict(kast=None, kast_pct=None, kast_v=None, kast_estado='sem_dados', kast_verificados=None, kast_estimados=None,
                kast_indeterminados=None, kast_pct_max=None, kast_rounds_presente=0)
     novos += [(p, dict(sem)) for p in placar if _partida(p) is None]   # linha sem partida legível: fora do cálculo, sem KAST
-    for k in sorted({_partida(p) for p in placar if _partida(p) is not None} | set(por_k)):
+    for k in sorted({_partida(p) for p in placar if _partida(p) is not None}):   # nota de partida sem placar: fora
         pl = [p for p in placar if _partida(p) == k]
         # sem o contrato de trocas nesta partida (corrige_troca não rodou), T não tem de onde ler: sem KAST
         if any('troca_verificavel' not in x for (kk, _r), xs in eventos.items() if kk == k for x in xs):

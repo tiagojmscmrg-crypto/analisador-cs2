@@ -154,6 +154,39 @@ def _contas():
     return _CONTAS['v']
 
 
+def _normaliza_partida(linhas, k, tabela, exclusoes, preenche=False):
+    """Partida de cada linha de rp/deb_<k>.json pela gramática única (estat.ids.partida: inteiro exato). O arquivo é a
+    origem confiável: campo ausente (só nas tabelas em que o contrato o prevê) ou ilegível vale a partida do arquivo;
+    linha de outra partida fica de fora (nunca se misturam eventos de partidas diferentes). Devolve (linhas, motivo da
+    cobertura parcial ou None)."""
+    from .estat import ids
+    out, parcial = [], None
+    for x in linhas:
+        if not isinstance(x, dict):
+            exclusoes.append(dict(partida=k, tabela=tabela, motivo='linha que não é registro'))
+            parcial = 'linha que não é registro'
+            continue
+        v = x.get('partida')
+        if v is None or (isinstance(v, str) and not v.strip()):
+            if preenche:
+                # partida antiga sem o campo: a linha recebe o número do arquivo. Sem isso, o contrato de troca
+                # juntava todas essas partidas na partida 0 (rounds de jogos diferentes misturados, id_evento 0:r:o)
+                x['partida'] = k
+        else:
+            kk = ids.inteiro(v)
+            if kk is None:
+                exclusoes.append(dict(partida=k, tabela=tabela, motivo='partida ilegível; vale a do arquivo', valor=repr(v)[:20]))
+                x['partida'] = k
+            elif kk != k:
+                exclusoes.append(dict(partida=k, tabela=tabela, motivo='linha de outra partida no arquivo', valor=kk))
+                parcial = 'linha de outra partida no arquivo'
+                continue
+            else:
+                x['partida'] = kk
+        out.append(x)
+    return out, parcial
+
+
 def _deb(nome):
     """Junta o Debrief de todas as partidas (rp/deb_<k>.json) num conjunto só."""
     pd_ = config.pasta_dados()
@@ -163,25 +196,32 @@ def _deb(nome):
     chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)) + ((os.path.getmtime(fc) if os.path.exists(fc) else 0),)
     if _CACHE_DEB.get('k') != chave:
         tudo = {n: [] for n in DEB}
+        # o que cada arquivo trouxe, para o KAST não tomar fonte ausente por ausência comprovada; e o que ficou de fora
+        cobertura, exclusoes = {}, []
         for k, a in arqs:
             if not os.path.exists(a):
                 continue
             try:
                 d = json.load(open(a, encoding='utf-8'))
+                if not isinstance(d, dict):
+                    raise ValueError('arquivo sem tabelas')
             except (OSError, ValueError):
+                exclusoes.append(dict(partida=k, tabela='*', motivo='arquivo do Debrief ilegível'))
                 continue
             for n in DEB:
+                tem = n in d
                 v = d.get(n, [])
                 if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
-                    v = [dict(zip(v['c'], x)) for x in v.get('v') or [] if isinstance(x, list)]
+                    v = [dict(zip(v['c'], x)) if isinstance(x, list) else x for x in v.get('v') or []]
+                invalida = tem and not isinstance(v, list)
+                if invalida:
+                    exclusoes.append(dict(partida=k, tabela=n, motivo='tabela inválida'))
                 v = v if isinstance(v, list) else []
-                if n in ('kills_all', 'placar', 'nota_rounds'):
-                    # partida antiga sem o campo: a linha recebe o número do arquivo. Sem isso, o contrato de troca
-                    # juntava todas essas partidas na partida 0 (rounds de jogos diferentes misturados, id_evento 0:r:o)
-                    for x in v:
-                        if isinstance(x, dict) and x.get('partida') in (None, ''):
-                            x['partida'] = k
+                v, parcial = _normaliza_partida(v, k, n, exclusoes, preenche=n in ('kills_all', 'placar', 'nota_rounds'))
+                if n == 'kills_all':
+                    cobertura[k] = dict(kills='ausente' if not tem else ('invalida' if invalida else 'ok'), parcial=parcial)
                 tudo[n].extend(v)
+        tudo['exclusoes'] = exclusoes
         try:
             _agrupa_lineups(tudo['lineups'])
         except Exception:
@@ -259,7 +299,7 @@ def _dados(nome):
     pd_ = config.pasta_dados()
     if nome == 'partidas':
         return _partidas_kast(analisador.partidas())
-    if nome in DEB or nome == 'kast_rounds':
+    if nome in DEB or nome in ('kast_rounds', 'exclusoes'):
         return _deb(nome)
     m_ = re.match(r'rt_(\d+)_(\d+)$', nome)
     if m_:  # um round completo (Comparar rounds, A/B)

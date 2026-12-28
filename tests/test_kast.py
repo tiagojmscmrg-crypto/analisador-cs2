@@ -257,14 +257,15 @@ pl7 = [{c: v for c, v in p.items() if not c.startswith('kast')} for p in PLI]
 k7 = [K(1, 10.0, 'Caio', 'Eu'), dict(K(1, 12.0, 'Bia', 'Caio'), partida=1.5)]
 corrige_troca(k7, pl7)
 L7 = {x['nome']: x for x in corrige_kast(k7, [dict(partida=1, round=1, steamid=p['steamid'], nome=p['nome'], detalhe='') for p in pl7], pl7)}
-ok(k7[0]['troca_verificavel'] == 'trocada' and L7['Eu']['T'] is True and L7['Caio']['S'] is False and L7['Bia']['K'] is True,
-   'CR3. linha que o contrato agrupa na partida (1.5 → 1) também entra no K/S: a mesma morte vale para T e S', {n: (x['K'], x['S'], x['T']) for n, x in L7.items()})
+ok(k7[1]['troca_verificavel'] == 'invalida' and k7[1]['troca_motivos'] == ['partida ilegível'] and L7['Eu']['T'] is False
+   and L7['Caio']['S'] is True and L7['Bia']['K'] is False,
+   'CR3/E4.1. partida 1.5 é ilegível (sem truncar): fora do contrato e do KAST ao mesmo tempo', {n: (x['K'], x['S'], x['T']) for n, x in L7.items()})
 pl8 = [dict(p) for p in PL] + [dict(PL[0], nome='Z', steamid='76561190000000098', partida='x')]
 corrige_kast([], [], pl8)
 ok(pl8[-1]['kast'] is None and pl8[-1]['kast_estado'] == 'sem_dados', 'CR3. placar com partida que o contrato não lê: sem KAST', pl8[-1])
 with tempfile.TemporaryDirectory() as pasta:
     os.makedirs(os.path.join(pasta, 'rp'))
-    json.dump(dict(placar=[dict(p, partida='1.0') for p in PL], kills_all=[dict(x, partida='1.0') for x in ks], nota_rounds=ns),
+    json.dump(dict(placar=[dict(p, partida='1.0', eu=p['nome'] == 'A1') for p in PL], kills_all=[dict(x, partida='1.0') for x in ks], nota_rounds=ns),
               open(os.path.join(pasta, 'rp', 'deb_1.json'), 'w'))
     sp, sk = servido(pasta)
     servidor._CACHE_DEB.clear()
@@ -276,9 +277,9 @@ with tempfile.TemporaryDirectory() as pasta:
     finally:
         servidor.config.pasta_dados, servidor.analisador.partidas = pd0, pt0
         servidor._CACHE_DEB.clear()
-    ok(all(p['kast'] is None and p['kast_estado'] == 'sem_dados' for p in sp) and sk == [] and hp[0]['kast_rounds'] is None
-       and hp[0]['kast_estado'] == 'sem_dados' and hp[0]['kast_rounds_gravado'] == 1,
-       'CR2 1. servidor: partida "1.0" derruba o contrato de trocas; placar e histórico sem KAST (nunca a versão gravada)', (sp[0], hp[0]))
+    a1 = next(p for p in sp if p['nome'] == 'A1')
+    ok(a1['kast_v'] == 2 and a1['kast'] == 1 and len(sk) == len(ns) and hp[0]['kast_rounds'] == 1 and hp[0]['kast_rounds_gravado'] == 1,
+       'E4.1. servidor: partida "1.0" é a partida 1 (inteiro exato); placar e histórico com o KAST v2', (a1, hp[0]))
 
 # ---------------------------------------------------------------- 3. propriedade: T é o contrato, K/S são os eventos do round
 rnd = random.Random(4)
