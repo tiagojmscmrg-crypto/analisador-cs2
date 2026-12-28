@@ -58,6 +58,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             # identidade estável do evento: partida:round:posição no round (ordem estável por tempo, a mesma da regra)
             x['id_evento'] = ide[id(x)]
             x['vinga'] = x['vingada_por'] = None
+            x['vingada_sem_par'] = False
             if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
                 x['troca'] = x['trocado'] = False
                 continue
@@ -71,6 +72,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
             m['_x']['vinga'] = _rel(m['vinga'])
             m['_x']['vingada_por'] = _rel(m['vingada_por'])
+            m['_x']['vingada_sem_par'] = bool(m['vingada_sem_par'])   # assassino abatido na janela, mas pareado com outra morte
             vistos.add(id(m['_x']))
         for m in ms:  # duplicadas: ficam sem troca
             if id(m['_x']) not in vistos:

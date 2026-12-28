@@ -232,6 +232,15 @@ ok(meio['troca'] and meio['trocado'] and meio['vinga']['evento'] == '1:3:1' and 
 ok('indice' not in meio['vinga'] and meio['vinga']['proveniencia']['regra'] == 'estat.trocas.classifica', 'kills_all: relação sem índice interno, com proveniência')
 inv = next(x for x in ks if x['valida'] is False)
 ok(inv['vinga'] is None and inv['vingada_por'] is None and not inv['troca'], 'kills_all: linha inválida sem relação')
+ok(all(x['vingada_sem_par'] is False for x in ks), 'kills_all: vingada_sem_par gravado (False sem disputa)')
+# vingada sem par publicada por linha: B1 mata A1 (10,0) e A2 (11,0); o colega A3 abate B1 (12,0)
+pl2 = pl + [dict(partida=1, nome='A3', time='meu', steamid='76561190000000005')]
+ks2 = [dict(partida=1, r=4, t=10.0, a='B1', v='A1', valida=True), dict(partida=1, r=4, t=11.0, a='B1', v='A2', valida=True),
+       dict(partida=1, r=4, t=12.0, a='A3', v='B1', valida=True)]
+corrige_troca(ks2, pl2)
+ok([x['trocado'] for x in ks2] == [False, True, False] and [x['vingada_sem_par'] for x in ks2] == [True, False, False]
+   and ks2[0]['vingada_por'] is None and ks2[2]['vinga']['evento'] == '1:4:1',
+   'kills_all: vingada_sem_par publicada na morte não pareada (a mais recente leva o par)', [(x['trocado'], x['vingada_sem_par']) for x in ks2])
 
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)
