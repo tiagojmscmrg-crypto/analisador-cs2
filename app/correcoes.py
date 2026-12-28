@@ -24,9 +24,7 @@ from .estat import ids, kast as kast_e, trocas
 # Mesma gramática numérica da Central (synq._num) e do Replay (rpNum): números e textos decimais simples; booleanos,
 # texto vazio, hexadecimal, '1_0', 'nan' e 'inf' em texto não são números. Assim a regra de troca, o kills_all servido
 # e a Central leem o mesmo tempo e o mesmo round de cada linha (mesma ordem, mesmo id_evento).
-# ASCII estrito (P2 etapa 6): dígitos e espaços só ASCII — '٥' ou '\x1f5' não são números (antes o '\x1f5' casava e
-# float() lançava ValueError). O Replay (web/js/troca.js) usa exatamente esta gramática.
-_RE_NUM = re.compile(r'^[ \t\n\r\f\v]*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?[ \t\n\r\f\v]*$', re.ASCII)
+_RE_NUM = ids.RE_NUM   # gramática numérica única (estat.ids.RE_NUM: ASCII estrito)
 
 
 def numero(v):
@@ -350,7 +348,7 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
     registra uma morte ou um abate do jogador que a tabela não tem, ou quando o contrato não leu o round.
     `assist_replay(partida)`: opcional, devolve contadores_assist_replay da partida (só é chamado quando a nota não
     decide a assistência). `exclusoes`: lista opcional que recebe o que ficou fora, com o motivo. `parciais`: opcional,
-    os rounds parciais já calculados por cobertura_rounds (o servidor calcula uma vez para o KAST e para o fato).
+    o resultado de cobertura_rounds (o servidor calcula uma vez para o KAST e para o fato).
     Uma partida que falha não derruba as outras. Devolve as linhas por jogador-round (tabela kast_rounds)."""
     exc = exclusoes if exclusoes is not None else []
     por_k, eventos = {}, {}
@@ -376,7 +374,9 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
             if sem_round.get(k):
                 exc.append(dict(tabela='kills_all', partida=k, motivo='eliminação sem round legível', n=sem_round[k]))
                 cob['parcial'] = cob.get('parcial') or 'eliminação sem round legível'
-            pk = None if parciais is None else {r: m for (kk, r), m in parciais.items() if kk == k}
+            # as parciais já calculadas valem só para a partida que cobertura_rounds avaliou sem falha; nas outras o KAST
+            # calcula as próprias (nunca trata como completa uma partida que não foi avaliada)
+            pk = {r: m for (kk, r), m in parciais['rounds'].items() if kk == k} if parciais and k in parciais.get('calculadas', ()) else None
             ls, nv = _kast_partida(k, pl, por_k.get(k, []), {r: xs for (kk, r), xs in eventos.items() if kk == k}, cob, assist_replay, exc, pk)
         except Exception as e:   # falha numa partida não derruba as outras: ela fica sem KAST, com o motivo
             exc.append(dict(tabela='kast', partida=k, motivo=f'falha no cálculo ({type(e).__name__})'))
@@ -396,7 +396,8 @@ def cobertura_rounds(kills, nota_rounds, placar, cobertura=None):
     quando o contrato não leu alguma linha dele ou quando as notas registram mortes ou abates que os eventos distintos
     da tabela não explicam (_rounds_parciais); a partida inteira, quando o arquivo veio parcial (`cobertura`, do
     servidor) ou tem eliminação sem round legível. Sem notas não há prova de lacuna: a cobertura vale completa.
-    Devolve {'partidas': {k: motivo}, 'rounds': {(k, r): motivo}}. Lê kills_all já corrigido (corrige_troca)."""
+    Devolve {'partidas': {k: motivo}, 'rounds': {(k, r): motivo}, 'calculadas': {k}} ('calculadas': partidas cujos
+    rounds foram avaliados sem falha). Lê kills_all já corrigido (corrige_troca)."""
     por_k, ev_k, sem_round = {}, {}, {}
     for x in nota_rounds or []:
         if isinstance(x, dict) and rodada(dict(r=x.get('round'))) is not None and _partida(x) is not None:
@@ -407,18 +408,22 @@ def cobertura_rounds(kills, nota_rounds, placar, cobertura=None):
                 ev_k.setdefault(_partida(x), {}).setdefault(rodada(x), []).append(x)
             else:
                 sem_round[_partida(x)] = True
-    out = dict(partidas={}, rounds={})
-    for k in sorted(set(ev_k) | set(sem_round)):
+    out = dict(partidas={}, rounds={}, calculadas=set())
+    # todas as partidas que o KAST percorre (placar e notas), inclusive as de tabela de eliminações vazia
+    pks = {_partida(p) for p in placar if isinstance(p, dict) and _partida(p) is not None}
+    for k in sorted(set(ev_k) | set(sem_round) | pks | set(por_k)):
         c = (cobertura or {}).get(k) or {}
         if c.get('parcial') or sem_round.get(k):
             out['partidas'][k] = c.get('parcial') or 'eliminação sem round legível'
         pl = [p for p in placar if isinstance(p, dict) and _partida(p) == k]
         if not pl or not por_k.get(k):
+            out['calculadas'].add(k)   # sem notas (ou sem placar) não há prova de lacuna
             continue
         try:
             C = _contexto_notas(pl, por_k[k])
             for r, mot in _rounds_parciais(C['grupos'], ev_k.get(k, {}), C['jogador'], C['ev']).items():
                 out['rounds'][(k, r)] = mot
+            out['calculadas'].add(k)
         except Exception as e:   # uma partida que falha fica inteira com cobertura parcial (nunca completa sem prova)
             out['partidas'][k] = f'falha na leitura da cobertura ({type(e).__name__})'
     return out

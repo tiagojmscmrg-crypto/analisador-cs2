@@ -291,8 +291,7 @@ def _deb(nome):
             def _assist_replay(k):
                 f = os.path.join(pd_, 'rp', f'rp_{k}.json')
                 return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
-            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay, cobertura, exclusoes,
-                                               cob_r['rounds'] if cob_r else None)
+            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay, cobertura, exclusoes, cob_r)
         except Exception:
             # sem o cálculo (ou sem o contrato de trocas), o placar fica sem KAST (o gravado preservado ao lado), nunca a
             # versão gravada sem marca
