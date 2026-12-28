@@ -5,21 +5,49 @@
 // autoria da troca: colega_vivo, auto_vinganca_postuma, colega_ja_morto, incerta.
 (function () {
   const n1 = (v) => (+v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const nome = (v) => (typeof v === 'string' ? v.trim() : '');
+  // gramática e identidade iguais às do Python (correcoes.numero / tempo / rodada / identidade, estat.ids.norm): nada
+  // de coerção silenciosa — booleano, texto vazio, null, hexadecimal ou 'nan' não são número; None/''/booleano/NaN
+  // são identidade AUSENTE e um número finito é identidade legítima (0 → '0')
+  const RE_NUM = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+  const numero = (v) => {
+    if (v == null || typeof v === 'boolean') return null;
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    if (typeof v === 'string' && RE_NUM.test(v)) { const n = Number(v); return isFinite(n) ? n : null; }
+    return null;
+  };
+  const rodada = (v) => { const n = numero(v); return n != null && Number.isInteger(n) ? n : null; };
+  const reprPy = (v) => {   // repr(float) do Python para identidades numéricas não inteiras
+    const e = Math.floor(Math.log10(Math.abs(v)));
+    if (e < -4 || e >= 16) { const [m, x] = v.toExponential().split('e'); const sx = x.startsWith('-') ? '-' : '+'; return `${m}e${sx}${x.replace(/^[-+]/, '').padStart(2, '0')}`; }
+    return String(v);
+  };
+  const nome = (v) => {
+    if (v == null || typeof v === 'boolean') return '';
+    if (typeof v === 'number') return !isFinite(v) ? '' : Number.isInteger(v) ? BigInt(v).toString() : reprPy(v);
+    return String(v).normalize('NFC').trim();
+  };
   const TOL = 0.006;   // s: o mesmo TOL_T do servidor (lances com 3 casas, kills_all com 2)
   const quando = (dt) => (dt == null || !isFinite(+dt) ? '' : +dt === 0 ? ' no mesmo instante' : ` ${n1(dt)} s depois`);
+  const incerto = (m) => ({ status: 'ok', fato: { estado: 'incerto', motivos: [m] } });
 
-  /** Fato da morte (r, t, vítima, matador) da partida k no kills_all servido.
-   *  {status: 'loading' | 'ok', fato}; fora do registro: estado incerto com o motivo. */
+  /** Fato da morte (r, t, vítima, matador) da partida k no kills_all servido, com a MESMA regra de localização do
+   *  servidor (fato_troca._Indice.acha): instante válido até TOL, mesma vítima e, se dado, mesmo matador; mais de uma
+   *  linha compatível só se resolve quando as demais são repetição registrada ('duplicada').
+   *  {status: 'loading' | 'ok', fato, linha?}; fora do registro: estado incerto com o motivo. */
   function fatoMorte(k, r, t, vitima, matador) {
     const d = window.dash && dash.data('kills_all');
     if (!d || d.status === 'loading') return { status: 'loading', fato: null };
-    if (d.status !== 'ok' || !Array.isArray(d.data)) return { status: 'ok', fato: { estado: 'incerto', motivos: ['registro de eliminações indisponível'] } };
+    if (d.status !== 'ok' || !Array.isArray(d.data)) return incerto('registro de eliminações indisponível');
+    const kk = rodada(k), rr = rodada(r), tt = numero(t), vv = nome(vitima);
+    if (kk == null || rr == null) return incerto('partida ou round inválido');
+    if (tt == null) return incerto('instante do evento inválido ou ausente');
+    if (!vv) return incerto('vítima ausente no evento');
     // demo profissional, exemplo ou partida sem Debrief: o servidor não tem o registro de eliminações dela
-    if (!d.data.some((x) => x && String(x.partida) === String(k))) return { status: 'ok', fato: { estado: 'incerto', motivos: ['esta partida não tem o registro de eliminações analisado (demo profissional, exemplo ou partida sem Debrief)'] } };
-    const c = d.data.filter((x) => x && String(x.partida) === String(k) && +x.r === +r && nome(x.v) === nome(vitima) &&
-      (matador == null || nome(x.a) === nome(matador)) && x.t !== '' && x.t != null && isFinite(+x.t) && Math.abs(+x.t - +t) <= TOL);
-    if (c.length !== 1 || !c[0].troca_fato) return { status: 'ok', fato: { estado: 'incerto', motivos: [c.length > 1 ? 'mais de uma eliminação compatível no registro' : 'eliminação não localizada no registro de eliminações'] } };
+    if (!d.data.some((x) => x && rodada(x.partida) === kk)) return incerto('esta partida não tem o registro de eliminações analisado (demo profissional, exemplo ou partida sem Debrief)');
+    let c = d.data.filter((x) => x && rodada(x.partida) === kk && rodada(x.r) === rr && nome(x.v) === vv &&
+      (matador === undefined || nome(x.a) === nome(matador)) && numero(x.t) != null && Math.abs(numero(x.t) - tt) <= TOL);
+    if (c.length > 1) { const u = c.filter((x) => x.troca_verificavel !== 'duplicada'); if (u.length === 1) c = u; }
+    if (c.length !== 1 || !c[0].troca_fato) return incerto(c.length > 1 ? 'mais de uma eliminação compatível no registro' : 'eliminação não localizada no registro de eliminações');
     return { status: 'ok', fato: c[0].troca_fato, linha: c[0] };
   }
 
@@ -46,7 +74,10 @@
       }
       case 'nao_houve': return `Sem troca: ninguém do ${vEu ? 'seu time' : 'time de ' + V} eliminou ${M} nos 5 s seguintes.`;
       case 'nao_aplicavel': return `Troca não se aplica: ${(f.motivos || []).join('; ') || 'eliminação fora da regra de troca'}.`;
-      default: return `Troca desconhecida: ${(f.motivos || []).join('; ') || 'a fonte não registra o bastante para afirmar'}.${est}`;
+      default: {
+        const rp = f.resposta ? ` ${quem(f.resposta.por, 'Alguém do time')} eliminou ${M}${quando(f.resposta.dt)}, mas não dá para afirmar a qual morte a troca foi contada.` : '';
+        return `Troca desconhecida: ${(f.motivos || []).join('; ') || 'a fonte não registra o bastante para afirmar'}.${rp}${est}`;
+      }
     }
   }
 
@@ -71,7 +102,7 @@
   function euDe(k) {
     const d = window.dash && dash.data('placar');
     if (!d || d.status !== 'ok' || !Array.isArray(d.data)) return null;
-    const p = d.data.filter((x) => x && String(x.partida) === String(k) && String(x.eu).toLowerCase() === 'true');
+    const p = d.data.filter((x) => x && rodada(x.partida) === rodada(k) && (x.eu === true || String(x.eu).toLowerCase() === 'true'));
     return p.length === 1 ? p[0].nome : null;
   }
   /** Frase do fato de um lance/decisão do Debrief (a morte de quem perdeu o duelo). */
@@ -102,5 +133,5 @@
     return 'troca desconhecida';
   }
 
-  window.csTroca = { fatoMorte, frase, fraseLance, resumoLance, textoCausa, rotulo, estado, houve, semTroca, apoio, euDe };
+  window.csTroca = { gramatica: { numero, rodada, nome }, fatoMorte, frase, fraseLance, resumoLance, textoCausa, rotulo, estado, houve, semTroca, apoio, euDe };
 })();
