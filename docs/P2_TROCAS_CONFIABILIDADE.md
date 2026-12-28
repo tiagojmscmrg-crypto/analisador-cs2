@@ -56,11 +56,48 @@ Por isso a marca histórica só muda em entradas que a fonte não sustenta, e ne
 
 Regras: frase tática só pela camada verificável (`troca_estado`); "sem troca" só com `nao_houve`; vingada sem par, desconhecida e não se aplica nunca entram como falta de troca; as póstumas (`auto_vinganca_postuma`, `colega_ja_morto`) contam como troca no placar e nunca como apoio de colega; a autoria incerta é dita como tal. Eliminação de uma tabela que não se localiza no `kills_all` (tempo até 0,006 s, mesma vítima e matador) fica `incerto`. Sem o contrato, todas essas tabelas ficam com a troca desconhecida (nunca o valor gravado sem marca).
 
+## Cobertura da fonte, compartilhada (etapa 6)
+
+`correcoes.cobertura_rounds` é a cobertura que o KAST já usava, agora exposta a todos. Ela aponta a lacuna, mas não decide o que muda: isso fica com `estat.trocas.na_cobertura`. Todos os consumidores leem as duas por `fato_troca.prepara`: servidor, Central e, na migração tática, o IGL.
+
+**Quando o round fica parcial:**
+- o contrato não leu alguma linha do round; ou
+- as notas registram mortes ou abates que os eventos distintos da tabela não explicam. A atribuição é conjunta (`_atribuicao_conjunta`): um evento serve a no máximo um abate e uma morte, nunca do mesmo jogador.
+
+Sem notas, não há prova de lacuna.
+
+**Com lacuna comprovada:**
+- **Trocada e sem troca** viram desconhecidas. Uma eliminação ausente pode criar a troca ou tomar o par, porque a morte mais recente leva o par. A resposta comprovada ao assassino continua em `troca_fato.resposta`.
+- **Ficam como estão:** vingada sem par, não se aplica, fora do round, duplicada e inválida.
+- **Trade kill comprovada:** continua comprovada, mas a morte vingada e a autoria deixam de ser identificadas.
+- **Abate sem troca:** deixa de ser comprovado.
+
+**Trade kill com a morte vingada não identificável** (por exemplo, duas mortes no mesmo instante): `vinga_fato.estado` é `houve`, `identificada` é False e não se escolhe vítima.
+
+**Localização de uma eliminação:** a regra é a mesma no servidor (`fato_troca._Indice.acha`) e no Replay (`web/js/troca.js`):
+- mesma gramática numérica e de identidade;
+- tolerância de 0,006 s;
+- quando há mais de uma linha compatível, só se resolve se as demais forem repetição registrada (`duplicada`).
+
+Os termos que as telas usam estão em `docs/P2_TROCAS_TERMOS.md`.
+
 ## Pendências obrigatórias para o fechamento da P2
 
 1. **IGL: migrar as interpretações táticas para a camada verificável.** O IGL (`igl/rounds.mortes_round`, `igl/analise.trades`) pode manter por enquanto as marcas históricas nos totais. Antes de fechar a P2, toda leitura tática que ele fizer (apoio, resposta, trade kill como evidência) deve passar a ler `troca_verificavel` e as relações verificáveis do contrato.
 2. **Equipe desconhecida na origem (`app/motor/extras.py`).** Ao montar o placar, o motor grava `inimigo` para qualquer jogador cuja equipe não coincide com a do dono, inclusive quando a equipe é desconhecida. Na leitura, a equipe desconhecida já não vira adversário (`estat.ids.equipe`), mas a origem ainda deve gravar a equipe desconhecida como tal.
 3. **KAST (etapa 4):** feito. O componente T lê o contrato (`troca_verificavel`), sem regra própria (ver `docs/P2_KAST.md`).
 4. **Leituras sem a normalização de partida do servidor.** Leem `rp/deb_<k>.json` ou `rp/rp_<k>.json` direto, sem `servidor._normaliza_partida` (linha de outra partida não é excluída; partida ilegível não é registrada): `app/igl/rounds.py` (`partida`), `app/igl/snapshot.py`, `app/igl/funcoes.py`, `app/igl/replaydata.py`, `app/estudo.py` (leituras de `rp_<k>.json` em `_tiros`, `_rp`, `round_detalhe` e `trilhas_pro`) e a Central (`synq._canonico`: a partida ausente vale a do arquivo, mas a linha de outra partida não é excluída). Serão adaptadas quando cada módulo for migrado; as telas migradas na etapa 5 leem só pelo servidor.
-5. **Nome de jogador fixo no código (`web/js/onda11.js`, variável legada sem uso, e `web/js/onda17.js`).** Pré-existente. A variável ficou sem uso na etapa 5; a remoção fica para quando for autorizada, porque o diff levaria o nome ao pacote de revisão.
+5. **Remoção segura da variável legada com nome fixo (`web/js/onda11.js`, sem uso desde a etapa 5; `web/js/onda17.js`).** Pré-existente. A remoção será feita sem expor o nome nos pacotes (por exemplo, sem a linha antiga como contexto nem como remoção visível no diff entregue).
+6. **Validação no Windows/WebView2 e CI remota.** Seguem obrigatórias e não foram disparadas.
+7. **Textos do IGL.** O IGL ainda usa a frase "vingaram um colega" no estudo de trades (`igl/analise.py`). Será harmonizado junto com a migração tática (item 1).
 
+## Limite registrado: momentos do Coach que o motor antigo não gravou
+
+A leitura corrige o texto dos momentos gravados, mas não cria momentos. O motor só gravava "Trade do colega" e "Sozinho" pela regra própria dele e com outros critérios: chance do time, primeira morte, kill recente. A chance e o resto do contexto só existem na reanálise da demo.
+
+Medição nos dados reais (`coach_limite.json`):
+- as 33 trade kills suas têm momento de troca;
+- das 128 mortes suas sem troca comprovada e longe do time, 63 têm "Sozinho", 23 têm outro momento (abertura, entrada, troca favorável, bolso) e 42 não têm momento nenhum;
+- nenhuma morte ficou sem "Sozinho" por causa da regra antiga de troca.
+
+Para criar esses momentos é preciso reanalisar as demos.
