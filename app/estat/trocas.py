@@ -457,10 +457,20 @@ def verificavel(cl, janela=JANELA_PADRAO, contexto=None):
     if completo:
         return [_resultado(i, cl, res, dims) for i in range(len(cl))]
     out = []
-    for i, d in enumerate(cl):
-        mot = sorted({mo for mo, _o, _a, _l in dims} | ({'ordem não comprovada'} if _grupos_mesmo_tempo(cl, [_exato(m.get('t')) for m in cl]) else set()))
-        out.append(dict(estado='nao_aplicavel' if d['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'indeterminado', estatistico=_estado_estatistico(d),
-                        motivos=mot, troca_kill='indeterminada' if d['tipo'] in ('inimigo', 'desconhecido') else None, vinga=None, vingada_por=None, sem_par=None))
+    for i in range(len(cl)):
+        sub = _vizinhanca(base, i, janela)
+        sb = [dict(m) for m in sub]
+        dims_i = _dimensoes(sb, contexto, janela)
+        res_i, ok = _mundos(sb, janela, dims_i)
+        if ok:
+            out.append(_resultado(i, cl, res_i, dims_i))
+        else:
+            d = cl[i]
+            out.append(dict(estado='nao_aplicavel' if d['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'indeterminado',
+                            estatistico=_estado_estatistico(d), motivos=sorted({mo for mo, _o, _a, _l in dims_i} | {'ordem não comprovada'}
+                                                                               if _grupos_mesmo_tempo(sb, [_exato(m.get('t')) for m in sb]) else
+                                                                               {mo for mo, _o, _a, _l in dims_i}),
+                            troca_kill='indeterminada' if d['tipo'] in ('inimigo', 'desconhecido') else None, vinga=None, vingada_por=None, sem_par=None))
     return out
 
 

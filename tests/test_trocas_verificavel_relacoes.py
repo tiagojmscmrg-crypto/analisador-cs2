@@ -102,6 +102,14 @@ ok(ks[0]['troca_verificavel'] == 'indeterminado' and ks[1]['troca_kill_verificav
 ks = run([K(10.0, 'Y', 'A1'), K(12.0, 'A2', 'Y')])
 ok(ks[0]['troca_verificavel'] == 'indeterminado' and ks[0]['troca_motivos'] == ['equipe desconhecida'],
    'CR 1. jogador fora do placar (equipe desconhecida) mata e é abatido: indeterminado', ks[0]['troca_motivos'])
+# CR 3.2 — 2. acima do limite de mundos, só o que a vizinhança alcança fica indeterminado
+pll = PL + [dict(partida=1, nome=f'D{n}', steamid=f'765611900000002{n:02d}', time='meu') for n in range(4)]
+kl = [K(5.0, 'B', 'A1'), K(7.0, 'A2', 'B'), K(20.0, 'C', 'A2'), K(40.0, 'A3', 'C')] + [K(90.0 + n, '', f'D{n}') for n in range(4)]
+corrige_troca(kl, pll)
+ok([x['troca_verificavel'] for x in kl[:4]] == ['trocada', 'nao_trocada', 'nao_trocada', 'nao_trocada']
+   and kl[1]['troca_kill_verificavel'] == 'comprovada' and kl[3]['troca_kill_verificavel'] is None
+   and all(x['troca_verificavel'] == 'indeterminado' for x in kl[4:]),
+   'CR 2. quatro matadores ausentes longe: eventos limpos continuam comprovados', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kl])
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 
