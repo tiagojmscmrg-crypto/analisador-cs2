@@ -384,6 +384,57 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
     return linhas
 
 
+def _eventos_do_round_do_jogo(ev_k, r):
+    """Eventos que o jogo conta no round r — o round das notas (total_rounds_played + 1 no momento do evento). O evento
+    depois do fim de um round já é do round seguinte do jogo: o gravado no round r com t < 0 (pós-round do anterior) é
+    do r; o marcado pos_round no r-1 sem t negativo também. Repetição ('duplicada') é o mesmo evento e não conta."""
+    def pos(x):
+        t = tempo(x)
+        return logico(x.get('pos_round')) is True and not (t is not None and t < 0)
+    xs = [x for x in ev_k.get(r, []) if isinstance(x, dict) and not pos(x)]
+    xs += [x for x in ev_k.get(r - 1, []) if isinstance(x, dict) and pos(x)]
+    return [x for x in xs if x.get('troca_verificavel') != 'duplicada']
+
+
+def _notas_cobertas(jogs, eventos):
+    """As mortes e os abates que as notas do round registram cabem nos eventos da tabela? `jogs`: [(jogador, notas)];
+    `eventos`: os do round do jogo, já resolvidos (ev). Cada evento DISTINTO serve a uma só contagem de abate (a de um
+    matador possível) e a uma só morte (a de uma vítima possível): matador ou vítima ausente pode ser qualquer um, mas
+    não dois ao mesmo tempo. Abate na nota é de adversário (motor/extras): morte pelo mundo, suicídio e team kill não
+    servem. Morte na nota é qualquer morte. Uma atribuição completa (emparelhamento) prova que a tabela pode explicar
+    as notas; se não existe, falta evento na tabela."""
+    def pode(e, q, j):
+        if e[f'amb_{q}']:
+            return j['chave_ambigua'] is not None and e[q] == j['chave_ambigua']
+        return e[q] == j['id'] or (e[q] == '' and not (q == 'a' and e['mundo'] is True))
+
+    def adv_possivel(e, j):   # a vítima pode ser adversária de j (nem ele, nem colega conhecido)
+        if pode(e, 'v', j) and not (e['v'] == '' or e['amb_v']):
+            return False
+        return not (j['equipe'] is not None and not e['amb_v'] and e['v'] != '' and e['tv'] == j['equipe'])
+    abates, mortes = [], []
+    for j, ns in jogs:
+        k = max([int(numero(m.get('kills')) or 0) for m in ns] + [0])
+        abates += [j] * max(k, 0)
+        if any(logico(m.get('morreu')) is True for m in ns):
+            mortes.append(j)
+
+    def emparelha(vagas, compat):
+        dono = [None] * len(eventos)
+
+        def tenta(i, visto):
+            for e in range(len(eventos)):
+                if e not in visto and compat(eventos[e], vagas[i]):
+                    visto.add(e)
+                    if dono[e] is None or tenta(dono[e], visto):
+                        dono[e] = i
+                        return True
+            return False
+        return all(tenta(i, set()) for i in range(len(vagas)))
+    return (emparelha(abates, lambda e, j: e['mundo'] is not True and not (e['a'] != '' and e['a'] == e['v']) and pode(e, 'a', j) and adv_possivel(e, j))
+            and emparelha(mortes, lambda e, j: pode(e, 'v', j)))
+
+
 def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
     """KAST de uma partida: (linhas por jogador-round, [(linha do placar, campos novos)])."""
     cob = cob or dict(kills='ausente')
@@ -422,19 +473,16 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
         return dict(id=(sid or 'nome:' + nm) if amb else chave((p_ or n).get('nome')),
                     equipe=ids.equipe((p_ or n).get('time')) if amb else el['time'].get(nm), chave_ambigua='nome:' + nm if amb else None)
 
-    # cobertura de cada ROUND (vale para todos os jogadores dele): parcial se o contrato não leu alguma linha, ou se a
-    # nota de QUALQUER jogador registra uma morte ou um abate dele que a tabela não tem
+    # cobertura de cada ROUND (vale para todos os jogadores dele): parcial se o contrato não leu alguma linha, ou se as
+    # mortes e os abates que as notas registram não cabem nos eventos DISTINTOS da tabela (ver _notas_cobertas)
     parciais = set()
+    por_r = {}
     for (r, ident), ns in grupos.items():
-        todos = [x for x in ev_k.get(r, []) if isinstance(x, dict)]
-        if any(x.get('troca_verificavel') == 'invalida' for x in todos):
+        por_r.setdefault(r, []).append((ident, ns))
+    for r, gs in por_r.items():
+        if any(isinstance(x, dict) and x.get('troca_verificavel') == 'invalida' for x in ev_k.get(r, [])):
             parciais.add(r)
-            continue
-        j = jogador(ident, ns[0])
-        E = [ev(x) for x in todos]
-        pode_v = any(e['v'] == j['id'] or (not e['amb_v'] and e['v'] == '') or (e['amb_v'] and e['v'] == j['chave_ambigua']) for e in E)
-        pode_a = any(e['a'] == j['id'] or (not e['amb_a'] and e['a'] == '') or (e['amb_a'] and e['a'] == j['chave_ambigua']) for e in E)
-        if any((logico(m.get('morreu')) is True and not pode_v) or ((numero(m.get('kills')) or 0) > 0 and not pode_a) for m in ns):
+        elif not _notas_cobertas([(jogador(i, ns[0]), ns) for i, ns in gs], [ev(x) for x in _eventos_do_round_do_jogo(ev_k, r)]):
             parciais.add(r)
     replay = None
     por_jog = {}

@@ -243,5 +243,46 @@ for p in sn['partidas']:
     for pi in p['pilares']:
         ok(all(i['k'] != 'kast' or i['nota'] is None for i in pi['itens']) or pi['k'] != 'posicao', '5. o pilar não usa o KAST estimado')
 
+# ---------------------------------------------------------------- 6. etapa 5 (preparatória): contagens da nota contra eventos distintos
+# A cobertura do round exige um evento DISTINTO e compatível para cada abate e cada morte que as notas registram (um
+# evento serve a um só jogador; duplicata, morte pelo mundo e team kill não contam como abate de adversário).
+def cob(ks, ajusta, rounds=(1,)):
+    pl_ = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=len(rounds))
+    ns_ = F.notas(pl_, rounds)
+    for n in ns_:
+        ajusta(n)
+    kr_, = servido([dict(k=1, deb=dict(placar=pl_, nota_rounds=ns_, kills_all=ks))], 'kast_rounds')
+    return {(x['nome'], x['r']): x for x in kr_}
+
+
+L = cob([K(1, 5.0, 'Eu', 'B1')], lambda n: n.update(kills=2) if n['nome'] == 'Eu' else None)
+ok(L[('Eu', 1)]['cobertura'] == 'parcial' and L[('Eu', 1)]['K'] is True and L[('Eu', 1)]['kast'] is True,
+   'E5.0 dois abates na nota e um só evento: cobertura parcial (o abate gravado continua valendo)', L[('Eu', 1)])
+ok(L[('A2', 1)]['cobertura'] == 'parcial' and L[('A2', 1)]['S'] is None, 'E5.0 ... e vale para o round inteiro: sobrevivência de A2 não afirmada', L[('A2', 1)])
+L = cob([K(1, 5.0, 'Eu', 'B1'), K(1, 5.0, 'Eu', 'B1')], lambda n: n.update(kills=2) if n['nome'] == 'Eu' else None)
+ok(L[('Eu', 1)]['cobertura'] == 'parcial', 'E5.0 dois abates na nota e o evento duplicado: cobertura parcial', L[('Eu', 1)])
+L = cob([K(1, 5.0, 'Eu', 'B1'), K(1, 7.0, 'Eu', 'B2')], lambda n: n.update(kills=2) if n['nome'] == 'Eu' else n.update(morreu=n['nome'] in ('B1', 'B2')))
+ok(all(x['cobertura'] == 'completa' for x in L.values()) and L[('A2', 1)]['S'] is True,
+   'E5.0 dois abates distintos e compatíveis (e as duas mortes): cobertura completa', {k: x['cobertura'] for k, x in L.items()})
+L = cob([K(1, 5.0, '', 'B1', arma='world')], lambda n: n.update(kills=1) if n['nome'] == 'A2' else None)
+ok(L[('A2', 1)]['cobertura'] == 'parcial', 'E5.0 morte pelo mundo não satisfaz o abate de um jogador', L[('A2', 1)])
+L = cob([K(1, 5.0, 'Eu', 'A2')], lambda n: n.update(kills=1) if n['nome'] == 'Eu' else None)
+ok(L[('Eu', 1)]['cobertura'] == 'parcial', 'E5.0 team kill não satisfaz o abate de adversário que a nota conta', L[('Eu', 1)])
+L = cob([K(1, 5.0, '', 'B1')], lambda n: n.update(kills=1) if n['nome'] in ('Eu', 'A2') else None)
+ok(L[('Eu', 1)]['cobertura'] == 'parcial', 'E5.0 um só evento de matador desconhecido não satisfaz a contagem de dois jogadores', L[('Eu', 1)])
+L = cob([K(1, 5.0, '', 'B1')], lambda n: n.update(kills=1) if n['nome'] == 'A2' else None)
+ok(L[('A2', 1)]['cobertura'] == 'completa' and L[('A2', 1)]['K'] is None,
+   'E5.0 matador desconhecido satisfaz a contagem de UM jogador (cobertura completa, K segue desconhecido)', L[('A2', 1)])
+L = cob([K(1, 5.0, '', '')], lambda n: n.update(morreu=n['nome'] in ('A2', 'B1')))
+ok(L[('A2', 1)]['cobertura'] == 'parcial', 'E5.0 uma só morte de vítima ausente não satisfaz a morte de dois jogadores', L[('A2', 1)])
+# pós-round: o jogo conta o evento depois do fim do round 1 no round 2 (gravado no 2 com t < 0)
+pos = [K(2, -3.0, 'Eu', 'B1', valida=False), K(2, 10.0, 'B2', 'A2')]
+L = cob(pos, lambda n: n.update(kills=1 if (n['nome'], n['round']) == ('Eu', 2) else 0, morreu=(n['nome'], n['round']) in (('B1', 2), ('A2', 2))), rounds=(1, 2))
+ok(all(x['cobertura'] == 'completa' for x in L.values()) and L[('Eu', 2)]['K'] is False and L[('B1', 1)]['S'] is True,
+   'E5.0 pós-round: o abate gravado no round 2 com t < 0 satisfaz a nota do round 2 do jogo, sem virar K do round 2 nem morte do 1',
+   {k: (x['cobertura'], x['K'], x['S']) for k, x in L.items()})
+L = cob(pos, lambda n: n.update(kills=1 if (n['nome'], n['round']) == ('Eu', 1) else 0), rounds=(1, 2))
+ok(L[('Eu', 1)]['cobertura'] == 'parcial', 'E5.0 pós-round: a nota do round 1 não é satisfeita pelo evento contado no round 2 do jogo', L[('Eu', 1)])
+
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)
