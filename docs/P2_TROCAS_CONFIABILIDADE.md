@@ -26,6 +26,7 @@ Este documento registra o contrato de trocas da P2 (etapas 3, 3.1, 3.2 e a prepa
 
 - **Identidade ausente:** os candidatos são os jogadores do elenco e toda identidade observada nos eventos do round, inclusive a de quem está fora do placar. A equipe dela não é presumida: sem equipe reconhecida, fica aberta (as duas opções nos mundos).
 - **Tempo inválido:** na camada histórica, o tempo inválido vale 0 e a linha que repete matador e vítima de uma eliminação no instante 0 é descartada como repetição (compatibilidade). Na camada verificável, esse 0 artificial não prova que é o mesmo evento: a linha é avaliada (`classifica(..., tempo_marcado=True)`), e as duas mortes da mesma vítima ficam indeterminadas (`morte duplicada`, `tempo inválido`). A repetição com o mesmo tempo válido continua `duplicada`.
+- **Partida da linha (etapa 4.1):** gramática única de inteiro exato (`estat.ids.partida`); linha com partida ilegível fica `invalida` (motivo `partida ilegível`), e um round que falha na leitura fica sem troca, com o motivo, sem derrubar os demais.
 - **Acima do limite de mundos:** a avaliação por vizinhança só afirma o que vale em todo mundo. `troca_kill_verificavel` None é uma afirmação (o abate comprovadamente não é troca) e o oráculo dos testes a confere.
 
 ## Leitura única da fonte e efeito na camada histórica
