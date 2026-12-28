@@ -175,7 +175,7 @@ def _deb(nome):
                 if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
                     v = [dict(zip(v['c'], x)) for x in v.get('v') or [] if isinstance(x, list)]
                 v = v if isinstance(v, list) else []
-                if n in ('kills_all', 'placar'):
+                if n in ('kills_all', 'placar', 'nota_rounds'):
                     # partida antiga sem o campo: a linha recebe o número do arquivo. Sem isso, o contrato de troca
                     # juntava todas essas partidas na partida 0 (rounds de jogos diferentes misturados, id_evento 0:r:o)
                     for x in v:
@@ -209,7 +209,12 @@ def _deb(nome):
                 return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
             tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay)
         except Exception:
-            pass
+            # sem o cálculo, o placar fica sem KAST (o gravado preservado ao lado), nunca a versão gravada sem marca
+            for p in tudo['placar']:
+                if isinstance(p, dict):
+                    if 'kast_gravado' not in p:
+                        p['kast_gravado'], p['kast_pct_gravado'] = p.get('kast'), p.get('kast_pct')
+                    p.update(kast=None, kast_pct=None, kast_v=None, kast_estado='sem_dados')
         try:
             from .correcoes import corrige_compras
             corrige_compras(tudo['rounds_deb'], tudo['economia'], cfg['economia'] if cfg else None, tudo['eco_jog'], tudo['placar'])

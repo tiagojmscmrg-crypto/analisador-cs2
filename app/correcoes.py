@@ -278,6 +278,11 @@ def contadores_assist_replay(tabelas):
     return out
 
 
+def _partida(x):
+    n = numero(x.get('partida', 0))
+    return int(n) if n is not None and math.isfinite(n) and n.is_integer() else None
+
+
 def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
     """KAST pela definição única (estat.kast, versão 2), calculado na leitura a partir do contrato de trocas
     (kills_all depois de corrige_troca) e da presença e das assistências de nota_rounds. Não precisa de reanálise.
@@ -289,19 +294,19 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
     `assist_replay(partida)`: opcional, devolve contadores_assist_replay da partida (só é chamado quando a nota não
     decide a assistência). Devolve as linhas por jogador-round (tabela kast_rounds)."""
     por_k = {}
-    for x in nota_rounds or []:
-        if rodada(dict(r=x.get('round'))) is None:
+    for x in nota_rounds or []:   # linha sem round ou partida legível: fora (não pertence a round nenhum)
+        if rodada(dict(r=x.get('round'))) is None or _partida(x) is None:
             continue
-        por_k.setdefault(int(x.get('partida', 0)), []).append(x)
+        por_k.setdefault(_partida(x), []).append(x)
     eventos = {}
     for x in kills:
         r = rodada(x)
-        if r is not None:
-            eventos.setdefault((int(x.get('partida', 0)), r), []).append(x)
+        if r is not None and _partida(x) is not None:
+            eventos.setdefault((_partida(x), r), []).append(x)
     linhas, novos = [], []
-    for k in sorted({int(p.get('partida', 0)) for p in placar} | set(por_k)):
-        el = ids.elenco(placar, k)
-        pl = [p for p in placar if int(p.get('partida', k)) == k]
+    for k in sorted({_partida(p) for p in placar if _partida(p) is not None} | set(por_k)):
+        pl = [p for p in placar if _partida(p) == k]
+        el = ids.elenco(pl)
         notas_k = por_k.get(k, [])
 
         def chave(nome):

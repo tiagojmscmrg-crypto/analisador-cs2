@@ -195,6 +195,50 @@ ok((hp[0]['kast_rounds'], hp[0]['kast_pct'], hp[0]['kast_rounds_min'], hp[0]['ka
    'CR 3. histórico: indeterminado fora das médias (faixa em min/max), gravado preservado', hp[0])
 ok((hp[1]['kast_rounds'], hp[1]['kast_pct'], hp[1]['kast_estado'], hp[1]['kast_rounds_gravado']) == (None, None, 'sem_dados', 2),
    'CR 3. histórico: partida sem KAST v2 fica sem KAST (nunca a versão gravada)', hp[1])
+# CR 4. linha malformada não derruba o cálculo: a linha sem partida legível fica fora
+pl4 = [dict(p) for p in PL]
+corrige_troca(ks, pl4)
+L4 = corrige_kast(ks, ns + [dict(N(1, 'A1'), partida=None), dict(N(1, 'A1'), partida='x')], pl4)
+ok(len(L4) == len(ns) and pl4[0]['kast_v'] == 2, 'CR 4. nota com partida ilegível: ignorada, sem derrubar o KAST', (len(L4), pl4[0].get('kast_v')))
+
+# CR 4. no servidor: com o cálculo, o placar servido é o v2 e há kast_rounds; se o cálculo falhar, o placar fica sem KAST
+#       (gravado preservado), nunca a versão gravada sem marca
+import json  # noqa: E402
+import os  # noqa: E402
+import tempfile  # noqa: E402
+from app import correcoes  # noqa: E402
+
+
+def servido(pasta):
+    servidor._CACHE_DEB.clear()
+    pd0, pt0 = servidor.config.pasta_dados, servidor.analisador.partidas
+    servidor.config.pasta_dados = lambda: pasta
+    servidor.analisador.partidas = lambda: [dict(partida=1)]
+    try:
+        return servidor._deb('placar'), servidor._deb('kast_rounds')
+    finally:
+        servidor.config.pasta_dados, servidor.analisador.partidas = pd0, pt0
+        servidor._CACHE_DEB.clear()
+
+
+with tempfile.TemporaryDirectory() as pasta:
+    os.makedirs(os.path.join(pasta, 'rp'))
+    pl_s = [{k: v for k, v in p.items() if k != 'partida'} for p in PL]   # partida antiga sem o campo: vem do arquivo
+    json.dump(dict(placar=pl_s, kills_all=[{k: v for k, v in x.items() if k != 'partida'} for x in ks],
+                   nota_rounds=[{k: v for k, v in n.items() if k != 'partida'} for n in ns]), open(os.path.join(pasta, 'rp', 'deb_1.json'), 'w'))
+    sp, sk = servido(pasta)
+    a1 = next(p for p in sp if p['nome'] == 'A1')
+    ok(a1['kast_v'] == 2 and a1['kast'] == 1 and a1['kast_gravado'] == 9 and len(sk) == len(ns),
+       'CR 4. servidor: placar v2 (gravado ao lado) e kast_rounds servidos, também sem o campo partida', (a1.get('kast_v'), a1.get('kast'), len(sk)))
+    orig = correcoes.corrige_kast
+    correcoes.corrige_kast = lambda *a, **k: (_ for _ in ()).throw(TypeError('falha simulada'))
+    try:
+        sp, sk = servido(pasta)
+    finally:
+        correcoes.corrige_kast = orig
+    ok(all(p['kast'] is None and p['kast_pct'] is None and p['kast_estado'] == 'sem_dados' and p['kast_gravado'] == 9 for p in sp) and sk == [],
+       'CR 4. servidor: falha no cálculo deixa o placar sem KAST (gravado preservado), nunca a v1 sem marca', sp[0])
+
 # ---------------------------------------------------------------- 3. propriedade: T é o contrato, K/S são os eventos do round
 rnd = random.Random(4)
 pl = [dict(partida=1, nome=n, steamid=f'765611900000{i:05d}', time='meu' if n[0] == 'a' else 'inimigo') for i, n in enumerate(
