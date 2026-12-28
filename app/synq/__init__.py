@@ -32,7 +32,6 @@ Precisão e relógio
 Exemplos e demos profissionais nunca entram nas somas pessoais.
 """
 import os
-import re
 from math import isclose
 
 from .. import fato_troca as _ft
@@ -191,7 +190,7 @@ def _bool(v):
     return None
 
 
-_RE_NUM = re.compile(r'^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$')
+_RE_NUM = _ids.RE_NUM   # gramática numérica única (estat.ids.RE_NUM: ASCII estrito)
 
 
 def _num(v):
@@ -202,7 +201,10 @@ def _num(v):
     if isinstance(v, (int, float)):
         return float(v)
     if isinstance(v, str) and _RE_NUM.match(v):
-        return float(v)
+        try:
+            return float(v)
+        except ValueError:
+            return None
     return None
 
 
@@ -412,10 +414,18 @@ def _canonico(T, k=None):
             parcial = parcial or 'linha de outra partida no arquivo'   # fica de fora, como no servidor
             continue
         ks.append(dict(x, partida=p))   # round e tempo crus: o contrato os lê
-    pl = [dict(p, partida=k0 if p.get('partida') in (None, '') else p.get('partida')) for p in _tab(T.get('placar'))]
+    def norm(linhas):   # a mesma regra de servidor._normaliza_partida: ausente ou ilegível → a do arquivo; outra → fora
+        out = []
+        for y in linhas:
+            q = _ids.inteiro(y.get('partida')) if y.get('partida') not in (None, '') else None
+            if q is not None and k is not None and q != k0:
+                continue
+            out.append(dict(y, partida=q if q is not None else k0))
+        return out
+    pl = norm(_linhas(T.get('placar')))
     corrige_troca(ks, pl, JANELA_ESTATISTICA)
     # cobertura do round pelas notas (a mesma regra do KAST e do servidor): lacuna comprovada tira a certeza da troca
-    notas = [dict(n, partida=k0 if n.get('partida') in (None, '') else n.get('partida')) for n in _linhas(T.get('nota_rounds'))]
+    notas = norm(_linhas(T.get('nota_rounds')))
     cob = {_ids.inteiro(k0) if _ids.inteiro(k0) is not None else 0: dict(kills='ok', parcial=parcial)}
     _ft.prepara(ks, pl, notas, cob)
     return ks

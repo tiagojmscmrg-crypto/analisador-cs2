@@ -15,7 +15,10 @@ import unicodedata
 
 # Gramática numérica dos campos da fonte (a mesma de correcoes.numero e de synq._num / rpNum): números e textos decimais
 # simples; booleano, texto vazio, hexadecimal, 'nan' e 'inf' em texto não são números
-_RE_NUM = re.compile(r'^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$')
+# gramática numérica ÚNICA do programa (P2 etapa 6): dígitos e espaços só ASCII ('٥', '５', '\xa05' e '\x1f5' não são
+# números). correcoes.numero, synq._num e web/js/troca.js usam esta mesma regex.
+RE_NUM = re.compile(r'^[ \t\n\r\f\v]*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?[ \t\n\r\f\v]*$', re.ASCII)
+_RE_NUM = RE_NUM
 
 # Rótulos de equipe aceitos no placar (relativos ao dono da partida, como o motor grava). Qualquer outro valor — vazio,
 # None, 'CT'/'T' (lado, que troca no intervalo) ou texto ambíguo — é equipe DESCONHECIDA: nunca vira adversário.
