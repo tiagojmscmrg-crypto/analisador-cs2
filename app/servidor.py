@@ -44,7 +44,9 @@ def _treino(n=10):
     """Os erros que mais se repetem nas últimas partidas, a partir do Coach."""
     P = analisador.partidas()[-n:]
     pd_ = config.pasta_dados()
-    chave = tuple((r['partida'], os.path.getmtime(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")) if os.path.exists(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")) else 0) for r in P)
+    mt = lambda f: os.path.getmtime(f) if os.path.exists(f) else 0  # noqa: E731
+    # os erros "Sozinho" dependem do kills_all (deb_<k>.json) além do Coach (rp_<k>.json)
+    chave = tuple((r['partida'], mt(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")), mt(os.path.join(pd_, 'rp', f"deb_{r['partida']}.json"))) for r in P)
     if _CACHE_TREINO.get('k') == chave:
         return _CACHE_TREINO['v']
     from .motor.pacote import ler_json
@@ -57,8 +59,8 @@ def _treino(n=10):
         T = ler_json(p)['tabelas'].get('replay_momentos') or {'c': [], 'v': []}
         if T['v']:
             com_coach += 1
-        for v in T['v']:
-            m = dict(zip(T['c'], v))
+        # os erros "Sozinho" (o motor decidia "ninguém trocou" com regra própria) pelo fato canônico de troca
+        for m in _momentos([dict(zip(T['c'], v), partida=r['partida']) for v in T['v']]):
             if m.get('tipo') != 'erro':
                 continue
             g = grupos.setdefault(m.get('cat') or 'outro', {'cat': m.get('cat') or 'outro', 'n': 0, 'partidas': set(), 'titulos': {}, 'dica': '', 'lances': []})

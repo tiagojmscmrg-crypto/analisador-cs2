@@ -19,6 +19,8 @@ vítima, depois de morta: troca no placar, nunca apoio de colega), `colega_ja_mo
 Do lado do abate, `vinga` (fato_abate) diz se a eliminação troca uma morte: `houve` (comprovado, com a morte vingada e
 a autoria), `incerto` (troca em algum mundo compatível, não em todos) ou `nao_houve`.
 """
+import re
+
 from .correcoes import fora_do_round, identidade, tempo
 
 # contrato (troca_verificavel) → estado do fato
@@ -242,7 +244,8 @@ def corrige_rounds(rounds_deb, lances):
 
 
 def corrige_decisoes(decisoes, lances):
-    """Momentos para rever ligados a um lance: troca / quem_troca do lance já corrigido."""
+    """Momentos para rever ligados a um lance: troca / quem_troca do lance já corrigido; na abertura em que você
+    morreu, desfecho_bom (o motor o derivava da troca gravada) vem do fato: None quando a troca não é conhecida."""
     por = {l.get('id'): l for l in lances if isinstance(l, dict) and l.get('id')}
     for d in decisoes:
         if not isinstance(d, dict) or not d.get('lance'):
@@ -253,9 +256,15 @@ def corrige_decisoes(decisoes, lances):
             d.update(troca_estado=None if l is not None else 'incerto', troca_autoria=None,
                      troca_fato=None if l is not None else dict(_nao_localizada(), motivos=['lance não localizado']),
                      troca=False, quem_troca='')
+            if l is None and d.get('cat') == 'abertura' and d.get('res') == 'morreu':
+                _grava(d, ('desfecho_bom',))
+                d['desfecho_bom'] = None
             continue
         d.update(troca_estado=l['troca_estado'], troca_autoria=l['troca_autoria'], troca_fato=l['troca_fato'],
                  troca=l['troca_estado'] == 'houve', quem_troca=l['quem_troca'])
+        if d.get('cat') == 'abertura' and d.get('res') == 'morreu':   # motor: desfecho bom = morreu e foi trocado
+            _grava(d, ('desfecho_bom',))
+            d['desfecho_bom'] = {'houve': True, 'nao_houve': False}.get(l['troca_estado'])
     return decisoes
 
 
@@ -305,12 +314,18 @@ def corrige_momentos(momentos, kills, placar):
         if not isinstance(m, dict):
             continue
         cat0 = m.get('cat_gravado', m.get('cat'))
+        if cat0 == 'sozinho' and m.get('tipo_gravado', m.get('tipo')) == 'erro':
+            _sozinho(m, I, eu)
+            continue
         if cat0 != 'troca':
             continue
         _grava(m, ('cat', 'titulo', 'texto', 'rotulo'))
         k, r = ids.partida(m, None), rodada(m)
         tt = tempo(m)
         c = [x for x in meus.get((k, r), []) if tt is not None and tempo(x) is not None and abs(tempo(x) - tt) <= TOL_T]
+        if len(c) > 1:   # dois abates seus no mesmo instante: desempata pela vítima que o texto gravado nomeia
+            vt = re.search(r'você matou (.+?) em seguida', str(m['texto_gravado']))
+            c = [x for x in c if vt and identidade(x.get('v')) == identidade(vt.group(1))]
         x = c[0] if len(c) == 1 else None
         vf = x.get('vinga_fato') if x is not None else None
         col0 = str(m['titulo_gravado'])[len('Trade do '):] if str(m['titulo_gravado']).startswith('Trade do ') else 'colega'
@@ -333,6 +348,35 @@ def corrige_momentos(momentos, kills, placar):
                                              else ' Pela regra de troca, este abate não trocou a morte do colega.')
             m.update(cat='kill', titulo=tit, rotulo=tit, texto=tx, troca_estado=e, troca_autoria=None)
     return momentos
+
+
+_SOZINHO = {'colega_vivo': 'a morte foi trocada por um colega (regra de troca, até 5 s)',
+            'auto_vinganca_postuma': 'a troca foi sua, já depois de morrer (póstuma: não foi apoio de colega)',
+            'colega_ja_morto': 'a troca foi póstuma, de um colega já eliminado (não foi apoio de colega vivo)',
+            'incerta': 'houve troca, com autoria incerta'}
+
+
+def _sozinho(m, I, eu):
+    """Momento de erro "Sozinho" (o motor decidia "ninguém trocou" com regra própria): só continua erro com a falta de
+    troca comprovada (nao_houve). Nos demais estados vira neutro, sem afirmar falta de troca; gravado em *_gravado."""
+    from .correcoes import rodada
+    from .estat import ids
+    _grava(m, ('cat', 'tipo', 'titulo', 'texto', 'rotulo'))
+    k, r = ids.partida(m, None), rodada(m)
+    x = I.acha(k, r, eu.get(k), m.get('t')) if eu.get(k) else None
+    f = _fato_da_linha(x)
+    e, tr = f['estado'], f.get('troca')
+    if e == 'nao_houve':
+        m.update(tipo=m['tipo_gravado'], titulo=m['titulo_gravado'], texto=m['texto_gravado'], rotulo=m['rotulo_gravado'], troca_estado=e, troca_autoria=None)
+        return
+    frase = (_SOZINHO.get(tr['autoria'], _SOZINHO['incerta']) if e == 'houve' and tr else
+             {'vingada_sem_par': 'o assassino caiu nos 5 s seguintes, mas a troca foi contada para outra morte',
+              'nao_aplicavel': 'a troca não se aplica a esta morte'}.get(e, 'não dá para afirmar se houve troca' + (f" ({'; '.join(f['motivos'])})" if f.get('motivos') else '')))
+    tx = str(m['texto_gravado'])
+    tx = tx.replace(' e ninguém trocou: ', f'; {frase}; ') if ' e ninguém trocou: ' in tx else tx + f' Troca: {frase}.'
+    tit0 = str(m['titulo_gravado'])
+    tit = 'Longe do time' + tit0[len('Sozinho'):] if tit0.startswith('Sozinho') else tit0
+    m.update(tipo='neutro', titulo=tit, rotulo=tit, texto=tx, troca_estado=e, troca_autoria=tr['autoria'] if tr else None)
 
 
 def corrige_telas(tudo):
@@ -366,6 +410,15 @@ def sem_contrato(tudo):
 
 def momentos_sem_contrato(momentos):
     for m in momentos:
+        if isinstance(m, dict) and m.get('cat_gravado', m.get('cat')) == 'sozinho' and m.get('tipo_gravado', m.get('tipo')) == 'erro':
+            _grava(m, ('cat', 'tipo', 'titulo', 'texto', 'rotulo'))
+            tit0 = str(m['titulo_gravado'])
+            tit = 'Longe do time' + tit0[len('Sozinho'):] if tit0.startswith('Sozinho') else tit0
+            tx = str(m['texto_gravado'])
+            fr = 'a troca não pôde ser conferida (sem o contrato de trocas)'
+            m.update(tipo='neutro', titulo=tit, rotulo=tit, troca_estado='incerto', troca_autoria=None,
+                     texto=tx.replace(' e ninguém trocou: ', f'; {fr}; ') if ' e ninguém trocou: ' in tx else tx + f' Troca: {fr}.')
+            continue
         if isinstance(m, dict) and m.get('cat_gravado', m.get('cat')) == 'troca':
             _grava(m, ('cat', 'titulo', 'texto', 'rotulo'))
             col0 = str(m['titulo_gravado'])[len('Trade do '):] if str(m['titulo_gravado']).startswith('Trade do ') else 'colega'
