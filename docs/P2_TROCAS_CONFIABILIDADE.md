@@ -22,6 +22,17 @@ Este documento registra o contrato de trocas da P2 (etapas 3, 3.1 e 3.2) e as pe
 - **Mundo:** só é reconhecido com evidência explícita (arma `world` ou `planted_c4`). Matador ausente não comprova mundo nem suicídio.
 - **Pós-round:** um evento pós-round (`correcoes.fora_do_round`) fica fora do pareamento e dos indicadores de round. Um abate comprovadamente posterior ao encerramento não gera troca, mesmo dentro de 5 s.
 
+## Leitura única da fonte e efeito na camada histórica
+
+As duas camadas leem a fonte do mesmo jeito:
+- **Identidade** (`correcoes.identidade`): None, texto vazio, booleano, NaN e inf são identidade ausente; um número finito é legítimo (0 → '0').
+- **Exclusão** (`correcoes.fora_do_round` com `correcoes.logico`): valida falso ou pos_round verdadeiro, aceitos como booleano, 1/0 (inclusive em texto), `true`/`false` ou `sim`/`não`.
+- **Tempo e round** (`correcoes.tempo`/`rodada`): a mesma gramática da Central e do Replay.
+
+Por isso a marca histórica só muda em entradas que a fonte não sustenta, e nenhuma delas aparece nos dados reais (237/356 trocas, IGL, 61 cadeias e 139 oportunidades da P1 continuam iguais):
+- um nome NaN ou booleano antes era um jogador "nan"/"True" e agora é identidade ausente;
+- valida 0/'0' ou pos_round 1/'1'/' true' antes entravam no pareamento e agora ficam fora (decisão de produto: abate depois do encerramento não gera troca, nem estatística).
+
 ## Pendências obrigatórias para o fechamento da P2
 
 1. **IGL: migrar as interpretações táticas para a camada verificável.** O IGL (`igl/rounds.mortes_round`, `igl/analise.trades`) pode manter por enquanto as marcas históricas nos totais. Antes de fechar a P2, toda leitura tática que ele fizer (apoio, resposta, trade kill como evidência) deve passar a ler `troca_verificavel` e as relações verificáveis do contrato.
