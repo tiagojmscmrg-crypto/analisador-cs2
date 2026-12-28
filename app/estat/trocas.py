@@ -587,3 +587,28 @@ def distribuicao(dts, janela=JANELA_PADRAO):
     if janela > 5:
         out.append(dict(de=5, ate=janela, rotulo=f'acima de 5 s (até {janela:g})', n=sum(1 for d in dts if 5 < d <= janela)))
     return out
+
+
+# Cobertura da fonte (P2, etapa 6): quando o round tem eliminações ausentes comprovadas (as notas registram eventos que
+# a tabela não tem: correcoes.cobertura_rounds), uma lacuna pode criar a troca que não aparece ou tomar o par de uma
+# troca registrada (a morte mais recente leva o par). Nesses casos o estado verificável vira indeterminado. Ficam os
+# estados que nenhuma eliminação ausente muda: vingada sem par (a morte mais recente que levou o par está registrada,
+# e o assassino só morre uma vez), não se aplica (team kill, suicídio, mundo), evento fora do round, duplicado ou
+# inválido. É a regra única: o KAST (T) e o fato de troca das telas (app/fato_troca) a usam.
+MUDA_COM_LACUNA = frozenset({'trocada', 'nao_trocada'})
+
+
+def na_cobertura(estado, cobertura):
+    """Estado verificável da morte considerando a cobertura do round ('completa' | 'parcial' | 'sem_eventos' | None)."""
+    if cobertura in (None, 'completa') or estado not in MUDA_COM_LACUNA:
+        return estado
+    return 'indeterminado'
+
+
+def troca_kill_na_cobertura(troca_kill, cobertura):
+    """Existência da trade kill considerando a cobertura: a comprovada continua comprovada (a morte que ela vinga está
+    registrada e nenhuma eliminação ausente a desfaz); a ausência de troca deixa de ser comprovada (uma morte ausente
+    de colega pelo mesmo assassino faria do abate uma troca)."""
+    if cobertura in (None, 'completa') or troca_kill == 'comprovada':
+        return troca_kill
+    return 'indeterminada'

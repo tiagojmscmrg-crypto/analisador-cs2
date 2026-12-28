@@ -384,6 +384,51 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
     return linhas
 
 
+def cobertura_rounds(kills, nota_rounds, placar, cobertura=None):
+    """Cobertura das eliminações por round, a MESMA que o KAST usa (corrige_kast): um round fica com cobertura parcial
+    quando o contrato não leu alguma linha dele ou quando as notas registram mortes ou abates que os eventos distintos
+    da tabela não explicam (_rounds_parciais); a partida inteira, quando o arquivo veio parcial (`cobertura`, do
+    servidor) ou tem eliminação sem round legível. Sem notas não há prova de lacuna: a cobertura vale completa.
+    Devolve {'partidas': {k: motivo}, 'rounds': {(k, r): motivo}}. Lê kills_all já corrigido (corrige_troca)."""
+    por_k, ev_k, sem_round = {}, {}, {}
+    for x in nota_rounds or []:
+        if isinstance(x, dict) and rodada(dict(r=x.get('round'))) is not None and _partida(x) is not None:
+            por_k.setdefault(_partida(x), []).append(x)
+    for x in kills or []:
+        if isinstance(x, dict) and _partida(x) is not None:
+            if rodada(x) is not None:
+                ev_k.setdefault(_partida(x), {}).setdefault(rodada(x), []).append(x)
+            else:
+                sem_round[_partida(x)] = True
+    out = dict(partidas={}, rounds={})
+    for k in sorted(set(ev_k) | set(sem_round)):
+        c = (cobertura or {}).get(k) or {}
+        if c.get('parcial') or sem_round.get(k):
+            out['partidas'][k] = c.get('parcial') or 'eliminação sem round legível'
+        pl = [p for p in placar if isinstance(p, dict) and _partida(p) == k]
+        if not pl or not por_k.get(k):
+            continue
+        try:
+            C = _contexto_notas(pl, por_k[k])
+            for r, mot in _rounds_parciais(C['grupos'], ev_k.get(k, {}), C['jogador'], C['ev']).items():
+                out['rounds'][(k, r)] = mot
+        except Exception as e:   # uma partida que falha fica inteira com cobertura parcial (nunca completa sem prova)
+            out['partidas'][k] = f'falha na leitura da cobertura ({type(e).__name__})'
+    return out
+
+
+def anota_cobertura(kills, cob):
+    """Grava em cada linha de kills_all a cobertura do round dela (`cobertura_round`: 'completa' | 'parcial', com
+    `cobertura_motivo`). O fato de troca (fato_troca) e o KAST leem a mesma marca."""
+    for x in kills or []:
+        if not isinstance(x, dict):
+            continue
+        k, r = _partida(x), rodada(x)
+        mot = cob['partidas'].get(k) or cob['rounds'].get((k, r))
+        x['cobertura_round'], x['cobertura_motivo'] = ('parcial', mot) if mot else ('completa', None)
+    return kills
+
+
 def _eventos_do_round_do_jogo(ev_k, r):
     """Eventos que o jogo conta no round r — o round das notas (total_rounds_played + 1 no momento do evento). O evento
     depois do fim de um round já é do round seguinte do jogo: o gravado no round r com t < 0 (pós-round do anterior) é
@@ -419,38 +464,66 @@ def _notas_cobertas(jogs, eventos):
         if any(logico(m.get('morreu')) is True for m in ns):
             mortes.append(j)
 
-    def emparelha(vagas, compat):
+    def ok_abate(e, j):
+        return e['mundo'] is not True and not (e['a'] != '' and e['a'] == e['v']) and pode(e, 'a', j) and adv_possivel(e, j)
+    return _atribuicao_conjunta(abates, mortes, eventos, ok_abate, lambda e, j: pode(e, 'v', j))
+
+
+LIMITE_ATRIBUICAO = 200000   # passos da busca; acima, o round fica com cobertura parcial (nunca afirma completa)
+
+
+def _atribuicao_conjunta(abates, mortes, eventos, ok_abate, ok_morte):
+    """Existe uma atribuição em que cada vaga de abate e cada vaga de morte recebe um evento DISTINTO para o seu papel
+    (um evento serve a no máximo um abate e a no máximo uma morte) e nenhum evento é ao mesmo tempo o abate e a morte do
+    MESMO jogador? Um evento pode explicar o abate de um jogador e a morte de outro. Busca exata com poda: primeiro as
+    mortes (poucas, e quase sempre com um só evento possível), depois um emparelhamento dos abates sem os pares
+    proibidos. Se a busca passa do limite, responde False (cobertura parcial: a fonte não comprova a completa)."""
+    passos = [0]
+
+    def abates_cabem(morte_de):   # morte_de[e] = jogador cuja morte o evento e explica (ou None)
         dono = [None] * len(eventos)
 
         def tenta(i, visto):
             for e in range(len(eventos)):
-                if e not in visto and compat(eventos[e], vagas[i]):
+                if e not in visto and ok_abate(eventos[e], abates[i]) and morte_de[e] is not abates[i]:
                     visto.add(e)
                     if dono[e] is None or tenta(dono[e], visto):
                         dono[e] = i
                         return True
             return False
-        return all(tenta(i, set()) for i in range(len(vagas)))
-    return (emparelha(abates, lambda e, j: e['mundo'] is not True and not (e['a'] != '' and e['a'] == e['v']) and pode(e, 'a', j) and adv_possivel(e, j))
-            and emparelha(mortes, lambda e, j: pode(e, 'v', j)))
+        return all(tenta(i, set()) for i in range(len(abates)))
+
+    morte_de = [None] * len(eventos)
+    ordem = sorted(range(len(mortes)), key=lambda i: sum(1 for e in eventos if ok_morte(e, mortes[i])))
+
+    def busca(n):
+        passos[0] += 1
+        if passos[0] > LIMITE_ATRIBUICAO:
+            raise OverflowError
+        if n == len(ordem):
+            return abates_cabem(morte_de)
+        j = mortes[ordem[n]]
+        for e in range(len(eventos)):
+            if morte_de[e] is None and ok_morte(eventos[e], j):
+                morte_de[e] = j
+                if busca(n + 1):
+                    return True
+                morte_de[e] = None
+        return False
+    try:
+        return busca(0)
+    except OverflowError:
+        return False
 
 
-def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
-    """KAST de uma partida: (linhas por jogador-round, [(linha do placar, campos novos)])."""
-    cob = cob or dict(kills='ausente')
-    if not pl:
-        if notas_k:
-            exc.append(dict(tabela='nota_rounds', partida=k, motivo='notas de partida sem placar', n=len(notas_k)))
-        return [], []
-    # sem o contrato de trocas nesta partida (corrige_troca não rodou), T não tem de onde ler: sem KAST
-    if any('troca_verificavel' not in x for xs in ev_k.values() for x in xs):
-        return [], [(p, _sem_kast('sem o contrato de trocas')) for p in pl]
+def _contexto_notas(pl, notas_k):
+    """O que o KAST e a cobertura do round precisam do placar e das notas de UMA partida: elenco, identidade única do
+    placar (repetida = conflito), notas agrupadas por (round, jogador), o jogador de uma nota e o evento resolvido."""
     el = ids.elenco(pl)
-    # identidade do placar: SteamID64, ou o nome; repetida = conflito (nenhuma das linhas recebe KAST)
     idp = {}
     for p in pl:
         idp.setdefault(_ident_nota(p), []).append(p)
-    novos = [(p, _sem_kast('jogador repetido no placar')) for i, ps in idp.items() if len(ps) > 1 for p in ps]
+    repetidos = [p for i, ps in idp.items() if len(ps) > 1 for p in ps]
     idp = {i: ps[0] for i, ps in idp.items() if len(ps) == 1}
 
     def chave(nome):
@@ -465,6 +538,7 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
     grupos = {}
     for n in notas_k:
         grupos.setdefault((rodada(dict(r=n.get('round'))), _ident_nota(n)), []).append(n)
+
     def jogador(ident, n):
         p_ = idp.get(ident)
         nm = identidade((p_ or n).get('nome'))
@@ -472,18 +546,42 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
         sid = ids.steamid64((p_ or n).get('steamid'))
         return dict(id=(sid or 'nome:' + nm) if amb else chave((p_ or n).get('nome')),
                     equipe=ids.equipe((p_ or n).get('time')) if amb else el['time'].get(nm), chave_ambigua='nome:' + nm if amb else None)
+    return dict(el=el, idp=idp, repetidos=repetidos, grupos=grupos, jogador=jogador, ev=ev)
 
-    # cobertura de cada ROUND (vale para todos os jogadores dele): parcial se o contrato não leu alguma linha, ou se as
-    # mortes e os abates que as notas registram não cabem nos eventos DISTINTOS da tabela (ver _notas_cobertas)
-    parciais = set()
+
+MOTIVO_LACUNA = 'faltam eliminações no registro deste round (as notas registram eventos que ele não tem)'
+
+
+def _rounds_parciais(grupos, ev_k, jogador, ev):
+    """Rounds com cobertura parcial: o contrato não leu alguma linha do round, ou as mortes e os abates que as notas
+    registram não cabem nos eventos DISTINTOS da tabela (ver _notas_cobertas). {round: motivo}."""
+    parciais = {}
     por_r = {}
     for (r, ident), ns in grupos.items():
         por_r.setdefault(r, []).append((ident, ns))
     for r, gs in por_r.items():
         if any(isinstance(x, dict) and x.get('troca_verificavel') == 'invalida' for x in ev_k.get(r, [])):
-            parciais.add(r)
+            parciais[r] = 'round que o contrato de trocas não leu'
         elif not _notas_cobertas([(jogador(i, ns[0]), ns) for i, ns in gs], [ev(x) for x in _eventos_do_round_do_jogo(ev_k, r)]):
-            parciais.add(r)
+            parciais[r] = MOTIVO_LACUNA
+    return parciais
+
+
+def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
+    """KAST de uma partida: (linhas por jogador-round, [(linha do placar, campos novos)])."""
+    cob = cob or dict(kills='ausente')
+    if not pl:
+        if notas_k:
+            exc.append(dict(tabela='nota_rounds', partida=k, motivo='notas de partida sem placar', n=len(notas_k)))
+        return [], []
+    # sem o contrato de trocas nesta partida (corrige_troca não rodou), T não tem de onde ler: sem KAST
+    if any('troca_verificavel' not in x for xs in ev_k.values() for x in xs):
+        return [], [(p, _sem_kast('sem o contrato de trocas')) for p in pl]
+    C = _contexto_notas(pl, notas_k)
+    el, idp, grupos, jogador, ev = C['el'], C['idp'], C['grupos'], C['jogador'], C['ev']
+    novos = [(p, _sem_kast('jogador repetido no placar')) for p in C['repetidos']]
+    # cobertura de cada ROUND (vale para todos os jogadores dele e é a mesma do fato de troca): ver _rounds_parciais
+    parciais = _rounds_parciais(grupos, ev_k, jogador, ev)
     replay = None
     por_jog = {}
     linhas = []
@@ -504,7 +602,7 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
         # cobertura do round: o que o arquivo trouxe, o que o contrato leu e o que a nota do round registra
         if cob.get('kills') in ('ausente', 'invalida'):
             c_r = 'sem_eventos'
-        elif cob.get('parcial') or r in parciais:
+        elif cob.get('parcial') or r in parciais:   # parciais: {round: motivo}
             c_r = 'parcial'
         else:
             c_r = 'completa'

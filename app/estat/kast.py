@@ -19,10 +19,13 @@ estimada; 'indeterminado' quando não dá para saber.
 
 Cobertura dos eventos do round ('completa', 'parcial' ou 'sem_eventos' — tabela de eliminações ausente ou inválida):
 fora da cobertura completa, a fonte não prova ausência. Só fica o que um evento gravado comprova (o abate de adversário,
-K verdadeiro; a própria morte, S falso); K falso, S verdadeiro e T viram desconhecidos.
+K verdadeiro; a própria morte, S falso); K falso e S verdadeiro viram desconhecidos, e T segue a regra única da
+cobertura (estat.trocas.na_cobertura): trocada e não trocada viram desconhecidas; vingada sem par e não se aplica ficam.
 
 Este módulo não lê arquivos: recebe os eventos de um round já resolvidos (identidade, equipe, estado da troca) —
 correcoes.corrige_kast monta essa entrada a partir de kills_all (contrato de trocas) e de nota_rounds."""
+
+from . import trocas as _trocas  # noqa: E402
 
 VERSAO = 2   # v1: placar gravado pelo motor (extras/debrief); v2: esta definição, calculada na leitura
 COMPONENTES = ('K', 'A', 'S', 'T')
@@ -105,8 +108,12 @@ def round_jogador(jog, eventos, assist=None, cobertura='completa'):
             S, T = None, None
             motivos.append(f'S: {texto}')
         elif S is False and T is not None:
-            T = None
-            motivos.append(f'T: {texto}')
+            # a regra única da cobertura (estat.trocas.na_cobertura): trocada ou não trocada podem mudar com a lacuna;
+            # vingada sem par e não se aplica continuam (nenhuma eliminação ausente as desfaz)
+            st = proprias[0].get('troca') if len(proprias) == 1 else None
+            if _trocas.na_cobertura(st, cobertura) != st:
+                T = None
+                motivos.append(f'T: {texto}')
     # A
     assist = assist or {}
     A, fonte = assist.get('valor'), assist.get('fonte') if assist.get('valor') is not None else None
