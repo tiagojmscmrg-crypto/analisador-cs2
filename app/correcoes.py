@@ -69,6 +69,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             x['id_evento'] = ide[id(x)]
             x['vinga'] = x['vingada_por'] = None
             x['vingada_sem_par'] = False
+            x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = 'fora_do_round', [], None
             if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
                 x['troca'] = x['trocado'] = False
                 continue
@@ -76,17 +77,25 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
             ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=el['sid'].get(v) or 'nome:' + v,
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
-                           tempo_invalido=not _finito(x.get('t')), mundo=_mundo(x), _x=x))
+                           tempo_invalido=not _finito(x.get('t')), mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
         vistos = set()
-        for m in trocas.classifica(ms, janela):
+        cl = trocas.classifica(ms, janela)
+        for m, c in zip(cl, trocas.verificavel(cl, janela)):
+            # confiabilidade (contrato compartilhado): o que a fonte comprova, separado da marca estatística acima
+            m['_x']['troca_verificavel'], m['_x']['troca_motivos'] = c['estado'], c['motivos']
+        for m in cl:
+            if m['trade_kill']:   # a troca (abate) só é fato comprovado se a morte vingada for trocada comprovadamente
+                m['_x']['troca_kill_verificavel'] = 'comprovada' if cl[m['par']]['_x']['troca_verificavel'] == 'trocada' else 'indeterminada'
+        for m in cl:
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
             m['_x']['vinga'] = _rel(m['vinga'])
             m['_x']['vingada_por'] = _rel(m['vingada_por'])
             m['_x']['vingada_sem_par'] = bool(m['vingada_sem_par'])   # assassino abatido na janela, mas pareado com outra morte
             vistos.add(id(m['_x']))
-        for m in ms:  # duplicadas: ficam sem troca
+        for m in ms:  # duplicadas: ficam sem troca (a morte é a mesma da linha que ficou)
             if id(m['_x']) not in vistos:
                 m['_x']['troca'] = m['_x']['trocado'] = False
+                m['_x']['troca_verificavel'] = 'duplicada'
     return kills
 
 

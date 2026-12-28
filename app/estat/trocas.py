@@ -232,49 +232,65 @@ def _motivo_desconhecido(m):
     return 'equipe desconhecida'
 
 
-def _blocos_sem_ordem(ms, tx):
-    """Grupos de eventos no mesmo tempo registrado cuja ordem a fonte não sustenta (sem tick, ou mesmo tick sem
-    sequência distinta). Eventos com tempo inválido ficam de fora: são tratados à parte."""
+def _grupos_mesmo_tempo(ms, tx):
+    """Grupos (≥ 2 eventos) no mesmo tempo registrado, com as ordens que a fonte admite para cada um:
+    sem tick em algum evento, qualquer ordem; com tick, a ordem do tick e, no mesmo tick, a da sequência (sem sequência
+    distinta, qualquer ordem entre eles). Eventos com tempo inválido ficam de fora (tratados à parte).
+    Devolve [(posições do grupo na lista, nº de ordens, gerador de ordens)]."""
+    import itertools
     grupos = {}
     for i, m in enumerate(ms):
         if tx[i] is not None and not m.get('tempo_invalido'):
             grupos.setdefault(tx[i], []).append(i)
-    blocos = []
+    out = []
     for g in grupos.values():
         if len(g) < 2:
             continue
         if any(ms[i].get('tick') is None for i in g):
-            blocos.append(g)
-            continue
-        por_tick = {}
-        for i in g:
-            por_tick.setdefault(ms[i]['tick'], []).append(i)
-        for h in por_tick.values():
-            sq = [ms[i].get('seq') for i in h]
-            if len(h) > 1 and (any(x is None for x in sq) or len(set(sq)) < len(sq)):
-                blocos.append(h)
-    return blocos
+            partes = [g]
+        else:
+            por_tick = {}
+            for i in g:
+                por_tick.setdefault(ms[i]['tick'], []).append(i)
+            partes = []
+            for tk in sorted(por_tick):
+                h = por_tick[tk]
+                sq = [ms[i].get('seq') for i in h]
+                if len(h) > 1 and all(x is not None for x in sq) and len(set(sq)) == len(sq):
+                    partes.append([tuple(sorted(h, key=lambda i: ms[i]['seq']))])
+                else:
+                    partes.append(h)
+        n = 1
+        for p in partes:
+            n *= 1 if isinstance(p[0], tuple) else math.factorial(len(p))
+
+        def gera(partes=partes):
+            opc = [p if isinstance(p[0], tuple) else list(itertools.permutations(p)) for p in partes]
+            for combo in itertools.product(*opc):
+                yield sum(combo, ())
+        out.append((g, n, gera))
+    return out
 
 
-def _estados_por_ordem(ms, janela, blocos):
+def _estados_por_ordem(ms, janela, grupos):
     """{índice original: conjunto de estados estatísticos} em todas as ordens compatíveis com a fonte; None se forem
     ordens demais (acima de LIMITE_ORDENS)."""
     import itertools
     total = 1
-    for b in blocos:
-        total *= math.factorial(len(b))
+    for _, n, _g in grupos:
+        total *= n
         if total > LIMITE_ORDENS:
             return None
     base = [{k: v for k, v in m.items() if k not in _CAMPOS_CLASSIFICA} for m in ms]
     est = {i: set() for i in range(len(ms))}
-    for combo in itertools.product(*[itertools.permutations(b) for b in blocos]):
+    for combo in itertools.product(*[list(g()) for _, _n, g in grupos]):
         ordem = list(range(len(ms)))
-        for b, p in zip(blocos, combo):
-            for pos, idx in zip(sorted(b), p):
-                ordem[pos] = idx
+        for (pos, _n, _g), arr in zip(grupos, combo):
+            for slot, idx in zip(sorted(pos), arr):
+                ordem[slot] = idx
         cl = classifica([dict(base[i]) for i in ordem], janela)
-        for pos, m in enumerate(cl):
-            est[ordem[pos]].add(_estado_estatistico(m))
+        for slot, m in enumerate(cl):
+            est[ordem[slot]].add(_estado_estatistico(m))
     return est
 
 
@@ -291,9 +307,9 @@ def verificavel(cl, janela=JANELA_PADRAO):
     - o assassino ou a vítima morrem mais de uma vez no round (fonte inconsistente)."""
     jan = _exato(janela)
     tx = [_exato(m.get('t')) for m in cl]
-    blocos = _blocos_sem_ordem(cl, tx)
-    por_ordem = _estados_por_ordem(cl, janela, blocos) if blocos else {}
-    nos_blocos = {i for b in blocos for i in b}
+    grupos = _grupos_mesmo_tempo(cl, tx)
+    por_ordem = _estados_por_ordem(cl, janela, grupos) if grupos else {}
+    nos_grupos = {i for g, _n, _g in grupos for i in g}
     mortes_de = {}
     for i, m in enumerate(cl):
         if not _vazia(m.get('v')):
@@ -316,10 +332,14 @@ def verificavel(cl, janela=JANELA_PADRAO):
         if len(mortes_de.get(K, ())) > 1 or len(mortes_de.get(d['v'], ())) > 1:
             mot.add('morte duplicada')
         if por_ordem is None:
-            if nos_blocos:
+            if i in nos_grupos or any(cl[o]['a'] == K or cl[o]['v'] == K for o in nos_grupos):
                 mot.add('ordem não comprovada')
-        elif len(por_ordem.get(i, {est})) > 1:
-            mot.add('ordem não comprovada')
+            v_est = est
+        else:
+            ests = por_ordem.get(i, {est})
+            if len(ests) > 1:
+                mot.add('ordem não comprovada')
+            v_est = next(iter(ests)) if len(ests) == 1 else est   # a ordem da fonte (tick) prevalece sobre a da lista
         # tempo da troca que pode ser disputada (a troca deste assassino, se houver)
         t_troca = None
         for q in cl:
@@ -341,12 +361,12 @@ def verificavel(cl, janela=JANELA_PADRAO):
                     mot.add(razao)
             # x pode disputar o mesmo abate: outra morte pelo assassino (ou por matador ausente/ambíguo), de alguém que pode
             # ser do time da vítima, antes da troca e dentro da janela dela
-            if est in ('trocada', 'vingada_sem_par') and t_troca is not None:
+            if (est in ('trocada', 'vingada_sem_par') or v_est in ('trocada', 'vingada_sem_par')) and t_troca is not None:
                 pode_k = x.get('a') == K or _vazia(x.get('a')) or (x.get('ambigua') and x.get('a') != d['v'])
                 pode_time = x.get('tv') is None or _vazia(x.get('tv')) or x.get('tv') == tv or x.get('ambigua')
                 if pode_k and pode_time and x.get('v') != d['v'] and (inval or 0 <= t_troca - tx[o] <= jan):
                     mot.add(razao)
-        out.append(dict(estado='indeterminado' if mot else est, estatistico=est, motivos=sorted(mot)))
+        out.append(dict(estado='indeterminado' if mot else v_est, estatistico=est, motivos=sorted(mot)))
     return out
 
 
