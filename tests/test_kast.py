@@ -1,0 +1,197 @@
+"""P2 etapa 4 — KAST pela definição única (estat.kast) lendo o contrato de trocas (correcoes.corrige_kast).
+
+Componentes verdadeiros, falsos ou desconhecidos; falta de informação nunca vira falso; eventos pós-round (gravados no
+round seguinte com t < 0) fora de round nenhum; assistência verificada (assistente do player_death, pela nota do round),
+estimada (contador do placar no replay) ou desconhecida; resultado e qualidade por round; valor gravado preservado ao
+lado do recalculado (kast_v = 2), sem misturar versões. Dados sintéticos."""
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.correcoes import contadores_assist_replay, corrige_kast, corrige_troca  # noqa: E402
+from app.estat import kast  # noqa: E402
+
+falhas = 0
+
+
+def ok(c, msg, extra=''):
+    global falhas
+    print(('OK   ' if c else 'FALHA') + ' ' + msg + ('' if c else f' {extra}'))
+    falhas += 0 if c else 1
+
+
+# ---------------------------------------------------------------- 1. definição (estat.kast.round_jogador)
+EU = dict(id='eu', equipe='meu')
+
+
+def E(a, v, ta='meu', tv='adv', troca='nao_trocada', **kw):
+    return dict(dict(a=a, v=v, ta=ta, tv=tv, amb_a=False, amb_v=False, mundo=False, troca=troca), **kw)
+
+
+DEMO_N = dict(valor=False, fonte='demo')
+r = kast.round_jogador(EU, [E('eu', 'b1')], DEMO_N)
+ok((r['K'], r['S'], r['T'], r['kast'], r['qualidade']) == (True, True, 'n/a', True, 'verificado'), '1. abate de adversário: K; sobreviveu: T não se aplica', r)
+r = kast.round_jogador(EU, [E('eu', 'a2', tv='meu')], DEMO_N)
+ok(r['K'] is False and r['kast'] is True, '1. team kill não é K (e sobreviveu)', r)
+r = kast.round_jogador(EU, [E('eu', 'eu', tv='meu')], DEMO_N)
+ok((r['K'], r['S'], r['T'], r['kast']) == (False, False, False, False), '1. suicídio: nem K nem S; T falso (morte não trocada)', r)
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu', troca='trocada')], DEMO_N)
+ok((r['S'], r['T'], r['kast'], r['qualidade']) == (False, True, True, 'verificado'), '1. morte trocada pelo contrato: T', r)
+for st in ('nao_trocada', 'vingada_sem_par', 'nao_aplicavel'):
+    r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu', troca=st)], DEMO_N)
+    ok(r['T'] is False and r['kast'] is False and r['qualidade'] == 'verificado', f'1. morte {st}: T falso, round não conta', r)
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu', troca='indeterminado')], DEMO_N)
+ok(r['T'] is None and r['kast'] is None and r['qualidade'] == 'indeterminado' and any(m.startswith('T:') for m in r['motivos']),
+   '1. troca indeterminada no contrato: T desconhecido, round indeterminado (não vira falso)', r)
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu', troca='indeterminado'), E('eu', 'b2')], DEMO_N)
+ok(r['T'] is None and r['kast'] is True and r['qualidade'] == 'verificado', '1. um componente verdadeiro basta, mesmo com outro desconhecido', r)
+# identidade/equipe desconhecida
+r = kast.round_jogador(EU, [E('', 'b1', ta=None), E('b2', 'eu', 'adv', 'meu')], DEMO_N)
+ok(r['K'] is None and r['kast'] is None, '1. matador ausente de um adversário: K desconhecido (pode ser ele)', r)
+r = kast.round_jogador(EU, [E('', 'a2', ta=None, tv='meu'), E('b2', 'eu', 'adv', 'meu')], DEMO_N)
+ok(r['K'] is False, '1. matador ausente de um aliado: não pode ser abate de adversário dele', r)
+r = kast.round_jogador(EU, [E('', 'a2', ta=None, tv='meu', mundo=True), E('b2', 'eu', 'adv', 'meu')], DEMO_N)
+ok(r['K'] is False, '1. morte pelo mundo com evidência explícita: não é abate de ninguém', r)
+r = kast.round_jogador(EU, [E('eu', 'nome:Y', tv=None), E('b2', 'eu', 'adv', 'meu')], DEMO_N)
+ok(r['K'] is None, '1. vítima sem equipe conhecida: K desconhecido', r)
+r = kast.round_jogador(EU, [E('b1', '', 'adv', None)], DEMO_N)
+ok(r['S'] is None and r['T'] is None and r['kast'] is None, '1. vítima ausente pode ser ele: S e T desconhecidos', r)
+r = kast.round_jogador(dict(id='76561190000000001', equipe='meu', chave_ambigua='nome:Ana'),
+                       [E('nome:Ana', 'b1', amb_a=True), E('b2', '76561190000000001', 'adv', 'meu')], DEMO_N)
+ok(r['K'] is None, '1. abate de um nome de homônimos: K desconhecido para cada homônimo', r)
+r = kast.round_jogador(dict(id='eu', equipe=None), [E('eu', 'b1', ta=None), E('b2', 'eu', None, None)], DEMO_N)
+ok(r['K'] is None, '1. jogador sem equipe reconhecida: o abate dele não é comprovadamente de adversário', r)
+# assistência e qualidade
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu')], dict(valor=True, fonte='demo'))
+ok((r['A'], r['A_fonte'], r['kast'], r['qualidade']) == (True, 'demo', True, 'verificado'), '1. assistência verificada (demo)', r)
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu')], dict(valor=True, fonte='replay'))
+ok((r['kast'], r['qualidade']) == (True, 'estimado'), '1. só a assistência estimada conta: round estimado', r)
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu')], dict(valor=False, fonte='replay'))
+ok((r['kast'], r['qualidade']) == (False, 'estimado'), '1. todos falsos, um deles estimado: não conta, estimado', r)
+r = kast.round_jogador(EU, [E('eu', 'b1')], dict(valor=True, fonte='replay'))
+ok((r['kast'], r['qualidade']) == (True, 'verificado'), '1. componente verificado decide: a estimativa não rebaixa', r)
+r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu')], dict(valor=None, motivo='x'))
+ok(r['A'] is None and r['kast'] is None and 'A: x' in r['motivos'], '1. sem fonte de assistência: A desconhecida', r)
+rs = kast.resumo([dict(kast=True, qualidade='verificado'), dict(kast=True, qualidade='estimado'), dict(kast=None, qualidade='indeterminado'),
+                  dict(kast=False, qualidade='verificado')])
+ok(rs == dict(rounds=4, kast=2, verificados=2, estimados=1, indeterminados=1, pct=50, pct_max=75, estado='indeterminado'),
+   '1. resumo: conta verificados e estimados; indeterminados à parte (faixa até pct_max)', rs)
+
+# ---------------------------------------------------------------- 2. leitura (corrige_kast sobre o contrato)
+PL = [dict(partida=1, nome=n, steamid=f'7656119000000{i:04d}', time=t, kast=9, kast_pct=99, rounds=2) for i, (n, t) in enumerate(
+    [('A1', 'meu'), ('A2', 'meu'), ('B1', 'inimigo'), ('B2', 'inimigo'), ('A3', 'meu'), ('B3', 'inimigo')])]
+SID = {p['nome']: p['steamid'] for p in PL}
+
+
+def K(r, t, a, v, **kw):
+    return dict(dict(partida=1, r=r, t=t, a=a, v=v, valida=True, pos_round=False), **kw)
+
+
+def N(r, nome, det=''):
+    return dict(partida=1, round=r, steamid=SID[nome], nome=nome, eu=nome == 'A1', detalhe=det)
+
+
+def roda(kills, notas, pl=None, replay=None):
+    pl = [dict(p) for p in (pl or PL)]
+    corrige_troca(kills, pl)
+    linhas = corrige_kast(kills, notas, pl, replay)
+    return {(x['r'], x['nome']): x for x in linhas}, {p['nome']: p for p in pl}
+
+
+# round 1: B1 mata A1 (10 s), A2 vinga (12 s); round 2: começa com um abate pós-round do round 1 (A1 mata B2 com t < 0)
+ks = [K(1, 10.0, 'B1', 'A1'), K(1, 12.0, 'A2', 'B1'), K(2, -3.5, 'A1', 'B2', valida=False), K(2, 20.0, 'B2', 'A1')]
+ns = [N(r, n) for r in (1, 2) for n in ('A1', 'A2', 'B1', 'B2')]
+L, P = roda(ks, ns)
+ok(L[(1, 'A1')]['T'] is True and L[(1, 'A1')]['kast'] is True and L[(1, 'A2')]['K'] is True,
+   '2. T lê o contrato verificável (trocada), sem regra própria', (L[(1, 'A1')], ks[0]['troca_verificavel']))
+ok(L[(1, 'B2')]['S'] is True and L[(2, 'B2')]['S'] is True and L[(2, 'A1')]['K'] is False,
+   '2. evento pós-round (round seguinte, t < 0): B2 sobreviveu ao round 1, não morreu no 2, e o abate não é K de A1 no 2',
+   (L[(1, 'B2')], L[(2, 'B2')], L[(2, 'A1')]))
+ok(L[(2, 'A1')]['kast'] is False and L[(2, 'A1')]['qualidade'] == 'verificado', '2. A1 no round 2: morte não trocada, sem K/A: não conta')
+p = P['A1']
+ok((p['kast'], p['kast_pct'], p['kast_gravado'], p['kast_pct_gravado'], p['kast_v'], p['kast_estado']) == (1, 50, 9, 99, 2, 'verificado'),
+   '2. placar: recalculado (v2) com o gravado preservado ao lado', {k: p.get(k) for k in ('kast', 'kast_pct', 'kast_gravado', 'kast_pct_gravado', 'kast_v', 'kast_estado')})
+pl2 = [dict(x) for x in PL]
+corrige_troca(ks, pl2)
+corrige_kast(ks, ns, pl2)
+corrige_kast(ks, ns, pl2)
+ok(pl2[0]['kast_gravado'] == 9 and pl2[0]['kast'] == 1, '2. idempotente: a segunda leitura não sobrescreve o gravado')
+# assistência pela nota: o round da nota avança no pós-round, então só prova a assistência acima do que ele explica
+ns_a = [N(1, 'A1'), N(1, 'A2'), N(1, 'B1'), N(1, 'B2'), N(2, 'A1'), N(2, 'A2', '+3 assistência'), N(2, 'B1'), N(2, 'B2', '+6 assistências')]
+ks_a = ks + [K(2, 15.0, 'A3', 'B3'), K(2, 25.0, 'B1', 'A2')]   # A2 morre sem troca no round 2: a assistência decide
+L, _ = roda([dict(x) for x in ks_a], ns_a)
+ok(L[(2, 'B2')]['A'] is True and L[(2, 'B2')]['A_fonte'] == 'demo', '2. duas assistências na nota e um evento pós-round: ao menos uma é do round (verificada)', L[(2, 'B2')])
+ok(L[(2, 'A2')]['A'] is None and L[(2, 'A2')]['kast'] is None and any('pós-round' in m for m in L[(2, 'A2')]['motivos']),
+   '2. uma assistência e um evento pós-round que ela pode ter assistido: sem prova (indeterminado)', L[(2, 'A2')])
+ok(L[(2, 'B1')]['A'] is False and L[(2, 'B1')]['A_fonte'] == 'demo', '2. nota sem assistência: A falso verificado')
+# o abate pós-round que A2 poderia ter assistido é de A1 contra B2: o contador do replay decide como estimativa
+rep_dentro = {(2, 'A2'): [(14.5, 15.5)]}   # o abate de A3 em B3 (15 s), um adversário de A2
+rep_fora = {(2, 'A2'): [(19.5, 20.5)]}     # só o abate de B2 em A1 (aliado de A2) por perto
+for nome, rep, esp in (('perto de um abate de adversário no round', rep_dentro, True), ('só perto da morte de um aliado', rep_fora, False)):
+    L, P = roda([dict(x) for x in ks_a], ns_a, replay=lambda k, rep=rep: rep)
+    ok(L[(2, 'A2')]['A'] is esp and L[(2, 'A2')]['A_fonte'] == 'replay', f'2. contador do replay com subida {nome}: A estimada {esp}', L[(2, 'A2')])
+ok(P['A2']['kast_estado'] == 'estimado' and P['A2']['kast_estimados'] == 1, '2. placar marca o KAST que depende de estimativa', P['A2'])
+chamadas = []
+roda([dict(x) for x in ks], ns, replay=lambda k: chamadas.append(k) or {})
+ok(chamadas == [], '2. o replay só é lido quando a nota não decide a assistência')
+ns_x = [dict(N(1, 'A1'), detalhe=None)]
+L, _ = roda([dict(x) for x in ks], ns_x)
+ok(L[(1, 'A1')]['A'] is None and any('detalhe' in m for m in L[(1, 'A1')]['motivos']), '2. nota sem detalhe: assistência desconhecida, não falsa')
+# partida sem nota_rounds: sem KAST v2 (nunca o gravado como se fosse recalculado)
+L, P = roda([dict(x) for x in ks], [])
+ok(all(p['kast'] is None and p['kast_pct'] is None and p['kast_estado'] == 'sem_dados' and p['kast_gravado'] == 9 for p in P.values()),
+   '2. sem nota_rounds: kast None (sem_dados), gravado preservado', P['A1'])
+# presença: denominador = rounds em que a nota registra o jogador
+L, P = roda([dict(x) for x in ks], [N(1, 'A1'), N(1, 'A2'), N(2, 'A2'), N(1, 'B1'), N(2, 'B1'), N(1, 'B2'), N(2, 'B2')])
+ok(P['A1']['kast_rounds_presente'] == 1 and P['A1']['kast_pct'] == 100, '2. denominador: rounds presentes', P['A1'])
+# matador ausente (sem evidência de mundo) num adversário: K desconhecido para quem pode ter matado
+L, P = roda([K(1, 5.0, '', 'B1', arma='worldent'), K(1, 9.0, 'B2', 'A1'), K(1, 30.0, 'B2', 'A2')], [N(1, n) for n in ('A1', 'A2', 'B1', 'B2')])
+ok(L[(1, 'A1')]['K'] is None and L[(1, 'A1')]['kast'] is None and L[(1, 'B2')]['K'] is True,
+   '2. matador ausente: K desconhecido para os adversários da vítima', (L[(1, 'A1')]['K'], L[(1, 'B2')]['K']))
+ok(P['A1']['kast_estado'] == 'indeterminado' and P['A1']['kast'] == 0 and P['A1']['kast_pct_max'] == 100, '2. placar: indeterminado com faixa', P['A1'])
+# contador do replay
+tab = dict(replay_jogadores=dict(c=['p', 'nome'], v=[[0, 'A2']]),
+           replay_estado=dict(c=['r', 't', 'p', 'a'], v=[[2, 0, 0, 3], [2, 10.0, 0, 3], [2, 10.5, 0, 4], [2, -1, 0, 9], [2, 'x', 0, 9]]))
+ok(contadores_assist_replay(tab) == {(2, 'A2'): [(10.0, 10.5)]}, '2. contador do replay: subidas entre amostras do round (t ≥ 0)', contadores_assist_replay(tab))
+
+# ---------------------------------------------------------------- 3. propriedade: T é o contrato, K/S são os eventos do round
+rnd = random.Random(4)
+pl = [dict(partida=1, nome=n, steamid=f'765611900000{i:05d}', time='meu' if n[0] == 'a' else 'inimigo') for i, n in enumerate(
+    [f'a{i}' for i in range(5)] + [f'b{i}' for i in range(5)])]
+sid = {p['nome']: p['steamid'] for p in pl}
+n_rounds = div = 0
+for it in range(400):
+    vivos, t, ks = [p['nome'] for p in pl], 0.0, []
+    for _ in range(rnd.randint(1, 8)):
+        if len(vivos) < 2:
+            break
+        v = rnd.choice(vivos)
+        a = rnd.choice([x for x in vivos if x != v]) if rnd.random() > 0.08 else ''
+        t = round(t + rnd.choice((0.0, 1.0, 3.0, 6.0)), 2)
+        ks.append(K(1, t, a, v))
+        vivos.remove(v)
+    if rnd.random() < 0.3:
+        ks.append(K(1, -2.0, rnd.choice(vivos), rnd.choice([p['nome'] for p in pl]), valida=False))
+    pl_ = [dict(p) for p in pl]
+    corrige_troca(ks, pl_)
+    linhas = corrige_kast(ks, [dict(partida=1, round=1, steamid=sid[n], nome=n, detalhe='') for n in sid], pl_)
+    n_rounds += 1
+    dentro = [x for x in ks if x.get('valida') is not False]
+    for x in linhas:
+        nm = x['nome']
+        mortes = [k for k in dentro if k['v'] == nm]
+        esp_t = 'n/a' if not mortes and not any(k['v'] == '' for k in dentro) else (
+            None if not mortes else (True if mortes[0]['troca_verificavel'] == 'trocada' else (
+                False if mortes[0]['troca_verificavel'] in ('nao_trocada', 'vingada_sem_par', 'nao_aplicavel') else None)))
+        abates = any(k['a'] == nm and k['v'] and k['v'][0] != nm[0] for k in dentro)
+        pode = any(k['a'] == '' and k['v'] and k['v'][0] != nm[0] for k in dentro)
+        esp_k = True if abates else (None if pode else False)
+        if x['T'] != esp_t or x['K'] != esp_k or (x['S'] is True) != (not mortes and esp_t == 'n/a'):
+            div += 1
+            if div <= 3:
+                print('   divergência', x, ks)
+ok(div == 0, f'3. {n_rounds} rounds aleatórios: T igual ao estado verificável da morte; K e S pelos eventos dentro do round; pós-round fora', div)
+
+print(f'\n{falhas} falha(s)')
+sys.exit(1 if falhas else 0)
