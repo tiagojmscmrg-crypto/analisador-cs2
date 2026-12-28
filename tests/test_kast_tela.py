@@ -112,15 +112,24 @@ def main():
                 ok('inclui estimativa em 1 de 2; 2 de 3 partidas com KAST' in t, 'Evolução: cartão do KAST indica a estimativa e a cobertura', t[:900])
                 ok(any('(estimado)' in x for x in tit), 'Evolução: ponto estimado marcado no gráfico', kast_t)
                 ok('67% (est.) · 2/3' in t, 'Evolução por mapa: média sobre a base única, com "(est.)" e a cobertura', t[-500:])
+                cab = next((x for x in t.split('\n') if x.startswith('KAST %')), '')
+                ok('100% (estimado)' in cab and 'média 67%' in cab, 'Evolução: valor da última partida marcado como estimado; média pela base única (a mesma do mapa)', cab)
                 # comparação do Debrief (partida 1 contra o histórico: só a 2, estimada; a 3 é indeterminada)
                 t = pg.evaluate(DESENHA, [['lc-debrief'], 1])['lc-debrief']
                 linha = next((x for x in t.split('\n') if x.startswith('KAST %') and 'partidas com KAST' in x), '')
                 ok('inclui estimativa em 1 de 1; 1 de 2 partidas com KAST' in linha and '100,0%' in linha and '50,0%' in linha,
                    'Debrief: comparação com o histórico sem o indeterminado, com estimativa e cobertura no rótulo', linha or t[-900:])
+                t = pg.evaluate(DESENHA, [['lc-debrief'], 2])['lc-debrief']
+                linha = next((x for x in t.split('\n') if x.startswith('KAST %') and 'partidas com KAST' in x), '')
+                ok(linha.split('\t')[1:3] == ['100,0% est.', '50,0%'], 'Debrief: "est." só na coluna que tem estimativa (o histórico verificado sem marca)', linha)
+                ab = [x for x in t.split('\n') if x.startswith('Aberturas vencidas')]
+                hs = [x for x in t.split('\n') if x.startswith('Headshot')]
+                ok(len(ab) == 2 and all(x.split('\t')[1:] == ['—', '—', '—'] for x in ab) and hs[-1].split('\t')[2:] == ['—', '—'],
+                   'Debrief: sem aberturas (ou sem kills dos outros), a taxa é "—", nunca 0%', ab + hs)
                 t = pg.evaluate(DESENHA, [['lc-debrief'], 3])['lc-debrief']
                 linha = next((x for x in t.split('\n') if x.startswith('KAST %')), '')
-                ok(linha.startswith('KAST % (indeterminado nesta partida; inclui estimativa em 1 de 2)') and linha.split('\t')[1::2] == ['—', '—'],
-                   'Debrief: partida indeterminada — "—" no valor e na diferença, nunca 0%', linha or t[-900:])
+                ok(linha.startswith('KAST % (indeterminado nesta partida; inclui estimativa em 1 de 2)') and linha.split('\t')[1] == '50–100%'
+                   and linha.split('\t')[3] == '—', 'Debrief: partida indeterminada — faixa no valor e "—" na diferença, nunca 0%', linha or t[-900:])
                 # nota da partida
                 t = pg.evaluate(DESENHA, [['app-nota'], 2])['app-nota']
                 ok('estimado: 100%' in t and 'fora da nota' in t, 'Nota da partida 2: KAST estimado identificado e fora da nota', t[:1200])
@@ -129,7 +138,8 @@ def main():
                 # recomendação diagnóstica
                 t = pg.evaluate(DESENHA, [['ev-rel'], 1])['ev-rel']
                 linha = next((x for x in t.split('\n') if x.startswith('KAST')), '')
-                ok(linha.startswith('KAST (só partidas verificadas)') and '0%' not in linha, 'Recentes contra anteriores: só KAST verificado; sem ele "—"', linha)
+                ok(linha.startswith('KAST (só partidas verificadas) — 0 de 1 e 0 de 1') and linha.split('\t')[1:] == ['—', '—', '—'],
+                   'Recentes contra anteriores: só KAST verificado, com a cobertura; sem ele "—" (nunca 0% nem "—%")', linha)
                 ok(not erros, 'sem erro de JavaScript', erros)
                 nav.close()
         finally:

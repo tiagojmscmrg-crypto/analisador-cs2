@@ -462,7 +462,9 @@
       { k: 'adr', t: 'ADR', u: '', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k); return r ? +r.adr : null; } },
       // recomendação diagnóstica: só o KAST VERIFICADO (estimado não é fato comprovado; indeterminado é só um limite)
       { k: 'kast', t: 'KAST (só partidas verificadas)', u: '%', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k);
-        return r && window.csKast.usavel(r, 'kast_rounds') && r.kast_estado === 'verificado' ? (100 * r.kast_rounds) / r.kast_base : null; } },
+        return r && window.csKast.usavel(r, 'kast_rounds') && r.kast_estado === 'verificado' ? (100 * r.kast_rounds) / r.kast_base : null; },
+        // cobertura: quantas partidas de cada lado têm KAST verificado
+        cob(a, b) { const n = (ks) => ks.filter((k) => this.f(k) != null).length; return ` — ${n(a)} de ${a.length} e ${n(b)} de ${b.length}`; } },
     ];
     const n = Math.min(EV.n, Math.floor(ps.length / 2));
     const rec = ps.slice(-n), ant = ps.slice(-2 * n, -n);
@@ -483,7 +485,8 @@
     const tbody = el('tbody');
     for (const l of linhas) {
       const tr = el('tr');
-      tr.append(el('td', 'l', l.m.t), el('td', null, fmt(l.a, l.m.k === 'flash' ? 1 : 0) + l.m.u), el('td', null, fmt(l.b, l.m.k === 'flash' ? 1 : 0) + l.m.u));
+      const fu = (v) => (v == null || isNaN(v) ? '—' : fmt(v, l.m.k === 'flash' ? 1 : 0) + l.m.u);
+      tr.append(el('td', 'l', l.m.t + (l.m.cob ? l.m.cob(ant, rec) : '')), el('td', null, fu(l.a)), el('td', null, fu(l.b)));
       const td = el('td', l.rel > 0.03 ? 'good' : l.rel < -0.03 ? 'bad' : '');
       td.textContent = l.dlt == null ? '—' : `${l.rel > 0.03 ? '▲ melhorou' : l.rel < -0.03 ? '▼ piorou' : '= igual'} (${l.dlt > 0 ? '+' : ''}${fmt(l.dlt, l.m.k === 'flash' ? 1 : 0)}${l.m.u})`;
       tr.append(td); tbody.append(tr);

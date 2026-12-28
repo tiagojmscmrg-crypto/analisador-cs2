@@ -596,7 +596,8 @@
       { t: 'Headshot % das kills', v: (r) => num(r.hs_pct), d: 0, suf: '%' },
       // KAST (web/js/kast.js): base única; estimado aparece marcado; indeterminado e ausente ficam fora
       { t: 'KAST %', v: (r) => (window.csKast.usavel(r, 'kast_rounds') ? (100 * r.kast_rounds) / r.kast_base : null), d: 0, suf: '%',
-        marca: (r) => (r.kast_estado === 'estimado' ? ' (estimado)' : ''), info: (rows) => window.csKast.nota(window.csKast.agrega(rows, 'kast_rounds'), 'partidas com KAST') },
+        marca: (r) => (r.kast_estado === 'estimado' ? ' (estimado)' : ''), info: (rows) => window.csKast.nota(window.csKast.agrega(rows, 'kast_rounds'), 'partidas com KAST'),
+        agrega: (rows) => window.csKast.agrega(rows, 'kast_rounds').pct },
       { t: 'Aberturas vencidas %', v: (r) => (num(r.entry_k) != null && +r.entry_k + +r.entry_d ? (100 * r.entry_k) / (+r.entry_k + +r.entry_d) : null), d: 0, suf: '%' },
       { t: 'Aliados cegados', v: (r) => num(r.flash_aliados), d: 0, menor: true },
     ];
@@ -605,9 +606,11 @@
       const pts = L.map((r, i) => ({ i, r, v: m.v(r) })).filter((p) => p.v != null);
       const c = el('div', 'ev-card');
       const ult = pts.length ? pts[pts.length - 1].v : null;
-      const med = pts.length ? pts.reduce((a, p) => a + p.v, 0) / pts.length : null;
+      // média: a da métrica (KAST: ponderada pela base única, a mesma da tabela por mapa) ou a simples dos pontos
+      const mediaDe = (ps) => (!ps.length ? null : m.agrega ? m.agrega(ps.map((p) => p.r)) : ps.reduce((a, p) => a + p.v, 0) / ps.length);
+      const med = mediaDe(pts);
       const h = el('div', 'ev-h'); h.append(el('b', null, m.t));
-      if (ult != null) h.append(el('span', 'ev-v', fmt(ult, m.d) + (m.suf || '')), el('span', 'ev-s', `média ${fmt(med, m.d)}${m.suf || ''}`));
+      if (ult != null) h.append(el('span', 'ev-v', fmt(ult, m.d) + (m.suf || '') + (m.marca ? m.marca(pts[pts.length - 1].r) : '')), el('span', 'ev-s', `média ${fmt(med, m.d)}${m.suf || ''}`));
       c.append(h);
       if (m.info && m.info(L)) c.append(el('div', 'ev-s', m.info(L)));
       if (pts.length >= 2) {
@@ -631,7 +634,7 @@
         c.append(svg.node());
         if (pts.length >= 6) {
           const a = pts.slice(0, Math.floor(pts.length / 2)), b = pts.slice(Math.floor(pts.length / 2));
-          const ma = a.reduce((s_, p) => s_ + p.v, 0) / a.length, mb = b.reduce((s_, p) => s_ + p.v, 0) / b.length;
+          const ma = mediaDe(a), mb = mediaDe(b);
           const melhor = m.menor ? mb < ma : mb > ma;
           c.append(el('div', 'ev-s ' + (Math.abs(mb - ma) < 1e-9 ? '' : melhor ? 'good' : 'bad'), `metade mais recente: ${fmt(mb, m.d)}${m.suf || ''} × ${fmt(ma, m.d)}${m.suf || ''} na mais antiga`));
         }

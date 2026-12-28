@@ -75,12 +75,17 @@
     // KAST (web/js/kast.js): média sobre a base única, só com valores da versão 2 sem rounds indeterminados; a
     // agregação guarda se inclui estimativa e a cobertura
     const K = window.csKast;
-    const taxa = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: K.agrega(rows, 'kast_rounds').pct, kastAg: K.agrega(rows, 'kast_rounds'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
-      abert: 100 * s(rows, 'entry_k') / Math.max(1, s(rows, 'entry_k') + s(rows, 'entry_d')), abertN: s(rows, 'entry_k') + s(rows, 'entry_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
+    // sem kills ou sem aberturas, a taxa não existe: nunca 0% (ausente não vira zero)
+    const tx = (a, b) => (b > 0 ? (100 * a) / b : null);
+    const taxa = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: K.agrega(rows, 'kast_rounds').pct, kastAg: K.agrega(rows, 'kast_rounds'), hs: tx(s(rows, 'hs'), s(rows, 'kills')),
+      abert: tx(s(rows, 'entry_k'), s(rows, 'entry_k') + s(rows, 'entry_d')), abertN: s(rows, 'entry_k') + s(rows, 'entry_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
     const eu = taxa([minha]), hist = taxa(outras);
     const jog = PL.filter((r) => +r.partida === +k && !bool(r.eu));
-    const tj = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: K.agrega(rows, 'kast').pct, kastAg: K.agrega(rows, 'kast'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
-      abert: 100 * s(rows, 'abert_k') / Math.max(1, s(rows, 'abert_k') + s(rows, 'abert_d')), abertN: s(rows, 'abert_k') + s(rows, 'abert_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
+    const tj = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: K.agrega(rows, 'kast').pct, kastAg: K.agrega(rows, 'kast'), hs: tx(s(rows, 'hs'), s(rows, 'kills')),
+      abert: tx(s(rows, 'abert_k'), s(rows, 'abert_k') + s(rows, 'abert_d')), abertN: s(rows, 'abert_k') + s(rows, 'abert_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
+    // desta partida com rounds indeterminados: a faixa no lugar do valor (fora das médias)
+    const b = +minha.kast_base, kmin = minha.kast_rounds_min, kmax = minha.kast_rounds_max;
+    eu.kastFaixa = minha.kast_estado === 'indeterminado' && b > 0 && kmin != null && kmax != null ? `${Math.round((100 * kmin) / b)}–${Math.round((100 * kmax) / b)}%` : null;
     return { eu, hist, outros: tj(jog), nHist: outras.length, nJog: jog.length, rounds: +minha.rounds, abertEu: eu.abertN };
   }
 
@@ -279,13 +284,13 @@
     b.onclick = () => { LC.round = l.r; LC.aberto = l.id; dash.draw('lc-debrief'); setTimeout(() => { const c = document.querySelector(`.lc-card[data-id="${CSS.escape(l.id)}"]`); if (c) c.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60); };
     return b;
   }
-  function compLinha(tb, rot, eu, ref, fmt, pct) {
+  function compLinha(tb, rot, eu, ref, fmt, pct, fmtRef, euTxt) {
     const tr = el('tr');
     // valor ausente nunca vira zero: sem os dois lados, não há diferença
     const ok = (v) => v != null && v !== '' && isFinite(+v);
     const dif = ok(eu) && ok(ref) ? eu - ref : null;
     const c = dif == null || Math.abs(dif) < (pct ? 1 : 0.05) ? '' : dif > 0 ? 'good' : 'bad';
-    tr.append(el('td', 'l', rot), el('td', null, ok(eu) ? fmt(eu) : '—'), el('td', null, ok(ref) ? fmt(ref) : '—'),
+    tr.append(el('td', 'l', rot), el('td', null, ok(eu) ? fmt(eu) : euTxt || '—'), el('td', null, ok(ref) ? (fmtRef || fmt)(ref) : '—'),
       el('td', c, dif == null ? '—' : (pct ? pp(dif) : `${dif > 0 ? '+' : dif < 0 ? '−' : ''}${fmt(Math.abs(dif))}`)));
     tb.append(tr);
   }
@@ -328,7 +333,8 @@
       const kRot = (a, b, un) => {
         const n = [a.ind ? 'indeterminado nesta partida' : a.est ? 'estimado nesta partida' : a.n ? '' : 'sem KAST nesta partida', window.csKast.nota(b, un)].filter(Boolean);
         return 'KAST %' + (n.length ? ` (${n.join('; ')})` : ''); };
-      compLinha(tb, kRot(C.eu.kastAg, C.hist.kastAg, 'partidas com KAST'), C.eu.kast, C.hist.kast, (v) => n1(v, 1) + '%' + (C.eu.kastAg.est ? ' est.' : ''), true);
+      const kFmt = (ag) => (v) => n1(v, 1) + '%' + (ag.est ? ' est.' : '');
+      compLinha(tb, kRot(C.eu.kastAg, C.hist.kastAg, 'partidas com KAST'), C.eu.kast, C.hist.kast, kFmt(C.eu.kastAg), true, kFmt(C.hist.kastAg), C.eu.kastFaixa);
       compLinha(tb, 'Headshot % das kills', C.eu.hs, C.hist.hs, (v) => n1(v, 1) + '%', true);
       compLinha(tb, `Aberturas vencidas (${C.abertEu} nesta partida)`, C.eu.abert, C.hist.abert, (v) => n1(v, 0) + '%', true);
       t1.append(tb);
@@ -336,7 +342,7 @@
       ['Nesta partida', 'Você', `Média dos outros ${C.nJog} jogadores`, 'Diferença'].forEach((x, i) => h2.append(el('th', i === 0 ? 'l' : null, x))); th2.append(h2); t2.append(th2);
       const tb2 = el('tbody');
       compLinha(tb2, 'ADR', C.eu.adr, C.outros.adr, (v) => n1(v, 1));
-      compLinha(tb2, kRot(C.eu.kastAg, C.outros.kastAg, 'jogadores com KAST'), C.eu.kast, C.outros.kast, (v) => n1(v, 1) + '%', true);
+      compLinha(tb2, kRot(C.eu.kastAg, C.outros.kastAg, 'jogadores com KAST'), C.eu.kast, C.outros.kast, kFmt(C.eu.kastAg), true, kFmt(C.outros.kastAg), C.eu.kastFaixa);
       compLinha(tb2, 'Headshot % das kills', C.eu.hs, C.outros.hs, (v) => n1(v, 1) + '%', true);
       compLinha(tb2, `Aberturas vencidas (${C.outros.abertN} deles)`, C.eu.abert, C.outros.abert, (v) => n1(v, 0) + '%', true);
       t2.append(tb2);
