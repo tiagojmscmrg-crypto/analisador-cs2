@@ -133,6 +133,21 @@ kp = [K(10.0, 'B', 'A1'), dict(K(12.0, 'A2', 'B'), pos_round=1)]
 corrige_troca(kp, PL)
 ok(kp[1]['troca_verificavel'] == 'fora_do_round' and kp[0]['trocado'] is False and kp[0]['troca_verificavel'] == 'nao_trocada',
    'CR 4. pos_round=1: abate depois do encerramento não gera troca (nem estatística: decisão de produto)')
+# P2 etapa 4 — preparação do contrato
+# 1. Y, fora do elenco, elimina A1 em 10 s; A2 elimina uma vítima ausente em 12 s: a vítima pode ser Y
+ks = run([K(10.0, 'Y', 'A1'), K(12.0, 'A2', '')])
+ok(ks[1]['troca_kill_verificavel'] == 'indeterminada' and ks[1]['troca_verificavel'] == 'indeterminado'
+   and ks[0]['troca_verificavel'] == 'indeterminado' and 'vítima ausente' in ks[0]['troca_motivos'] and ks[1]['troca'] is False,
+   'E4 1. identidade vista só no evento é candidata à vítima ausente: abate de A2 indeterminado (antes: não troca comprovada)',
+   [(x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel']) for x in ks])
+ks = run([K(10.0, 'Y', 'A1'), K(30.0, 'A2', '')])
+ok(ks[1]['troca_kill_verificavel'] is None and ks[0]['troca_motivos'] == ['equipe desconhecida'],
+   'E4 1. fora da janela, a vítima ausente não muda nada: não troca comprovada; A1 só depende da equipe de Y',
+   (ks[0]['troca_motivos'], ks[1]['troca_kill_verificavel']))
+cl = trocas.classifica([dict(t=10.0, a='nome:Y', v='A1', ta='b', tv='a'), dict(t=12.0, a='A2', v='', ta='a', tv=None)])
+vv = trocas.verificavel(cl, contexto=dict(equipes={'A1': 'a', 'A2': 'a'}, rotulos=('a', 'b'), candidatos=['A1', 'A2'], homonimos={}))
+ok(vv[1]['troca_kill'] == 'indeterminada' and vv[0]['estado'] == 'indeterminado',
+   'E4 1. com o contexto do elenco, a identidade observada (equipe vista no evento) também é candidata', [(c['estado'], c['troca_kill']) for c in vv])
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 
@@ -178,6 +193,7 @@ def oraculo(ms, sem_eq, ausente):
 
 
 rnd = random.Random(32)
+rnd_ctx = random.Random(41)   # sorteio à parte: a sequência dos rounds fica a mesma da etapa 3.2
 n = dif = 0
 casos = {'estado': 0, 'kill': 0, 'vinga': 0, 'vingada_por': 0}
 for it in range(1500):
@@ -205,7 +221,17 @@ for it in range(1500):
         else:
             ms[ausente]['v'], ms[ausente]['tv'] = '', None
     cl = trocas.classifica([dict(m) for m in ms])
-    vv = trocas.verificavel(cl)
+    # metade dos rounds com o contexto do elenco, do qual fica de fora um jogador visto nos eventos (como quem não está
+    # no placar): os candidatos a uma identidade ausente têm de incluí-lo do mesmo jeito
+    ctx = None
+    if it % 2:
+        vistos_r = sorted({x for m in ms for x in (m['a'], m['v']) if x})
+        fora = rnd_ctx.choice(vistos_r)
+        elenco = [p for p in vistos_r if p != fora]
+        ctx = dict(equipes={p: p[0] for p in elenco if p != sem_eq}, rotulos=('a', 'b'), candidatos=elenco, homonimos={})
+        casos_ctx = globals().setdefault('casos_ctx', [0])
+        casos_ctx[0] += 1
+    vv = trocas.verificavel(cl, contexto=ctx)
     # índices de cl = índices de ms (sem duplicadas no gerador)
     res = oraculo(cl, sem_eq, ausente)
     res = [{i: r.get(i, ('?', False, None, None)) for i in range(len(cl))} for r in res]
@@ -235,6 +261,7 @@ for it in range(1500):
         casos['vinga'] += esp_v is not None
         casos['vingada_por'] += esp_p is not None
 ok(dif == 0 and n > 3000 and all(casos.values()), f'5. oráculo (estado, trade kill, morte vingada, evento de resposta): {n} eliminações, {dif} diferenças, {casos}; '
-   f'{globals().get("excedidos", 0)} round(s) acima do limite de mundos, sem nenhuma afirmação')
+   f'{globals().get("excedidos", 0)} round(s) acima do limite de mundos, sem nenhuma afirmação; '
+   f'{globals().get("casos_ctx", [0])[0]} round(s) com contexto do elenco sem um jogador visto nos eventos')
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)

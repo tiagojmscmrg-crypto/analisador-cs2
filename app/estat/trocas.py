@@ -309,7 +309,11 @@ def _dimensoes(base, contexto, janela):
     rotulos = sorted({e for e in equipes.values() if not _vazia(e)} | set(ctx.get('rotulos') or ()))
     while len(rotulos) < 2:
         rotulos.append(f'\x00equipe{len(rotulos)}')
-    cand = list(ctx.get('candidatos') or sorted({m[q] for m in base for q in ('a', 'v') if not _vazia(m.get(q)) and not m[f'amb_{q}']}))
+    # candidatos a uma identidade ausente: os do elenco e TODA identidade observada nos eventos do round (inclusive fora
+    # do elenco), sem presumir equipe — a de quem não tem equipe reconhecida segue aberta (opções por rótulo)
+    vistos = sorted({m[q] for m in base for q in ('a', 'v') if not _vazia(m.get(q)) and not m[f'amb_{q}']})
+    cand = list(ctx.get('candidatos') or ())
+    cand += [sid for sid in vistos if sid not in set(cand)]
     # uma identidade ausente também pode ser alguém fora do placar: um "outro" de cada equipe, distinto de todos
     for r in rotulos:
         equipes[f'\x00outro:{r}'] = r
