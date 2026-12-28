@@ -170,6 +170,13 @@ for extra, nome in ((dict(ambigua=True), 'identidade ambígua'), (dict(), 'comum
     v = r[1]['vinga']
     ok(iguais and v['postumo'] is False and v['apoio_colega'] is True and v['postumo_incerto'] == [],
        f'morte posterior do autor ({nome}) não deixa a autoria incerta', v)
+# tempo inválido não prova que a morte do autor foi posterior: a autoria continua incerta (inf, NaN, troca sem tempo)
+for nome, morte, troca in (('morte em inf', dict(t=float('inf'), tempo_invalido=True), {}), ('morte em NaN', dict(t=float('nan'), tempo_invalido=True), {}),
+                           ('troca sem tempo', dict(t=3.0), dict(t=0.0, tempo_invalido=True))):
+    ms = [M(0.0 if troca else 10.0, 'E', 'T', 'b', 'a'), dict(M(12.0, 'A', 'E', 'a', 'b'), **troca), dict(M(40.0, 'Z', 'A', 'b', 'a'), **morte)]
+    v = cl(ms)[1]['vinga']
+    ok(v is not None and v['postumo'] is None and v['apoio_colega'] is None and v['postumo_incerto'] == ['tempo inválido'],
+       f'{nome}: morte do autor depois na lista com tempo inválido → autoria incerta', v)
 # auto-vingança no mesmo tempo sem tick: autoria própria pela identidade, mas "já morto" não comprovado
 r, iguais = pos([M(10.0, 'B', 'A', 'b', 'a'), M(10.0, 'A', 'B', 'a', 'b')])
 v = r[1]['vinga']

@@ -132,16 +132,17 @@ def _morto_antes(ms, tx, i):
     ambígua, tempo válido e menor, ou o mesmo tempo com a ordem sustentada pela fonte: tick e, no mesmo tick,
     sequência). None quando há uma morte dele que pode ter sido anterior sem prova: identidade ambígua, tempo inválido
     (`tempo_invalido` marca um tempo que o chamador substituiu para manter o pareamento) ou o mesmo tempo registrado
-    sem ordem comprovada. Depois da troca na lista, só a morte no mesmo tempo registrado conta (a ordem da lista, no
-    mesmo tempo, não é prova); uma morte posterior no tempo, mesmo de identidade ambígua, nunca torna a autoria incerta.
+    sem ordem comprovada, em qualquer posição da lista (a ordem da lista não é prova). Só uma morte comprovadamente
+    posterior (depois na lista, os dois tempos válidos e o dela maior) é ignorada, mesmo de identidade ambígua.
     False quando não há morte dele que possa ter sido anterior. Devolve (valor, motivos da incerteza)."""
     q = ms[i]
     ok, incertos = False, []
     for o, x in enumerate(ms):
         if o == i or _vazia(x.get('v')) or x['v'] != q['a']:
             continue
-        if o > i and (tx[o] is None or tx[i] is None or x.get('tempo_invalido') or q.get('tempo_invalido') or tx[o] != tx[i]):
-            continue   # depois da troca na lista, só a morte no mesmo tempo registrado pode ter sido anterior
+        if (o > i and tx[o] is not None and tx[i] is not None and not x.get('tempo_invalido') and not q.get('tempo_invalido')
+                and tx[o] > tx[i]):
+            continue   # comprovadamente posterior (os dois tempos válidos): nunca torna a autoria incerta
         if x.get('ambigua'):
             incertos.append('identidade ambígua')
         elif tx[o] is None or tx[i] is None or x.get('tempo_invalido') or q.get('tempo_invalido'):
