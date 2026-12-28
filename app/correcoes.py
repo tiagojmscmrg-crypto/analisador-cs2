@@ -46,6 +46,20 @@ def rodada(x):
     return int(n) if n is not None and math.isfinite(n) and n.is_integer() else None
 
 
+def identidade(v):
+    """Nome de jogador da linha, normalizado; '' quando ausente. None, texto vazio, booleano e número não finito (NaN,
+    inf) são identidade AUSENTE; um número finito é identidade legítima (0 → '0')."""
+    if v is None or isinstance(v, bool):
+        return ''
+    if isinstance(v, float):
+        if not math.isfinite(v):
+            return ''
+        return str(int(v)) if v.is_integer() else repr(v)
+    if isinstance(v, int):
+        return str(v)
+    return ids.norm(v)
+
+
 def _contexto(el, placar, k):
     """O que o elenco sabe para montar os mundos de `trocas.verificavel`: equipe de cada identidade, candidatos a uma
     identidade ausente e os homônimos de cada nome ambíguo (com a equipe de cada um)."""
@@ -153,7 +167,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
                 x['troca'] = x['trocado'] = False
                 continue
-            a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
+            a, v = identidade(x.get('a')), identidade(x.get('v'))
             # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
             ms.append(dict(id=x['id_evento'], t=_chave_t(x), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],

@@ -35,7 +35,7 @@ import os
 import re
 from math import isclose
 
-from ..correcoes import corrige_troca, rodada, tempo
+from ..correcoes import corrige_troca, identidade, rodada, tempo
 from ..estat import ids as _ids
 from ..estat.trocas import JANELA_ESTATISTICA
 
@@ -326,9 +326,9 @@ def rounds_do_jogador(T, js, sid, partida=None):
         sem_t = [k for k in ks if rodada(k) == r and tempo(k) is None]
         eventos, abates, incertos, morte = [], 0, 0, None
         primeira = kr[0] if kr and not sem_t else None   # com tempo inválido no round, a primeira eliminação é desconhecida
-        morte_sem_tempo = any((k.get('v') or '') == nome for k in sem_t)
+        morte_sem_tempo = any(_quem(k.get('v')) == nome for k in sem_t)
         for k in sem_t:
-            a_, v_ = k.get('a') or '', k.get('v') or ''
+            a_, v_ = _quem(k.get('a')), _quem(k.get('v'))
             if a_ == nome and v_ != nome:
                 eq_v = eqn.get(v_)
                 if eq_v is not None and j['equipe'] is not None and eq_v != j['equipe']:
@@ -337,7 +337,7 @@ def rounds_do_jogador(T, js, sid, partida=None):
                     incertos += 1
         for k in kr:
             t = tempo(k)
-            a_, v_ = k.get('a') or '', k.get('v') or ''
+            a_, v_ = _quem(k.get('a')), _quem(k.get('v'))
             if a_ == nome and v_ != nome:
                 eq_v = eqn.get(v_)
                 tipo = 'abate_aliado' if eq_v is not None and eq_v == j['equipe'] else ('abate' if eq_v is not None and j['equipe'] is not None else 'abate_incerto')
@@ -428,6 +428,11 @@ def _sem_par(kr, a_):
     if not x:
         return None
     return dict(t=_num(x.get('t')), por=x.get('a'), evento=x['id_evento'], pareada_com=x['vinga'].get('evento'))
+
+
+def _quem(v):
+    """Nome da linha para comparar com o placar: texto como está; ausente (None, NaN, booleano) → ''."""
+    return v if isinstance(v, str) else identidade(v)
 
 
 def _caso_morte_sem_troca(a):

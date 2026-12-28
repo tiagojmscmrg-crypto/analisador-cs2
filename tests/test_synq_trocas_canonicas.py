@@ -44,6 +44,24 @@ class Categorias(unittest.TestCase):
     def caso(self, c):
         return next(x for x in c['casos'] if x['id'] == 'morte_sem_troca')
 
+    def kills_ext(self, *ks):
+        """Eliminações com colunas extras (tick, seq, pos_round, valida ausente): dicts completos."""
+        def ed(d):
+            K = d['kills_all']
+            for kw in ks:
+                for c in kw:
+                    if c not in K['c']:
+                        K['c'].append(c)
+                        for v in K['v']:
+                            v.append(None)
+            K['v'].extend([[1 if c == 'partida' else kw.get(c) for c in K['c']] for kw in ks])
+        self.mudar(ed)
+
+    def test_vitima_nan_pode_ser_o_assassino(self):
+        self.kills_ext(dict(r=4, t=20.0, a='Rival 1', v='Você', valida=True), dict(r=4, t=22.0, a='Aliado 2', v=float('nan'), valida=True))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca_motivos']), ('incerto', ['vítima ausente']))
+
     def test_colega_vivo(self):
         self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 22.5, 'Aliado 2', 'Rival 1'))
         c = self.central()

@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.correcoes import corrige_troca  # noqa: E402
+from app.correcoes import corrige_troca, identidade  # noqa: E402
 from app.estat import trocas  # noqa: E402
 
 falhas = 0
@@ -76,6 +76,17 @@ ok(vp and vp['ordem_comprovada'] is True and vp['proveniencia']['ordem'] == 'tic
 ks = run([K(10.0, 'B', 'A1', tick=100), K(10.0, 'A2', 'B', tick=101)])
 ok(ks[0]['vingada_por_verificavel']['proveniencia']['ordem'] == 'tick' and ks[0]['vingada_por_verificavel']['ordem_comprovada'] is True,
    '3b. mesmo tempo, ticks diferentes: ordem pelo tick')
+# 4. identidade ausente ou NaN; 0 é identidade legítima
+for nome, v in (('NaN', float('nan')), ('None', None), ('vazio', '  '), ('booleano', True), ('inf', float('inf'))):
+    ks = run([K(10.0, 'B', 'A1'), K(12.0, 'A2', v)])
+    ok(ks[0]['troca_verificavel'] == 'indeterminado' and ks[0]['troca_motivos'] == ['vítima ausente'] and ks[1]['troca_kill_verificavel'] == 'indeterminada',
+       f'4. vítima {nome}: pode ser o assassino → indeterminado', (ks[0]['troca_verificavel'], ks[0]['troca_motivos']))
+ok([identidade(v) for v in (0, 0.0, 7, '0', ' Zé ', None, float('nan'), True, 1.5)] == ['0', '0', '7', '0', 'Zé', '', '', '', '1.5'], '4. normalização de identidade')
+pl0 = [dict(partida=1, nome=0, steamid='', time='inimigo'), dict(partida=1, nome='A1', steamid='76561190000000001', time='meu'),
+       dict(partida=1, nome='A2', steamid='76561190000000002', time='meu')]
+ks = run([K(10.0, 0, 'A1'), K(12.0, 'A2', 0)], pl0)
+ok(ks[0]['troca_verificavel'] == 'trocada' and ks[1]['troca_kill_verificavel'] == 'comprovada' and ks[0]['trocado'] is True,
+   '4. jogador de nome 0 (número): identidade legítima, troca comprovada', (ks[0]['troca_verificavel'], ks[0]['troca_motivos']))
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 
