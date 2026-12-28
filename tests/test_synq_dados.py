@@ -159,10 +159,14 @@ class Dados(unittest.TestCase):
         self.assertEqual(e['troca_estado'], 'nao_aplicavel')
         self.assertNotIn(4, next(x for x in self.central()['casos'] if x['id'] == 'morte_sem_troca')['rounds'])
 
-    def test_abate_postumo_da_vitima_nao_e_troca(self):
+    def test_abate_postumo_da_vitima_e_troca_estatistica_com_autoria_propria(self):
+        # P2 (D2): a regra oficial conta o abate póstumo da própria vítima como troca estatística, com autoria explícita;
+        # a Central não tem regra própria e mostra a mesma classificação, sem chamar de apoio de colega
         self.kill(4, 10.0, 'Rival 1', 'Você')
         self.kill(4, 11.0, 'Você', 'Rival 1')   # granada depois da morte
-        self.assertEqual(self.ev(self.central(), 4, 'morte')['troca_estado'], 'nao_houve')
+        e = self.ev(self.central(), 4, 'morte')
+        self.assertEqual(e['troca_estado'], 'houve')
+        self.assertEqual((e['troca']['autoria'], e['troca']['postumo'], e['troca']['por']), ('auto_vinganca_postuma', True, 'Você'))
 
     def test_troca_por_jogador_de_equipe_desconhecida_e_incerta(self):
         def ed(d):

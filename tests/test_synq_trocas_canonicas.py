@@ -1,0 +1,177 @@
+"""P2 etapa 3 — a Central lê a troca só do contrato canônico (correcoes.corrige_troca → estat.trocas.classifica).
+
+Categorias da morte: trocada por colega vivo, auto-vingança póstuma, abate póstumo de colega, autoria incerta,
+vingada sem par, não trocada, não aplicável e desconhecida. Paridade com a regra canônica em rounds aleatórios
+e a tabela compartilhada pelo cache nunca é alterada. Perfil sintético (nenhum dado pessoal)."""
+import copy
+import json
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import synq_fixture as F  # noqa: E402
+from app import synq  # noqa: E402
+from app.correcoes import corrige_troca  # noqa: E402
+
+
+class Categorias(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(F.monta(tmp.name))
+        self.ix = json.loads((self.root / 'indice.json').read_text(encoding='utf8'))
+
+    def central(self, **kw):
+        return synq.central(self.ix, str(self.root), F.EU, k=kw.pop('k', 1), **kw)
+
+    def mudar(self, func, k=1):
+        p = self.root / 'rp' / f'deb_{k}.json'
+        d = json.loads(p.read_text(encoding='utf8'))
+        func(d)
+        p.write_text(json.dumps(d), encoding='utf8')
+
+    def kills(self, *ks):
+        self.mudar(lambda d: d['kills_all']['v'].extend([[1 if c == 'partida' else dict(r=r, t=t, a=a, v=v, valida=True)[c] for c in d['kills_all']['c']]
+                                                        for r, t, a, v in ks]))
+
+    def morte(self, c, r=4):
+        return next(e for e in next(a for a in c['rounds'] if a['r'] == r)['eventos'] if e['tipo'] == 'morte')
+
+    def caso(self, c):
+        return next(x for x in c['casos'] if x['id'] == 'morte_sem_troca')
+
+    def test_colega_vivo(self):
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 22.5, 'Aliado 2', 'Rival 1'))
+        c = self.central()
+        e = self.morte(c)
+        self.assertEqual(e['troca_estado'], 'houve')
+        self.assertEqual({x: e['troca'][x] for x in ('t', 'por', 'dt', 'autoria', 'postumo', 'ordem_comprovada')},
+                         dict(t=22.5, por='Aliado 2', dt=2.5, autoria='colega_vivo', postumo=False, ordem_comprovada=True))
+        self.assertEqual(e['troca']['evento'], '1:4:2')   # identidade estável do contrato (posição no round, inválida incluída)
+        self.assertNotIn(4, self.caso(c)['rounds'])
+
+    def test_auto_vinganca_postuma(self):
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 21.2, 'Você', 'Rival 1'))   # granada depois da morte
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca']['autoria'], e['troca']['postumo']), ('houve', 'auto_vinganca_postuma', True))
+
+    def test_auto_vinganca_no_mesmo_tempo_sem_tick_e_incerta(self):
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 20.0, 'Você', 'Rival 1'))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca']['autoria'], e['troca']['postumo'], e['troca']['ordem_comprovada']),
+                         ('houve', 'incerta', None, False))
+
+    def test_abate_postumo_de_colega(self):
+        self.kills((4, 17.0, 'Rival 1', 'Aliado 2'), (4, 20.0, 'Rival 1', 'Você'), (4, 21.0, 'Aliado 2', 'Rival 1'))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca']['autoria'], e['troca']['postumo'], e['troca']['por']),
+                         ('houve', 'colega_ja_morto', True, 'Aliado 2'))
+
+    def test_autoria_incerta_morte_do_autor_no_mesmo_tempo_nas_duas_ordens(self):
+        # caso real 9:13:2 / 9:13:3: o autor da troca morre no mesmo tempo registrado, sem tick
+        for ordem in ((4, 22.0, 'Aliado 2', 'Rival 1'), (4, 22.0, 'Rival 2', 'Aliado 2')), ((4, 22.0, 'Rival 2', 'Aliado 2'), (4, 22.0, 'Aliado 2', 'Rival 1')):
+            with self.subTest(ordem=[x[2] for x in ordem]):
+                self.setUp()
+                self.kills((4, 20.0, 'Rival 1', 'Você'), *ordem)
+                c = self.central()
+                e = self.morte(c)
+                self.assertEqual((e['troca_estado'], e['troca']['autoria'], e['troca']['postumo'], e['troca']['motivos']),
+                                 ('houve', 'incerta', None, ['ordem não comprovada']))
+                self.assertNotIn(4, self.caso(c)['rounds'])   # continua trocada pela regra: só a autoria fica incerta
+
+    def test_vingada_sem_par(self):
+        self.kills((4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1'))
+        c = self.central()
+        e = self.morte(c)
+        self.assertEqual((e['troca_estado'], e['troca']), ('vingada_sem_par', None))
+        self.assertEqual(e['troca_sem_par'], dict(t=21.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2'))
+        self.assertIn(4, self.caso(c)['rounds'])   # paridade: a regra oficial não a conta como trocada
+
+    def test_nao_trocada(self):
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 25.01, 'Aliado 2', 'Rival 1'))
+        c = self.central()
+        e = self.morte(c)
+        self.assertEqual((e['troca_estado'], e['troca'], e['troca_sem_par']), ('nao_houve', None, None))
+        self.assertIn(4, self.caso(c)['rounds'])
+
+    def test_desconhecida_fica_fora_da_base_e_nao_vira_negativo(self):
+        def sem_equipe(d):
+            d['placar']['v'][2][d['placar']['c'].index('time')] = ''   # Aliado 3 sem equipe
+        self.mudar(sem_equipe)
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 21.0, 'Aliado 3', 'Rival 1'))
+        c = self.central()
+        self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
+        self.assertNotIn(4, self.caso(c)['rounds'])
+        self.assertEqual(self.caso(c)['sem_cobertura'], 1)
+
+    def test_nao_aplicavel_preservado(self):
+        self.kills((4, 20.0, 'Aliado 2', 'Você'), (4, 21.0, 'Rival 1', 'Aliado 2'))
+        c = self.central()
+        self.assertEqual(self.morte(c)['troca_estado'], 'nao_aplicavel')
+        self.assertNotIn(4, self.caso(c)['rounds'])
+
+    def test_central_nao_tem_regra_propria(self):
+        src = Path(synq.__file__).read_text(encoding='utf8')
+        self.assertIn('corrige_troca(', src)
+        self.assertNotIn('_ate(float(x', src)          # o filtro antigo (0, 5] s da Central
+        self.assertEqual(synq.JANELA_TROCA, 5.0)
+
+
+def _T(kills):
+    pl = [dict(partida=7, steamid=f'7656119000000{i:04d}', nome=f'P{i}', time='meu' if i < 5 else 'adv') for i in range(10)]
+    cols = ['partida', 'steamid', 'nome', 'time']
+    kc = ['partida', 'r', 't', 'a', 'v', 'valida']
+    return {'placar': {'c': cols, 'v': [[p[c] for c in cols] for p in pl]},
+            'rounds_deb': {'c': ['r', 'lado', 'ganhou', 'motivo', 't_fim', 'plant'], 'v': [[r, 'CT', True, 't_killed', 115.0, ''] for r in range(1, 41)]},
+            'kills_all': {'c': kc, 'v': [[x[c] for c in kc] for x in kills]}}
+
+
+class Paridade(unittest.TestCase):
+    def test_rounds_aleatorios_iguais_a_regra_canonica(self):
+        rnd = random.Random(20261227)
+        kills = []
+        for r in range(1, 41):
+            vivos, t = list(range(10)), 0.0
+            for _ in range(rnd.randint(2, 9)):
+                if len(vivos) < 2:
+                    break
+                v = rnd.choice(vivos)
+                ini = [p for p in vivos if (p < 5) != (v < 5)]
+                a = rnd.choice(ini or vivos) if rnd.random() > 0.12 else rnd.choice(range(10))   # às vezes póstumo/aliado
+                t = round(t + rnd.choice((0.0, 0.0, 0.5, 1.0, 2.3, 4.0, 5.0, 5.01, 7.0)), 2)
+                kills.append(dict(partida=7, r=r, t=t, a=f'P{a}', v=f'P{v}', valida=True))
+                vivos.remove(v)
+        T = _T(kills)
+        antes = copy.deepcopy(T)
+        oraculo = [dict(x) for x in kills]
+        corrige_troca(oraculo, [dict(p) for p in synq._tab(T['placar'])], 5.0)
+        ofi = {(x['r'], x['t'], x['v']): x for x in oraculo}
+        js = synq.jogadores(T, {'foco': None}, '76561190000000000')
+        n, dif, cat = 0, [], {}
+        for j in js:
+            for rd in synq.rounds_do_jogador(T, js, j['id']) or []:
+                for e in rd['eventos']:
+                    if e['tipo'] != 'morte':
+                        continue
+                    x = ofi[(rd['r'], e['t'], e['vitima'])]
+                    if e['troca_estado'] == 'nao_aplicavel':
+                        esperado = 'nao_aplicavel'
+                    else:
+                        esperado = 'houve' if x['trocado'] else ('vingada_sem_par' if x['vingada_sem_par'] else 'nao_houve')
+                    n += 1
+                    cat[e['troca_estado']] = cat.get(e['troca_estado'], 0) + 1
+                    if e['troca_estado'] != esperado:
+                        dif.append((rd['r'], e['t'], e['troca_estado'], esperado))
+                    elif esperado == 'houve' and (e['troca']['evento'] != x['vingada_por']['evento'] or e['troca']['dt'] != x['vingada_por']['dt']):
+                        dif.append((rd['r'], e['t'], 'relação', e['troca'], x['vingada_por']))
+        self.assertEqual(dif, [])
+        self.assertTrue(n > 150 and all(cat.get(k) for k in ('houve', 'vingada_sem_par', 'nao_houve', 'nao_aplicavel')), (n, cat))
+        self.assertEqual(T, antes, 'a Central não altera a tabela compartilhada pelo cache')
+
+
+if __name__ == '__main__':
+    unittest.main()

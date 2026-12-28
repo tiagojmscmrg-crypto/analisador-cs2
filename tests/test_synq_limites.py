@@ -40,7 +40,7 @@ class Limites(unittest.TestCase):
         self.mudar('deb', ed)
         self.assertEqual(self.central()['rounds'][0]['eventos'][0]['t'], 10.123456)
 
-    # troca: (0, 5] s. Morte de Você em R3 aos 8,0 s por Rival 1; Aliado 2 abate Rival 1 em 8,0 + Δ
+    # troca: regra canônica, [0, 5] s. Morte de Você em R3 aos 8,0 s por Rival 1; Aliado 2 abate Rival 1 em 8,0 + Δ
     def troca(self, delta):
         def ed(d):
             K = d['kills_all']
@@ -51,10 +51,17 @@ class Limites(unittest.TestCase):
         return self.ev(self.central(), 3, 'morte')['troca_estado']
 
     def test_janela_de_troca(self):
-        for delta, esperado in ((0.0, 'nao_houve'), (4.999, 'houve'), (5.0, 'houve'), (5.001, 'nao_houve')):
+        # Δ = 0: a regra oficial (P1) inclui o mesmo instante; a ordem das mortes não está registrada (sem tick)
+        for delta, esperado in ((0.0, 'houve'), (4.999, 'houve'), (5.0, 'houve'), (5.001, 'nao_houve')):
             with self.subTest(delta=delta):
                 self.setUp()
                 self.assertEqual(self.troca(delta), esperado)
+
+    def test_mesmo_instante_nao_comprova_ordem(self):
+        self.troca(0.0)
+        t = self.ev(self.central(), 3, 'morte')['troca']
+        self.assertEqual((t['dt'], t['ordem_comprovada']), (0.0, False))
+        self.assertIn('sem tick', t['ordem'])
 
     def test_troca_5s_com_decimais(self):   # 12,1 → 17,1 dá 5,000000000000002 em ponto flutuante
         self.kill(4, 12.1, 'Rival 1', 'Você')

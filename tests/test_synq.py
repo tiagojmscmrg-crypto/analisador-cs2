@@ -44,7 +44,8 @@ def test_troca_janela_0_5_e_primeira_morte():
         d = F.monta(b)
         c = _central(d, k=1)
         rs = {a['r']: a for a in c['rounds']}
-        assert rs[2]['eventos'][0]['troca'] == {'t': 33.0, 'por': 'Aliado 2'}
+        tr = rs[2]['eventos'][0]['troca']
+        assert {x: tr[x] for x in ('t', 'por', 'autoria', 'ordem_comprovada')} == {'t': 33.0, 'por': 'Aliado 2', 'autoria': 'colega_vivo', 'ordem_comprovada': True}, tr
         assert rs[3]['eventos'][0]['troca'] is None, 'resposta aos 6 s não é troca'
         assert rs[3]['eventos'][0]['primeira_do_round'] is True
         casos = {x['id']: x for x in c['casos']}
