@@ -19,22 +19,22 @@ from test_academy_tela import porta_livre, sobe  # noqa: E402
 M = (4, 20.0, 'Rival 1', 'Você')
 CASOS = [
     # nome, kills extras do R4, data-troca, rótulo curto esperado (None = sem sufixo), trechos do título, em "morte sem troca"
-    ('colega vivo', [M, (4, 22.5, 'Aliado 2', 'Rival 1')], 'houve:colega_vivo', 'trocada', ['por um colega vivo', 'Aliado 2 abateu Rival 1 2,5 s depois'], False),
-    ('auto-vingança póstuma', [M, (4, 21.0, 'Você', 'Rival 1')], 'houve:auto_vinganca_postuma', 'trocada por você, depois de morto',
-     ['por você mesmo, depois de morto', 'não apoio de colega'], False),
+    ('colega vivo', [M, (4, 22.5, 'Aliado 2', 'Rival 1')], 'houve:colega_vivo', 'trocada por colega vivo', ['Trocada por colega vivo', 'Aliado 2 eliminou Rival 1 2,5 s depois da sua morte', 'foi apoio de colega'], False),
+    ('auto-vingança póstuma', [M, (4, 21.0, 'Você', 'Rival 1')], 'houve:auto_vinganca_postuma', 'troca póstuma sua',
+     ['Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 'já morto', 'não foi apoio de colega'], False),
     ('abate póstumo de colega', [(4, 17.0, 'Rival 1', 'Aliado 2'), M, (4, 21.0, 'Aliado 2', 'Rival 1')], 'houve:colega_ja_morto',
-     'trocada por colega já morto', ['colega que já estava morto', 'não apoio de colega'], False),
+     'troca póstuma de colega', ['Troca póstuma de colega: Aliado 2, que já tinha sido eliminado', 'não foi apoio de colega vivo'], False),
     ('autoria incerta (morte do autor depois na lista)', [M, (4, 22.0, 'Aliado 2', 'Rival 1'), (4, 22.0, 'Rival 2', 'Aliado 2')], 'houve:incerta',
-     'trocada; autoria incerta', ['não dá para afirmar se quem abateu já estava morto', 'ordem não comprovada'], False),
+     'trocada; autoria incerta', ['não dá para afirmar se ainda estava vivo', 'ordem não comprovada'], False),
     ('autoria incerta (morte do autor antes na lista)', [M, (4, 22.0, 'Rival 2', 'Aliado 2'), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve:incerta',
-     'trocada; autoria incerta', ['não dá para afirmar se quem abateu já estava morto'], False),
+     'trocada; autoria incerta', ['não dá para afirmar se ainda estava vivo'], False),
     ('mesmo instante sem tick', [M, (4, 20.0, 'Aliado 2', 'Rival 1')], 'incerto', 'troca desconhecida: ordem não comprovada',
-     ['a fonte não registra o suficiente', 'Na estatística histórica (placar e totais), esta morte conta como trocada; a fonte não comprova isso'], False),
+     ['a fonte não registra o suficiente', 'Não é um erro seu', 'No placar, a regra estatística conta esta morte como trocada; a fonte não comprova isso'], False),
     ('vingada sem par', [(4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1')], 'vingada_sem_par',
-     'assassino abatido; troca contada em outra morte', ['deu à morte mais recente', 'houve resposta; não conta como falta de apoio'], False),
-    ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Não trocada: ninguém do seu time abateu Rival 1 em até 5 s'], True),
+     'vingada sem par', ['deu a outra morte, mais recente', 'houve resposta: não é falta de apoio'], False),
+    ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Sem troca: ninguém do seu time eliminou Rival 1 nos 5 s seguintes'], True),
     ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'incerto', 'troca desconhecida: ordem não comprovada',
-     ['Na estatística histórica (placar e totais), esta morte conta como não trocada; a fonte não comprova isso'], False),
+     ['No placar, a regra estatística conta esta morte como sem troca; a fonte não comprova isso'], False),
     ('matador ausente (caso real 13:10:0)', [(4, 20.0, '', 'Você')], 'incerto', 'troca desconhecida: matador ausente', ['fica fora da base'], False),
     ('trocada, resposta não identificada', [M, (4, 21.0, 'Aliado 3', None), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve', 'trocada; resposta não identificada',
      ['não permite dizer qual abate foi a resposta'], False),
@@ -111,10 +111,12 @@ def main():
                             falhas.append(f'{nome}: título sem {tr!r}: {v["title"]!r}')
                     if v['caso'] is not em_caso:
                         falhas.append(f'{nome}: "Morte sem troca" inclui R4 = {v["caso"]}, esperado {em_caso}')
-                    if (troca != 'nao_houve' or curto) and 'Não trocada:' in v['title']:
-                        falhas.append(f'{nome}: aparece como não trocada')
-                    if 'apoio de colega' in v['title'] and 'não apoio de colega' not in v['title']:
+                    if (troca != 'nao_houve' or curto) and 'Sem troca:' in v['title']:
+                        falhas.append(f'{nome}: aparece como sem troca')
+                    if ('postuma' in troca or 'colega_ja_morto' in troca) and 'não foi apoio de colega' not in v['title']:
                         falhas.append(f'{nome}: abate póstumo descrito como apoio')
+                    if troca != 'houve:colega_vivo' and 'foi apoio de colega.' in v['title'] and 'não foi apoio' not in v['title']:
+                        falhas.append(f'{nome}: apoio de colega vivo fora do colega vivo')
                     if troca.startswith('houve') and 'ordem não comprovada' in (curto or '') and ' s depois da sua morte' in v['title']:
                         falhas.append(f'{nome}: ordem não registrada apresentada como "depois da sua morte"')
                     for tr in NOTA.get(nome, []):

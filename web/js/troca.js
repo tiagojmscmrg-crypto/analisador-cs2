@@ -51,41 +51,58 @@
     return { status: 'ok', fato: c[0].troca_fato, linha: c[0] };
   }
 
-  /** Frase do fato da morte de `vitima` por `matador` (fato servido; `eu` = nome do dono, para "você"). */
-  function frase(f, ctx) {
+  // ===== vocabulário único (docs/P2_TROCAS_TERMOS.md): Central, KAST, Debrief, Replay e Coach usam estes textos =====
+  // troca (estatística, conta no placar) ≠ apoio de colega vivo; troca póstuma da própria vítima ≠ troca póstuma de
+  // colega; vingada sem par não é falta de apoio; troca desconhecida é falta de informação, nunca erro do jogador
+  const ESTAT = { trocada: 'trocada', vingada_sem_par: 'vingada sem par', nao_trocada: 'sem troca' };
+  const CURTO = { colega_vivo: 'trocada por colega vivo', auto_vinganca_postuma: 'troca póstuma da própria vítima',
+    colega_ja_morto: 'troca póstuma de colega', incerta: 'trocada; autoria incerta' };
+  /** {curto, longo} do fato da morte de `vitima` por `matador` (ctx.eu = nome de quem lê, para "você"). curto é null
+   *  quando o estado não pede selo na lista (sem troca, não se aplica). */
+  function textos(f, ctx) {
     ctx = ctx || {};
     const ehEu = (n) => !!ctx.eu && nome(n) === nome(ctx.eu);
     const quem = (n, alt) => (!nome(n) ? alt : ehEu(n) ? 'você' : n);
-    const V = quem(ctx.vitima, 'a vítima'), M = quem(ctx.matador, 'o matador');
-    const vEu = ehEu(ctx.vitima);
-    if (!f) return 'Troca: conferindo o registro de eliminações…';
-    const est = f.estatistica === 'trocada' ? ' No placar, a regra estatística conta esta morte como trocada.' : '';
+    const M = quem(ctx.matador, 'o matador');
+    const vEu = ehEu(ctx.vitima), V = quem(ctx.vitima, 'a vítima');
+    const time = vEu ? 'seu time' : `time de ${V}`, morte = vEu ? 'da sua morte' : `da morte de ${V}`;
+    const J = ctx.janela || 5;
+    if (!f) return { curto: 'troca: conferindo', longo: 'Troca: conferindo o registro de eliminações…' };
+    const mot = (f.motivos || []).join('; ');
+    const est = ESTAT[f.estatistica] && f.estado !== 'houve' && f.estado !== 'vingada_sem_par' && f.estado !== 'nao_houve'
+      ? ` No placar, a regra estatística conta esta morte como ${ESTAT[f.estatistica]}; a fonte não comprova isso.` : '';
     const tr = f.troca || {};
     const por = quem(tr.por, 'alguém');
     switch (f.estado) {
-      case 'houve':
-        if (tr.autoria === 'colega_vivo') return `Troca confirmada: ${por} eliminou ${M}${quando(tr.dt)} (${vEu ? 'seu colega' : 'colega de ' + V}, vivo, até 5 s).`;
-        if (tr.autoria === 'auto_vinganca_postuma') return `Troca póstuma: ${vEu ? 'você mesmo' : 'o próprio ' + V} eliminou ${M}${quando(tr.dt)}, já depois de morrer (granada ou fogo). Conta como troca no placar, mas não foi apoio de um colega.`;
-        if (tr.autoria === 'colega_ja_morto') return `Troca póstuma de colega: ${por}, já eliminado antes, eliminou ${M}${quando(tr.dt)} (granada ou fogo). Conta como troca no placar, mas não foi apoio de um colega vivo.`;
-        return `Troca com autoria incerta: ${por} eliminou ${M}${quando(tr.dt)}, mas não dá para afirmar se ainda estava vivo${(tr.motivos || []).length ? ` (${tr.motivos.join('; ')})` : ''}. Conta como troca no placar.`;
+      case 'houve': {
+        if (!f.troca) return { curto: 'trocada; resposta não identificada',
+          longo: `Trocada: alguém do ${time} eliminou ${M} a tempo, mas a fonte não permite dizer qual abate foi a resposta${mot ? ` (${mot})` : ''}. Conta como troca no placar.` };
+        const curto = tr.autoria === 'auto_vinganca_postuma' && vEu ? 'troca póstuma sua' : (CURTO[tr.autoria] || CURTO.incerta);
+        if (tr.autoria === 'colega_vivo') return { curto, longo: `Trocada por colega vivo: ${por} eliminou ${M}${quando(tr.dt)} ${morte}. Conta no placar e foi apoio de colega.` };
+        if (tr.autoria === 'auto_vinganca_postuma') return { curto, longo: `Troca póstuma da própria vítima: ${vEu ? 'você mesmo' : 'o próprio ' + V} eliminou ${M}${quando(tr.dt)}, já morto (granada ou fogo). Conta como troca no placar, mas não foi apoio de colega.` };
+        if (tr.autoria === 'colega_ja_morto') return { curto, longo: `Troca póstuma de colega: ${por}, que já tinha sido eliminado, eliminou ${M}${quando(tr.dt)} (granada ou fogo). Conta como troca no placar, mas não foi apoio de colega vivo.` };
+        return { curto, longo: `Trocada, com autoria incerta: ${por} eliminou ${M}${quando(tr.dt)}, mas não dá para afirmar se ainda estava vivo${(tr.motivos || []).length ? ` (${tr.motivos.join('; ')})` : ''}. Conta como troca no placar.` };
+      }
       case 'vingada_sem_par': {
         const sp = f.sem_par || {};
-        return `Vingada sem par: ${quem(sp.por, 'um colega')} eliminou ${M} dentro dos 5 s, mas essa troca foi contada para outra morte. Não indica falta de apoio.`;
+        return { curto: 'vingada sem par', longo: `Vingada sem par: ${quem(sp.por, 'alguém do ' + time)} eliminou ${M} dentro dos ${J} s, mas a regra conta uma troca por abate e a deu a outra morte, mais recente. No placar esta morte não é trocada, mas houve resposta: não é falta de apoio.` };
       }
-      case 'nao_houve': return `Sem troca: ninguém do ${vEu ? 'seu time' : 'time de ' + V} eliminou ${M} nos 5 s seguintes.`;
-      case 'nao_aplicavel': return `Troca não se aplica: ${(f.motivos || []).join('; ') || 'eliminação fora da regra de troca'}.`;
+      case 'nao_houve': return { curto: null, longo: `Sem troca: ninguém do ${time} eliminou ${M} nos ${J} s seguintes.` };
+      case 'nao_aplicavel': return { curto: null, longo: `Troca não se aplica: ${mot || 'eliminação por aliado, suicídio ou pelo mundo'}.` };
       default: {
-        const rp = f.resposta ? ` ${quem(f.resposta.por, 'Alguém do time')} eliminou ${M}${quando(f.resposta.dt)}, mas não dá para afirmar a qual morte a troca foi contada.` : '';
-        return `Troca desconhecida: ${(f.motivos || []).join('; ') || 'a fonte não registra o bastante para afirmar'}.${rp}${est}`;
+        const rp = f.resposta ? ` ${quem(f.resposta.por, 'Alguém do ' + time)} eliminou ${M}${quando(f.resposta.dt)}, mas não dá para afirmar a qual morte a troca foi contada.` : '';
+        return { curto: 'troca desconhecida' + (mot ? `: ${mot}` : ''),
+          longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca. Não é um erro seu: esta morte fica fora da base das contas de troca.${rp}${est}` };
       }
     }
   }
-
-  /** Rótulo curto do estado (chips e listas). */
-  function rotulo(f) {
+  /** Explicação completa do fato da morte (painéis, Debrief). */
+  const frase = (f, ctx) => textos(f, ctx).longo;
+  /** Rótulo curto do estado (selos e listas), sempre presente. */
+  function rotulo(f, ctx) {
     if (!f) return 'troca: conferindo';
-    if (f.estado === 'houve') return { colega_vivo: 'trocada', auto_vinganca_postuma: 'troca póstuma (da própria vítima)', colega_ja_morto: 'troca póstuma de colega', incerta: 'troca, autoria incerta' }[(f.troca || {}).autoria] || 'trocada';
-    return { vingada_sem_par: 'vingada sem par', nao_houve: 'sem troca', nao_aplicavel: 'troca não se aplica', incerto: 'troca desconhecida' }[f.estado] || 'troca desconhecida';
+    const c = textos(f, ctx).curto;
+    return c || ({ nao_houve: 'sem troca', nao_aplicavel: 'troca não se aplica' })[f.estado] || 'troca desconhecida';
   }
 
   // linhas das tabelas servidas (lances, mortes_causa, decisoes): estado do fato, com o valor antigo só quando a linha
@@ -97,6 +114,9 @@
   const semTroca = (x) => estado(x) === 'nao_houve';
   /** apoio tático de colega vivo (exclui as póstumas e a autoria incerta). */
   const apoio = (x) => houve(x) && x.troca_autoria === 'colega_vivo';
+  /** a morte entra na base das contas de troca? só com a troca conhecida (houve ou não houve); linha antiga sem o
+   *  estado conta como antes. Vingada sem par, desconhecida e não se aplica ficam fora do numerador E do denominador. */
+  const conhecida = (x) => (estado(x) === null ? true : estado(x) === 'houve' || estado(x) === 'nao_houve');
 
   /** Nome do dono dos dados na partida k (placar servido, eu verdadeiro), ou null. */
   function euDe(k) {
@@ -112,26 +132,24 @@
     return frase(l.troca_fato, { vitima: morreu ? eu : l.adv, matador: morreu ? l.adv : eu, eu });
   }
 
-  /** Complemento curto do desfecho de um lance: " · trocado por X", " · troca póstuma …", " · vingada sem par"… */
-  function resumoLance(l) {
-    if (!l || l.troca_estado == null) return '';
-    if (l.troca_estado === 'houve') {
-      const r = rotulo(l.troca_fato);
-      return l.troca_autoria === 'colega_vivo' ? ` · ${l.resultado === 'morreu' ? 'trocado' : 'troca'} por ${l.quem_troca}` : ` · ${r} (${l.quem_troca})`;
-    }
-    return l.troca_estado === 'nao_houve' ? '' : ` · ${rotulo(l.troca_fato)}`;
+  /** Complemento curto do desfecho de um lance: " · trocada por colega vivo (X)", " · vingada sem par"… */
+  function resumoLance(l, eu) {
+    if (!l || l.troca_estado == null || l.troca_estado === 'nao_houve') return '';
+    const morreu = l.resultado === 'morreu';
+    const r = rotulo(l.troca_fato, { vitima: morreu ? eu : l.adv, eu });
+    return l.troca_estado === 'houve' && l.quem_troca ? ` · ${r} (${nome(l.quem_troca) === nome(eu) ? 'você' : l.quem_troca})` : ` · ${r}`;
   }
 
   /** Fato curto de uma causa de morte sua (mortes_causa: troca_estado, troca_autoria, sozinho). */
   function textoCausa(x) {
     const e = estado(x);
-    if (e === 'houve') return { colega_vivo: 'sua morte foi trocada', auto_vinganca_postuma: 'troca póstuma: você mesmo eliminou quem te matou depois de morrer (não foi apoio de colega)',
-      colega_ja_morto: 'troca póstuma de um colega já eliminado (não foi apoio de colega vivo)' }[x.troca_autoria] || 'troca com autoria incerta';
+    if (e === 'houve') return { colega_vivo: 'sua morte foi trocada por colega vivo', auto_vinganca_postuma: 'troca póstuma sua: você mesmo eliminou quem te matou, já morto (não foi apoio de colega)',
+      colega_ja_morto: 'troca póstuma de colega já eliminado (não foi apoio de colega vivo)' }[x.troca_autoria] || 'sua morte foi trocada; autoria incerta';
     if (e === 'nao_houve') return String(x.sozinho).toLowerCase() === 'true' ? 'sem colega perto para trocar' : 'colega perto, mas não trocou';
-    if (e === 'vingada_sem_par') return 'quem te matou caiu nos 5 s seguintes, mas a troca foi contada para outra morte';
+    if (e === 'vingada_sem_par') return 'vingada sem par: quem te matou caiu nos 5 s seguintes, mas a troca foi contada para outra morte (não é falta de apoio)';
     if (e === 'nao_aplicavel') return 'troca não se aplica';
-    return 'troca desconhecida';
+    return 'troca desconhecida (a fonte não registra o suficiente; não é um erro seu)';
   }
 
-  window.csTroca = { gramatica: { numero, rodada, nome }, fatoMorte, frase, fraseLance, resumoLance, textoCausa, rotulo, estado, houve, semTroca, apoio, euDe };
+  window.csTroca = { gramatica: { numero, rodada, nome }, fatoMorte, textos, frase, fraseLance, resumoLance, textoCausa, rotulo, estado, houve, semTroca, apoio, conhecida, euDe };
 })();

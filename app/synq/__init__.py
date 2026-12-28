@@ -363,6 +363,7 @@ def rounds_do_jogador(T, js, sid, partida=None):
                                     if estado == 'houve' and k.get('vingada_por_verificavel') else None,
                                     troca_estado=estado, troca_motivos=motivos, troca_estatistica=_estatistica(k),
                                     troca_sem_par=_sem_par(k.get('vingada_sem_par_verificavel'), por_id) if estado == 'vingada_sem_par' else None,
+                                    troca_resposta=_ft.fato(k, por_id)['resposta'],
                                     troca_historica=_historica(k), id_evento=k['id_evento']))
         if morte is not None and morte_sem_tempo:
             # duas mortes do jogador no round, uma sem tempo: não dá para saber qual veio antes

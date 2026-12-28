@@ -202,37 +202,12 @@
    *  rótulo curto para a lista e explicação completa para o título. O estado mostrado é o que a fonte COMPROVA; a marca
    *  estatística histórica só aparece como nota quando o estado é desconhecido. Desconhecida nunca vira "não trocada";
    *  vingada sem par nunca é apresentada como falta de resposta. */
-  const AUTORIA = {
-    colega_vivo: ['trocada', 'por um colega vivo'],
-    auto_vinganca_postuma: ['trocada por você, depois de morto', 'por você mesmo, depois de morto (granada ou fogo); é troca na estatística, não apoio de colega'],
-    colega_ja_morto: ['trocada por colega já morto', 'por um colega que já estava morto (abate póstumo); é troca na estatística, não apoio de colega'],
-    incerta: ['trocada; autoria incerta', 'mas não dá para afirmar se quem abateu já estava morto'],
-  };
-  const ESTAT = { trocada: 'trocada', vingada_sem_par: 'assassino abatido, troca contada em outra morte', nao_trocada: 'não trocada' };
+  // vocabulário único das telas (web/js/troca.js, docs/P2_TROCAS_TERMOS.md): a Central só passa o evento no formato do fato
   function trocaTxt(e) {
-    if (!e || e.tipo !== 'morte') return null;
-    const t = e.troca, s = e.troca_sem_par, mot = (e.troca_motivos || []).join(', ');
-    if (e.troca_estado === 'houve' && t) {
-      const [curto, quem] = AUTORIA[t.autoria] || AUTORIA.incerta;
-      const mt = t.motivos && t.motivos.length ? ` (${t.motivos.join(', ')})` : '';
-      return { curto, longo: `Trocada ${quem}${mt}: ${t.por || '?'} abateu ${e.outro} ${t.dt == null ? '' : num(t.dt, 2) + ' s '}depois da sua morte.` };
-    }
-    if (e.troca_estado === 'houve') {   // trocada em todo cenário compatível com a fonte, mas sem um único abate de resposta
-      return { curto: 'trocada; resposta não identificada',
-        longo: `Trocada em todo cenário compatível com a fonte: alguém do seu time abateu ${e.outro} a tempo, mas a fonte não permite dizer qual abate foi a resposta${(e.troca_motivos || []).length ? ` (${e.troca_motivos.join(', ')})` : ''}.` };
-    }
-    if (e.troca_estado === 'vingada_sem_par') {
-      return { curto: 'assassino abatido; troca contada em outra morte',
-        longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: na estatística esta morte não é trocada, mas houve resposta; não conta como falta de apoio e fica fora da base de "Morte sem troca".` };
-    }
-    if (e.troca_estado === 'nao_houve') return { curto: null, longo: `Não trocada: ninguém do seu time abateu ${e.outro} em até ${(S.dado && S.dado.janela_troca_s) || 5} s.` };
-    if (e.troca_estado === 'nao_aplicavel') {
-      return { curto: null, longo: mot ? `Troca não se aplica: ${mot}.` : 'Troca não se aplica: morte por aliado, suicídio ou pelo mundo (registrado na fonte).' };
-    }
-    const est = ESTAT[e.troca_estatistica];
-    const nota = est ? ` Na estatística histórica (placar e totais), esta morte conta como ${est}; a fonte não comprova isso.` : '';
-    return { curto: 'troca desconhecida' + (mot ? `: ${mot}` : ''),
-      longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca; esta morte fica fora da base.${nota}` };
+    if (!e || e.tipo !== 'morte' || !window.csTroca) return null;
+    const f = { estado: e.troca_estado, troca: e.troca || null, sem_par: e.troca_sem_par || null, motivos: e.troca_motivos || [],
+      estatistica: e.troca_estatistica, resposta: e.troca_resposta || null };
+    return window.csTroca.textos(f, { vitima: e.vitima, matador: e.outro, eu: e.vitima, janela: (S.dado && S.dado.janela_troca_s) || 5 });
   }
   /** Base de uma situação: rounds avaliáveis (a barra), o que ficou fora e por quê, e — na morte sem troca — a taxa
    *  por morte elegível, separada do indicador por rounds. Nada fora da base aparece como negativo. */
