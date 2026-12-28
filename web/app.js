@@ -2133,7 +2133,7 @@
       ir('1º dano', l.t_dano1);
       if (!vz(l.util_col) || !vz(l.util_minha)) { const m = String(l.util_minha || l.util_col).match(/estourou ([\d,]+) s (antes|depois)/); if (m) ir('granada estourou', +l.t0 + (m[2] === 'antes' ? -1 : 1) * parseFloat(m[1].replace(',', '.'))); }
       ir(l.resultado === 'morreu' ? 'sua morte' : 'eliminação', l.t_elim);
-      if (l.t_troca !== '' && l.t_troca != null) ir(`${window.csTroca ? window.csTroca.rotulo(l.troca_fato, { vitima: l.resultado === 'morreu' ? window.csTroca.euDe(l.partida) : l.adv, eu: window.csTroca.euDe(l.partida) }) : 'troca'} (${l.quem_troca})`, l.t_troca);
+      if (l.t_troca !== '' && l.t_troca != null) ir(`${window.csTroca ? window.csTroca.rotulo(l.troca_fato, { vitima: l.resultado === 'morreu' ? window.csTroca.euDe(l.partida) : l.adv, eu: window.csTroca.euDe(l.partida) }) : 'troca'} (${window.csTroca && l.quem_troca === window.csTroca.euDe(l.partida) ? 'você' : l.quem_troca})`, l.t_troca);
       const rv = el('button', 'ch-a ch-rv', 'Rever esta decisão ›'); rv.type = 'button'; rv.onclick = () => { RV.modo = 'escolher'; RV.id = l.id; RV.fase = 'ler'; RV.resp = {}; RV.conf = ''; RV.aval = {}; RV.ajuste = ''; window.abMostrar('comparar'); setTimeout(() => { const s_ = document.getElementById('parecidos'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 300); };
       f.append(rv);
     }

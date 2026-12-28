@@ -448,8 +448,8 @@
     const ul = el('ul', 'td-ul'); const li = (t) => { const i = el('li'); i.textContent = t; ul.append(i); };
     li(cmp('Com flash do time até 2,5 s antes × sem', S.filter((l) => flashAntes(l) != null), S.filter((l) => flashAntes(l) == null)));
     li(cmp('Com colega a até 10 m × sem', S.filter((l) => l.colega_m !== '' && +l.colega_m <= 10), S.filter((l) => !(l.colega_m !== '' && +l.colega_m <= 10))));
-    const mortes = S.filter((l) => l.resultado === 'morreu');
-    if (mortes.length) { const tr = mortes.filter((l) => l.t_troca).length, pc = mortes.filter((l) => l.colega_m !== '' && +l.colega_m <= 10); const fora = window.csTroca ? mortes.filter((l) => !window.csTroca.houve(l) && !window.csTroca.semTroca(l)).length : 0; li(`Mortes trocadas: ${tr} de ${mortes.length}; com colega a até 10 m: ${pc.filter((l) => l.t_troca).length} de ${pc.length}.${fora ? ` ${fora} sem troca comprovada nem falta de troca comprovada (vingada sem par, desconhecida ou fora da regra).` : ''}`); }
+    const todasM = S.filter((l) => l.resultado === 'morreu'), mortes = todasM.filter((l) => (window.csTroca ? window.csTroca.conhecida(l) : true));   // base: troca conhecida
+    if (todasM.length) { const tr = mortes.filter((l) => l.t_troca).length, pc = mortes.filter((l) => l.colega_m !== '' && +l.colega_m <= 10); const fora = todasM.length - mortes.length; li(`Mortes trocadas: ${tr} de ${mortes.length} com a troca conhecida; com colega a até 10 m: ${pc.filter((l) => l.t_troca).length} de ${pc.length}.${fora ? ` ${fora} fora da conta (vingada sem par, troca desconhecida ou não se aplica).` : ''}`); }
     box.append(ul);
     if (S.length && S.length < 6) box.append(el('p', 'rp15-nota', `Só ${S.length} exemplo(s): servem para estudo, não para uma conclusão sobre o seu estilo.`));
     // lista para abrir cada lance (começa 3 s antes da decisão)

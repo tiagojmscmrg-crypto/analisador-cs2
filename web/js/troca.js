@@ -8,7 +8,25 @@
   // gramática e identidade iguais às do Python (correcoes.numero / tempo / rodada / identidade, estat.ids.norm): nada
   // de coerção silenciosa — booleano, texto vazio, null, hexadecimal ou 'nan' não são número; None/''/booleano/NaN
   // são identidade AUSENTE e um número finito é identidade legítima (0 → '0')
-  const RE_NUM = /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/;
+  const RE_NUM = /^[ \t\n\r\f\v]*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?[ \t\n\r\f\v]*$/;   // ASCII estrito, como correcoes._RE_NUM
+  // espaços que o str.strip() do Python remove (str.isspace), nem mais nem menos (o trim do JS remove o BOM e deixa \x1c–\x1f e \x85)
+  const PY_WS = '\\t\\n\\x0b\\x0c\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+  const PY_WS_INI = new RegExp(`^[${PY_WS}]+`), PY_WS_FIM = new RegExp(`[${PY_WS}]+$`);
+  // inteiro EXATO da partida (estat.ids.inteiro: decimal exato, '2.0' → 2, '1.0000000000000001' → nenhum)
+  const RE_DEC = /^[ \t\n\r\f\v]*([-+]?)([0-9]*)(?:\.([0-9]*))?(?:[eE]([-+]?[0-9]+))?[ \t\n\r\f\v]*$/;
+  const inteiro = (v) => {
+    if (v == null || typeof v === 'boolean') return null;
+    if (typeof v === 'number') return Number.isInteger(v) ? v : null;
+    if (typeof v !== 'string') return null;
+    const m = RE_DEC.exec(v); if (!m || (!m[2] && !m[3])) return null;
+    let dig = (m[2] || '') + (m[3] || ''), pt = (m[2] || '').length + (m[4] ? +m[4] : 0);
+    dig = dig.replace(/^0+/, ''); if (!dig) return 0;
+    const lead = ((m[2] || '') + (m[3] || '')).length - ((m[2] || '') + (m[3] || '')).replace(/^0+/, '').length;
+    pt -= lead; if (pt > 30) return null;
+    if (dig.slice(Math.max(pt, 0)).replace(/0/g, '')) return null;   // sobra fração: não é inteiro
+    const n = Number((m[1] === '-' ? '-' : '') + (pt > 0 ? dig.slice(0, pt).padEnd(pt, '0') : '0'));
+    return Number.isSafeInteger(n) ? (n === 0 ? 0 : n) : null;
+  };
   const numero = (v) => {
     if (v == null || typeof v === 'boolean') return null;
     if (typeof v === 'number') return isFinite(v) ? v : null;
@@ -24,7 +42,7 @@
   const nome = (v) => {
     if (v == null || typeof v === 'boolean') return '';
     if (typeof v === 'number') return !isFinite(v) ? '' : Number.isInteger(v) ? BigInt(v).toString() : reprPy(v);
-    return String(v).normalize('NFC').trim();
+    return String(v).normalize('NFC').replace(PY_WS_INI, '').replace(PY_WS_FIM, '');   // str.strip() do Python
   };
   const TOL = 0.006;   // s: o mesmo TOL_T do servidor (lances com 3 casas, kills_all com 2)
   const quando = (dt) => (dt == null || !isFinite(+dt) ? '' : +dt === 0 ? ' no mesmo instante' : ` ${n1(dt)} s depois`);
@@ -34,18 +52,18 @@
    *  servidor (fato_troca._Indice.acha): instante válido até TOL, mesma vítima e, se dado, mesmo matador; mais de uma
    *  linha compatível só se resolve quando as demais são repetição registrada ('duplicada').
    *  {status: 'loading' | 'ok', fato, linha?}; fora do registro: estado incerto com o motivo. */
-  function fatoMorte(k, r, t, vitima, matador) {
+  function fatoMorte(k, r, t, vitima, matador) {   // matador null/undefined = sem filtro (None no Python)
     const d = window.dash && dash.data('kills_all');
     if (!d || d.status === 'loading') return { status: 'loading', fato: null };
     if (d.status !== 'ok' || !Array.isArray(d.data)) return incerto('registro de eliminações indisponível');
-    const kk = rodada(k), rr = rodada(r), tt = numero(t), vv = nome(vitima);
+    const kk = inteiro(k), rr = rodada(r), tt = numero(t), vv = nome(vitima);
     if (kk == null || rr == null) return incerto('partida ou round inválido');
     if (tt == null) return incerto('instante do evento inválido ou ausente');
     if (!vv) return incerto('vítima ausente no evento');
     // demo profissional, exemplo ou partida sem Debrief: o servidor não tem o registro de eliminações dela
-    if (!d.data.some((x) => x && rodada(x.partida) === kk)) return incerto('esta partida não tem o registro de eliminações analisado (demo profissional, exemplo ou partida sem Debrief)');
-    let c = d.data.filter((x) => x && rodada(x.partida) === kk && rodada(x.r) === rr && nome(x.v) === vv &&
-      (matador === undefined || nome(x.a) === nome(matador)) && numero(x.t) != null && Math.abs(numero(x.t) - tt) <= TOL);
+    if (!d.data.some((x) => x && inteiro(x.partida) === kk)) return incerto('esta partida não tem o registro de eliminações analisado (demo profissional, exemplo ou partida sem Debrief)');
+    let c = d.data.filter((x) => x && inteiro(x.partida) === kk && rodada(x.r) === rr && nome(x.v) === vv &&
+      (matador == null || nome(x.a) === nome(matador)) && numero(x.t) != null && Math.abs(numero(x.t) - tt) <= TOL);
     if (c.length > 1) { const u = c.filter((x) => x.troca_verificavel !== 'duplicada'); if (u.length === 1) c = u; }
     if (c.length !== 1 || !c[0].troca_fato) return incerto(c.length > 1 ? 'mais de uma eliminação compatível no registro' : 'eliminação não localizada no registro de eliminações');
     return { status: 'ok', fato: c[0].troca_fato, linha: c[0] };
@@ -54,7 +72,7 @@
   // ===== vocabulário único (docs/P2_TROCAS_TERMOS.md): Central, KAST, Debrief, Replay e Coach usam estes textos =====
   // troca (estatística, conta no placar) ≠ apoio de colega vivo; troca póstuma da própria vítima ≠ troca póstuma de
   // colega; vingada sem par não é falta de apoio; troca desconhecida é falta de informação, nunca erro do jogador
-  const ESTAT = { trocada: 'trocada', vingada_sem_par: 'vingada sem par', nao_trocada: 'sem troca' };
+  const ESTAT = { trocada: 'trocada', vingada_sem_par: 'vingada sem par', nao_trocada: 'não trocada' };
   const CURTO = { colega_vivo: 'trocada por colega vivo', auto_vinganca_postuma: 'troca póstuma da própria vítima',
     colega_ja_morto: 'troca póstuma de colega', incerta: 'trocada; autoria incerta' };
   /** {curto, longo} do fato da morte de `vitima` por `matador` (ctx.eu = nome de quem lê, para "você"). curto é null
@@ -79,9 +97,9 @@
           longo: `Trocada: alguém do ${time} eliminou ${M} a tempo, mas a fonte não permite dizer qual abate foi a resposta${mot ? ` (${mot})` : ''}. Conta como troca no placar.` };
         const curto = tr.autoria === 'auto_vinganca_postuma' && vEu ? 'troca póstuma sua' : (CURTO[tr.autoria] || CURTO.incerta);
         if (tr.autoria === 'colega_vivo') return { curto, longo: `Trocada por colega vivo: ${por} eliminou ${M}${quando(tr.dt)} ${morte}. Conta no placar e foi apoio de colega.` };
-        if (tr.autoria === 'auto_vinganca_postuma') return { curto, longo: `Troca póstuma da própria vítima: ${vEu ? 'você mesmo' : 'o próprio ' + V} eliminou ${M}${quando(tr.dt)}, já morto (granada ou fogo). Conta como troca no placar, mas não foi apoio de colega.` };
-        if (tr.autoria === 'colega_ja_morto') return { curto, longo: `Troca póstuma de colega: ${por}, que já tinha sido eliminado, eliminou ${M}${quando(tr.dt)} (granada ou fogo). Conta como troca no placar, mas não foi apoio de colega vivo.` };
-        return { curto, longo: `Trocada, com autoria incerta: ${por} eliminou ${M}${quando(tr.dt)}, mas não dá para afirmar se ainda estava vivo${(tr.motivos || []).length ? ` (${tr.motivos.join('; ')})` : ''}. Conta como troca no placar.` };
+        if (tr.autoria === 'auto_vinganca_postuma') return { curto, longo: `Troca póstuma da própria vítima: ${vEu ? 'você mesmo' : 'o próprio ' + V} eliminou ${M}${tr.dt == null ? ' depois' : +tr.dt === 0 ? ' no mesmo instante' : ' ' + n1(tr.dt) + ' s'} ${vEu ? 'após a sua morte' : 'após a própria morte'} (granada ou fogo). Conta como troca no placar, mas não foi apoio de colega.` };
+        if (tr.autoria === 'colega_ja_morto') return { curto, longo: `Troca póstuma de colega: ${por}, que já tinha morrido, eliminou ${M}${quando(tr.dt)} (granada ou fogo). Conta como troca no placar, mas não foi apoio de colega vivo.` };
+        return { curto, longo: `Trocada, com autoria incerta: ${por} eliminou ${M}${quando(tr.dt)}, mas não dá para afirmar se ${por} já tinha morrido${(tr.motivos || []).length ? ` (${tr.motivos.join('; ')})` : ''}. Conta como troca no placar.` };
       }
       case 'vingada_sem_par': {
         const sp = f.sem_par || {};
@@ -90,9 +108,10 @@
       case 'nao_houve': return { curto: null, longo: `Sem troca: ninguém do ${time} eliminou ${M} nos ${J} s seguintes.` };
       case 'nao_aplicavel': return { curto: null, longo: `Troca não se aplica: ${mot || 'eliminação por aliado, suicídio ou pelo mundo'}.` };
       default: {
-        const rp = f.resposta ? ` ${quem(f.resposta.por, 'Alguém do ' + time)} eliminou ${M}${quando(f.resposta.dt)}, mas não dá para afirmar a qual morte a troca foi contada.` : '';
+        const Q = f.resposta ? quem(f.resposta.por, 'alguém do ' + time) : '';
+        const rp = f.resposta ? ` ${Q.charAt(0).toUpperCase() + Q.slice(1)} eliminou ${M}${quando(f.resposta.dt)}, mas não dá para afirmar a qual morte a troca foi contada.` : '';
         return { curto: 'troca desconhecida' + (mot ? `: ${mot}` : ''),
-          longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca. Não é um erro seu: esta morte fica fora da base das contas de troca.${rp}${est}` };
+          longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca. ${vEu ? 'Não é um erro seu' : 'Não é um erro do jogador'}: esta morte fica fora da base das contas de troca.${rp}${est}` };
       }
     }
   }
@@ -122,7 +141,7 @@
   function euDe(k) {
     const d = window.dash && dash.data('placar');
     if (!d || d.status !== 'ok' || !Array.isArray(d.data)) return null;
-    const p = d.data.filter((x) => x && rodada(x.partida) === rodada(k) && (x.eu === true || String(x.eu).toLowerCase() === 'true'));
+    const p = d.data.filter((x) => x && inteiro(x.partida) === inteiro(k) && (x.eu === true || String(x.eu).toLowerCase() === 'true'));
     return p.length === 1 ? p[0].nome : null;
   }
   /** Frase do fato de um lance/decisão do Debrief (a morte de quem perdeu o duelo). */
@@ -143,13 +162,13 @@
   /** Fato curto de uma causa de morte sua (mortes_causa: troca_estado, troca_autoria, sozinho). */
   function textoCausa(x) {
     const e = estado(x);
-    if (e === 'houve') return { colega_vivo: 'sua morte foi trocada por colega vivo', auto_vinganca_postuma: 'troca póstuma sua: você mesmo eliminou quem te matou, já morto (não foi apoio de colega)',
-      colega_ja_morto: 'troca póstuma de colega já eliminado (não foi apoio de colega vivo)' }[x.troca_autoria] || 'sua morte foi trocada; autoria incerta';
+    if (e === 'houve') return { colega_vivo: 'sua morte foi trocada por colega vivo', auto_vinganca_postuma: 'troca póstuma sua: você mesmo eliminou quem te matou depois de morrer (não foi apoio de colega)',
+      colega_ja_morto: 'troca póstuma de colega que já tinha morrido (não foi apoio de colega vivo)', incerta: 'sua morte foi trocada; autoria incerta' }[x.troca_autoria] || 'sua morte foi trocada; resposta não identificada';
     if (e === 'nao_houve') return String(x.sozinho).toLowerCase() === 'true' ? 'sem colega perto para trocar' : 'colega perto, mas não trocou';
     if (e === 'vingada_sem_par') return 'vingada sem par: quem te matou caiu nos 5 s seguintes, mas a troca foi contada para outra morte (não é falta de apoio)';
     if (e === 'nao_aplicavel') return 'troca não se aplica';
     return 'troca desconhecida (a fonte não registra o suficiente; não é um erro seu)';
   }
 
-  window.csTroca = { gramatica: { numero, rodada, nome }, fatoMorte, textos, frase, fraseLance, resumoLance, textoCausa, rotulo, estado, houve, semTroca, apoio, conhecida, euDe };
+  window.csTroca = { gramatica: { numero, rodada, nome, inteiro }, fatoMorte, textos, frase, fraseLance, resumoLance, textoCausa, rotulo, estado, houve, semTroca, apoio, conhecida, euDe };
 })();
