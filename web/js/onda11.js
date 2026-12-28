@@ -646,7 +646,7 @@
     top.append(seg); box.append(top);
     const cols = LEIT[PLC.leitura];
     const val = (r, c) => (c === 'abert' ? +r.abert_k - +r.abert_d : c === 'clutch_v' ? +r.clutch_v : num(r[c]));
-    const fmt = (r, c) => (c === 'kast_pct' && r[c] != null && r[c] !== '' ? (r.kast_estado === 'indeterminado' && r.kast_pct_max != null && +r.kast_pct_max !== +r[c] ? `${n1(+r[c], 0)}–${n1(+r.kast_pct_max, 0)}%` : n1(+r[c], 0) + '%' + (r.kast_estado === 'estimado' ? ' (est.)' : '')) : c === 'abert' ? `${r.abert_k}–${r.abert_d}` : c === 'clutch_v' ? `${r.clutch_v}/${r.clutch_t}` : c === 'k3' ? String(+r.k3 + +r.k4 + +r.k5) : /pct$/.test(c) ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 0) + '%') : c === 'adr' ? n1(+r[c], 1) : c === 'mira_graus' ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 1)) : (r[c] === '' || r[c] == null ? '—' : String(r[c])));
+    const fmt = (r, c) => (c === 'kast_pct' ? window.csKast.txt(r[c], r): c === 'abert' ? `${r.abert_k}–${r.abert_d}` : c === 'clutch_v' ? `${r.clutch_v}/${r.clutch_t}` : c === 'k3' ? String(+r.k3 + +r.k4 + +r.k5) : /pct$/.test(c) ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 0) + '%') : c === 'adr' ? n1(+r[c], 1) : c === 'mira_graus' ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 1)) : (r[c] === '' || r[c] == null ? '—' : String(r[c])));
     const def = el('div', 'lc11-def', 'Clique em ⓘ para ver a definição de uma coluna.');
     for (const [time, rot] of [['meu', 'Seu time'], ['adv', 'Time adversário']]) {
       const rs = rows.filter((r) => (time === 'meu' ? r.time === 'meu' : r.time !== 'meu'))

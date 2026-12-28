@@ -460,7 +460,9 @@
       { k: 'abert', t: 'Aberturas vencidas', u: '%', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k); const a = +r.entry_k, b = +r.entry_d; return a + b ? 100 * a / (a + b) : null; } },
       { k: 'flash', t: 'Aliados cegados por partida', u: '', melhor: -1, f: (k) => { const r = P.data.find((x) => +x.partida === k); return r ? +r.flash_aliados : null; } },
       { k: 'adr', t: 'ADR', u: '', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k); return r ? +r.adr : null; } },
-      { k: 'kast', t: 'KAST', u: '%', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k); return r && r.kast_pct != null && r.kast_pct !== '' ? +r.kast_pct : null; } },
+      // recomendação diagnóstica: só o KAST VERIFICADO (estimado não é fato comprovado; indeterminado é só um limite)
+      { k: 'kast', t: 'KAST (só partidas verificadas)', u: '%', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k);
+        return r && window.csKast.usavel(r, 'kast_rounds') && r.kast_estado === 'verificado' ? (100 * r.kast_rounds) / r.kast_base : null; } },
     ];
     const n = Math.min(EV.n, Math.floor(ps.length / 2));
     const rec = ps.slice(-n), ant = ps.slice(-2 * n, -n);

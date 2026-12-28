@@ -81,9 +81,8 @@ function abTabela(el, titulo, rows, cols, ordem) {
   pintar();
 }
 
-// KAST v2 (estat.kast): estimado e indeterminado aparecem como tais, nunca como valor verificado
-const abKast = (v, r) => (v == null || v === '' ? '—' : r.kast_estado === 'indeterminado' && r.kast_pct_max != null && +r.kast_pct_max !== +v ? `${v}–${r.kast_pct_max}%`
-  : `${v}%` + (r.kast_estado === 'estimado' ? ' (est.)' : ''));
+// KAST v2 (estat.kast, web/js/kast.js): estimado e indeterminado aparecem como tais, nunca como valor verificado
+const abKast = (v, r) => window.csKast.txt(v, r);
 const abNome = { k: 'nome', t: 'Jogador', l: true, v: (r) => r.nome, f: (v, r) => (abBool(r.eu) ? `${v} (você)` : v) };
 
 dash.draw('ab-placar', (el) => {

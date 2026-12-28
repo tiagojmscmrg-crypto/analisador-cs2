@@ -297,7 +297,7 @@
       for (const i of p.itens) {
         const l = el('div', 'nt-it' + (i.nota == null ? ' sem' : ''));
         const t = el('div', 'nt-it-t'); t.append(el('span', null, i.nome), el('b', null, fmtV(i)));
-        const r = el('div', 'ai-dica', i.v == null ? 'sem dados suficientes nesta partida' : `${i.refn.startsWith('régua') ? 'referência: ' + fmtV({ ...i, v: i.ref }) : i.refn + ': ' + fmtV({ ...i, v: i.ref })}${i.menor ? ' · menos é melhor' : ''}`);
+        const r = el('div', 'ai-dica', i.v == null ? (i.obs || 'sem dados suficientes nesta partida') : `${i.refn.startsWith('régua') ? 'referência: ' + fmtV({ ...i, v: i.ref }) : i.refn + ': ' + fmtV({ ...i, v: i.ref })}${i.menor ? ' · menos é melhor' : ''}`);
         l.append(t, barraNota(i.nota), r); c.append(l);
       }
       g.append(c);
@@ -594,7 +594,9 @@
       { t: 'ADR (dano por round)', v: (r) => num(r.adr), d: 1 },
       { t: 'K/D', v: (r) => num(r.kd), d: 2, ref: 1 },
       { t: 'Headshot % das kills', v: (r) => num(r.hs_pct), d: 0, suf: '%' },
-      { t: 'KAST %', v: (r) => (num(r.kast_rounds) != null && +r.rounds ? (100 * r.kast_rounds) / r.rounds : null), d: 0, suf: '%' },
+      // KAST (web/js/kast.js): base única; estimado aparece marcado; indeterminado e ausente ficam fora
+      { t: 'KAST %', v: (r) => (window.csKast.usavel(r, 'kast_rounds') ? (100 * r.kast_rounds) / r.kast_base : null), d: 0, suf: '%',
+        marca: (r) => (r.kast_estado === 'estimado' ? ' (estimado)' : ''), info: (rows) => window.csKast.nota(window.csKast.agrega(rows, 'kast_rounds'), 'partidas com KAST') },
       { t: 'Aberturas vencidas %', v: (r) => (num(r.entry_k) != null && +r.entry_k + +r.entry_d ? (100 * r.entry_k) / (+r.entry_k + +r.entry_d) : null), d: 0, suf: '%' },
       { t: 'Aliados cegados', v: (r) => num(r.flash_aliados), d: 0, menor: true },
     ];
@@ -607,6 +609,7 @@
       const h = el('div', 'ev-h'); h.append(el('b', null, m.t));
       if (ult != null) h.append(el('span', 'ev-v', fmt(ult, m.d) + (m.suf || '')), el('span', 'ev-s', `média ${fmt(med, m.d)}${m.suf || ''}`));
       c.append(h);
+      if (m.info && m.info(L)) c.append(el('div', 'ev-s', m.info(L)));
       if (pts.length >= 2) {
         const W = 340, H = 120, M = { l: 30, r: 8, t: 8, b: 16 };
         const x = d3.scaleLinear().domain([0, L.length - 1]).range([M.l, W - M.r]);
@@ -624,7 +627,7 @@
         svg.selectAll('circle').data(pts).join('circle').attr('cx', (p) => x(p.i)).attr('cy', (p) => y(p.v)).attr('r', 3.2)
           .style('fill', (p) => (p.r.resultado === 'Vitória' ? '#5fcf8a' : p.r.resultado === 'Derrota' ? '#e66a6a' : '#999')).style('cursor', 'pointer')
           .on('click', (ev, p) => abrirDebrief(p.r.partida))
-          .append('title').text((p) => `${p.r.data || ''} · ${p.r.mapa} ${p.r.placar}: ${fmt(p.v, m.d)}${m.suf || ''} (clique para o Debrief)`);
+          .append('title').text((p) => `${p.r.data || ''} · ${p.r.mapa} ${p.r.placar}: ${fmt(p.v, m.d)}${m.suf || ''}${m.marca ? m.marca(p.r) : ''} (clique para o Debrief)`);
         c.append(svg.node());
         if (pts.length >= 6) {
           const a = pts.slice(0, Math.floor(pts.length / 2)), b = pts.slice(Math.floor(pts.length / 2));
@@ -640,9 +643,9 @@
     // por mapa
     const pm = new Map();
     for (const r of todas) {
-      const o = pm.get(r.mapa) || { mapa: r.mapa, n: 0, v: 0, k: 0, d: 0, dano: 0, rounds: 0, hs: 0, kast: 0, kr: 0 };
+      const o = pm.get(r.mapa) || { mapa: r.mapa, n: 0, v: 0, k: 0, d: 0, dano: 0, rounds: 0, hs: 0, rows: [] };
       o.n++; o.v += r.resultado === 'Vitória' ? 1 : 0; o.k += +r.kills || 0; o.d += +r.deaths || 0; o.dano += +r.dano || 0; o.rounds += +r.rounds || 0;
-      o.hs += +r.hs || 0; if (num(r.kast_rounds) != null) { o.kast += +r.kast_rounds; o.kr += +r.rounds || 0; } pm.set(r.mapa, o);
+      o.hs += +r.hs || 0; o.rows.push(r); pm.set(r.mapa, o);
     }
     const tb = el('table', 'ev-tab'); const th = el('tr');
     ['Mapa', 'Partidas', 'Vitórias', 'K/D', 'ADR', 'HS %', 'KAST %'].forEach((t, i) => th.append(el('th', i ? null : 'l', t)));
@@ -651,7 +654,7 @@
     for (const o of [...pm.values()].sort((a, b) => b.n - a.n)) {
       const tr = el('tr');
       [o.mapa, o.n, `${o.v} (${Math.round((100 * o.v) / o.n)}%)`, fmt(o.k / Math.max(1, o.d), 2), fmt(o.dano / Math.max(1, o.rounds), 1),
-        `${Math.round((100 * o.hs) / Math.max(1, o.k))}%`, o.kr ? `${Math.round((100 * o.kast) / o.kr)}%` : '—']
+        `${Math.round((100 * o.hs) / Math.max(1, o.k))}%`, window.csKast.fmtAg(window.csKast.agrega(o.rows, 'kast_rounds'))]
         .forEach((v, i) => tr.append(el('td', i ? null : 'l', String(v))));
       body.append(tr);
     }

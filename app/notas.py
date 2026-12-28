@@ -78,9 +78,9 @@ ONDE = {'sozinho': lambda m: _b(m.get('sozinho')) and not _b(m.get('trocado')), 
 
 
 def _kast_ok(x):
-    """Só o KAST da versão 2 (estat.kast) sobre a base única (kast_base), sem rounds indeterminados (o valor é só um
-    limite)."""
-    return (_n(x.get('kast')) is not None and _n(x.get('kast_v')) == 2 and x.get('kast_estado') != 'indeterminado'
+    """A nota é desempenho: só entra o KAST da versão 2 (estat.kast) VERIFICADO, sobre a base única (kast_base). O
+    estimado não é fato comprovado e o indeterminado é só um limite: os dois ficam fora da nota e das médias."""
+    return (_n(x.get('kast')) is not None and _n(x.get('kast_v')) == 2 and x.get('kast_estado') == 'verificado'
             and (_n(x.get('kast_base')) or 0) > 0)
 
 
@@ -183,6 +183,17 @@ def _calcula_partida(p, k, por):
                             nota=None if n is None else round(n), suf=suf, refn=refn, menor=menor))
         vs = [i['nota'] for i in its if i['nota'] is not None]
         pil.append(dict(k=key, nome=nome, peso=peso, nota=round(sum(vs) / len(vs)) if vs else None, itens=its))
+    # KAST fora da nota (estimado ou indeterminado): o item mostra o valor com a qualidade, sem virar desempenho
+    for x in pil:
+        for i in x['itens']:
+            if i['k'] == 'kast' and i['v'] is None and _n(eu.get('kast_v')) == 2 and _n(eu.get('kast')) is not None and _n(eu.get('kast_base')):
+                e, b = eu.get('kast_estado'), _n(eu.get('kast_base'))
+                v0 = round(100 * _n(eu.get('kast')) / b)
+                if e == 'estimado':
+                    i.update(qualidade='estimado', obs=f'estimado: {v0}% (depende de assistência estimada pelo contador do placar; fora da nota)')
+                elif e == 'indeterminado':
+                    v1 = round(100 * (_n(eu.get('kast')) + (_n(eu.get('kast_indeterminados')) or 0)) / b)
+                    i.update(qualidade='indeterminado', obs=f'indeterminado: entre {v0}% e {v1}% (fora da nota)')
     ok = [x for x in pil if x['nota'] is not None]
     geral = round(sum(x['nota'] * x['peso'] for x in ok) / sum(x['peso'] for x in ok)) if ok else None
     fraco = sorted([i for x in pil for i in x['itens'] if i['nota'] is not None], key=lambda i: i['nota'])

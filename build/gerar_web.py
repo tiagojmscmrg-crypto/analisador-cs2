@@ -79,7 +79,7 @@ def troca_blobs(t):
 # ---------- scripts e estilos do painel ----------
 _NOV = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'NOVIDADES.md'), encoding='utf-8').read()
 open(os.path.join(WEB, 'novidades.js'), 'w', encoding='utf-8').write('window.CS_NOVIDADES = ' + json.dumps(_NOV, ensure_ascii=False) + ';')
-SCRIPTS = ['mapas.js', 'cs_callouts_mw.js', 'compat.js', 'apelidos.js', 'guias.js', 'replay3.js', 'coach.js', 'onda1.js', 'mira.js', 'abas.js'] + \
+SCRIPTS = ['mapas.js', 'cs_callouts_mw.js', 'compat.js', 'apelidos.js', 'guias.js', 'replay3.js', 'coach.js', 'onda1.js', 'mira.js', 'kast.js', 'abas.js'] + \
           [f'onda{i}.js' for i in range(2, 19)]
 for s in SCRIPTS:
     src = os.path.join(os.path.dirname(os.path.abspath(__file__)), s) if s == 'compat.js' else f'{CS}/{s}'

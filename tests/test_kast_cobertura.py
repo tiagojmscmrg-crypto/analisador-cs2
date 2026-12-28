@@ -175,5 +175,19 @@ pl_m = [dict(p, rounds=1) for p in pl]
 sp, = servido([dict(k=1, deb=dict(placar=pl_m, nota_rounds=F.notas(pl, (1, 2)), kills_all=kills))], 'placar')
 ok((eu(sp)['kast_base'], eu(sp)['kast_presenca']) == (2, 'divergente'), '4. mais notas do que a presença do placar: base nas notas, marcada divergente', eu(sp))
 
+# ---------------------------------------------------------------- 5. qualidade nas notas e no histórico
+pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1)
+ns = F.notas(pl, (1,), detalhe='+3 assistência')
+kills = [K(1, -2.0, 'A2', 'B2', valida=False), K(1, 8.0, 'A2', 'B1'), K(1, 10.0, 'B2', 'Eu')]
+sp, sh, sn = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all=kills), rp=rp([(0.0, 0), (7.5, 0), (8.5, 1), (30, 1)]))],
+                     'placar', 'partidas', 'notas')
+it = item_kast(sn, 1)
+ok(eu(sp)['kast_estado'] == 'estimado' and it['v'] is None and it['nota'] is None and it['qualidade'] == 'estimado' and 'fora da nota' in it['obs'],
+   '5. notas: KAST estimado não entra na nota, mas aparece identificado', it)
+ok(sh[0]['kast_estado'] == 'estimado' and sh[0]['kast_pct'] == 100.0, '5. histórico pode mostrar o estimado, identificado (kast_estado)', sh[0])
+for p in sn['partidas']:
+    for pi in p['pilares']:
+        ok(all(i['k'] != 'kast' or i['nota'] is None for i in pi['itens']) or pi['k'] != 'posicao', '5. o pilar não usa o KAST estimado')
+
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)
