@@ -463,12 +463,15 @@
       // recomendação diagnóstica: só o KAST VERIFICADO (estimado não é fato comprovado; indeterminado é só um limite)
       { k: 'kast', t: 'KAST (só partidas verificadas)', u: '%', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k);
         return r && window.csKast.usavel(r, 'kast_rounds') && r.kast_estado === 'verificado' ? (100 * r.kast_rounds) / r.kast_base : null; },
+        // média de cada lado pela base única (kast_base), como a Evolução e o placar; só as partidas verificadas
+        agrega(ks) { const rs = ks.map((k) => P.data.find((x) => +x.partida === k)).filter((r) => r && r.kast_estado === 'verificado');
+          return window.csKast.agrega(rs, 'kast_rounds').pct; },
         // cobertura: quantas partidas de cada lado têm KAST verificado
         cob(a, b) { const n = (ks) => ks.filter((k) => this.f(k) != null).length; return ` — ${n(a)} de ${a.length} e ${n(b)} de ${b.length}`; } },
     ];
     const n = Math.min(EV.n, Math.floor(ps.length / 2));
     const rec = ps.slice(-n), ant = ps.slice(-2 * n, -n);
-    const media = (m, ks) => { const v = ks.map(m.f).filter((x) => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const media = (m, ks) => { if (m.agrega) return m.agrega(ks); const v = ks.map(m.f).filter((x) => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     box.replaceChildren();
     const ctl = el('div', 'rp2-seg pc-seg');
     for (const v of [3, 5]) { const b = el('button', EV.n === v ? 'on' : '', `Últimas ${v} × ${v} anteriores`); b.onclick = () => { EV.n = v; dash.draw('ev-rel'); }; ctl.append(b); }

@@ -144,6 +144,35 @@ def main():
                 nav.close()
         finally:
             sv.terminate()
+    # Recentes contra anteriores: média do KAST pela base única (25% = 1 de 4 rounds), não a média simples dos percentuais
+    def A(k):
+        pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1, k=k)
+        return dict(k=k, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1,), k=k), kills_all=[K(1, 5.0, 'Eu', 'B1', k)]), linha=dict(rounds=1))
+
+    def B(k):
+        pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=3, k=k)
+        return dict(k=k, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1, 2, 3), k=k), kills_all=[K(r, 5.0, 'B1', 'Eu', k) for r in (1, 2, 3)]), linha=dict(rounds=3))
+
+    def S(k):
+        pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1, k=k)
+        return dict(k=k, deb=dict(placar=pl, kills_all=[]))
+    with tempfile.TemporaryDirectory() as base:
+        F.perfil(base, [A(1), B(2), S(3), A(4), A(5), A(6)])
+        porta = porta_livre()
+        sv = sobe(base, porta)
+        try:
+            with sync_playwright() as p:
+                nav = p.chromium.launch()
+                pg = nav.new_page(viewport={'width': 1366, 'height': 900})
+                pg.goto(f'http://127.0.0.1:{porta}/')
+                pg.wait_for_function('() => window.dash && window.csAba && window.csKast', timeout=15000)
+                t = pg.evaluate(DESENHA, [['ev-rel'], 1])['ev-rel']
+                linha = next((x for x in t.split('\n') if x.startswith('KAST')), '')
+                ok(linha.startswith('KAST (só partidas verificadas) — 2 de 3 e 3 de 3') and linha.split('\t')[1:3] == ['25%', '100%'],
+                   'Recentes contra anteriores: KAST pela base única (25%), com a cobertura de cada lado', linha)
+                nav.close()
+        finally:
+            sv.terminate()
     print(f'\n{len(falhas)} falha(s)')
     sys.exit(1 if falhas else 0)
 
