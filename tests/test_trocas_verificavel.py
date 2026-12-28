@@ -59,6 +59,10 @@ for nome, tk, sq, esp in (('tick: morte antes', (100, 101), (None, None), 'troca
         cl, vv = ver([m0, m1] if lista == 'morte primeiro' else [m1, m0])
         i = next(n for n, m in enumerate(cl) if m['v'] == 'A1')
         ok(vv[i]['estado'] == esp, f'{nome}, {lista} na lista → {esp}', vv[i])
+# CR 3.1: tick inválido (texto, misto, NaN, booleano) nunca comprova ordem nem derruba a regra
+for nome, tk in (('texto e número', ('100', 101)), ('NaN', (float('nan'), 101)), ('booleano', (True, 101)), ('fração', (100.5, 101))):
+    cl, vv = ver([M(10, 'B', 'A1', 'b', 'a', tick=tk[0]), M(10, 'A2', 'B', 'a', 'b', tick=tk[1])])
+    ok(vv[0]['estado'] == 'indeterminado', f'tick inválido ({nome}): ordem não comprovada', vv[0])
 # 4. empate que não afeta a classificação não a torna indeterminada
 ok(est([M(10, 'B', 'A1', 'b', 'a'), M(12, 'A2', 'B', 'a', 'b'), M(12, 'C', 'A4', 'b', 'a')])[0] == 'trocada', 'empate alheio não afeta')
 # 5. a própria morte desconhecida

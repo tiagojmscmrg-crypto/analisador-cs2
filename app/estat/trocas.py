@@ -102,11 +102,23 @@ def sem_duplicadas(mortes):
     return out
 
 
+def _ordinal(v):
+    """Tick ou sequência da fonte como inteiro exato; None se ausente ou inválido (booleano, texto, NaN, fração). Um
+    valor inválido nunca comprova ordem."""
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v) if isinstance(v, (int, float)) else None
+    except (TypeError, ValueError):
+        return None
+    return int(f) if f is not None and math.isfinite(f) and f.is_integer() else None
+
+
 def _ordem(q, x, d):
     """Proveniência da ordem entre a morte vingada e a troca: no mesmo instante, a ordem vem da sequência dos eventos."""
     if d:
         return 'tempo'
-    tq, tx = q.get('tick'), x.get('tick')
+    tq, tx = _ordinal(q.get('tick')), _ordinal(x.get('tick'))
     if tq is not None and tx is not None and tq == tx:
         return 'mesmo tick, ordem dos eventos'
     # só o tempo registrado (pode estar arredondado): a ordem é a da lista, não sustentada por tick
@@ -116,12 +128,12 @@ def _ordem(q, x, d):
 def _ordem_fonte(x, q):
     """Ordem entre dois eventos com o mesmo tempo registrado, só se a fonte a sustentar: 'antes' / 'depois' (x em relação
     a q) pelo tick e, no mesmo tick, pela sequência; None quando não há tick (ou sequência, no mesmo tick)."""
-    to, ti = x.get('tick'), q.get('tick')
+    to, ti = _ordinal(x.get('tick')), _ordinal(q.get('tick'))
     if to is None or ti is None:
         return None
     if to != ti:
         return 'antes' if to < ti else 'depois'
-    so, si = x.get('seq'), q.get('seq')
+    so, si = _ordinal(x.get('seq')), _ordinal(q.get('seq'))
     if so is None or si is None or so == si:
         return None
     return 'antes' if so < si else 'depois'
@@ -246,18 +258,19 @@ def _grupos_mesmo_tempo(ms, tx):
     for g in grupos.values():
         if len(g) < 2:
             continue
-        if any(ms[i].get('tick') is None for i in g):
+        tk_ = {i: _ordinal(ms[i].get('tick')) for i in g}
+        if any(v is None for v in tk_.values()):
             partes = [g]
         else:
             por_tick = {}
             for i in g:
-                por_tick.setdefault(ms[i]['tick'], []).append(i)
+                por_tick.setdefault(tk_[i], []).append(i)
             partes = []
             for tk in sorted(por_tick):
                 h = por_tick[tk]
-                sq = [ms[i].get('seq') for i in h]
-                if len(h) > 1 and all(x is not None for x in sq) and len(set(sq)) == len(sq):
-                    partes.append([tuple(sorted(h, key=lambda i: ms[i]['seq']))])
+                sq = {i: _ordinal(ms[i].get('seq')) for i in h}
+                if len(h) == 1 or (all(x is not None for x in sq.values()) and len(set(sq.values())) == len(h)):
+                    partes.append([tuple(sorted(h, key=lambda i: sq[i]))])
                 else:
                     partes.append(h)
         n = 1
