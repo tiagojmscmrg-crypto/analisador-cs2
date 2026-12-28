@@ -108,6 +108,38 @@ class Categorias(unittest.TestCase):
         self.assertNotIn(4, self.caso(c)['rounds'])
         self.assertEqual(self.caso(c)['sem_cobertura'], 1)
 
+    def sem_equipe(self, linha):
+        def ed(d):
+            d['placar']['v'][linha][d['placar']['c'].index('time')] = ''
+        self.mudar(ed)
+
+    def test_quem_troca_sem_equipe_nunca_vira_positivo_nem_negativo(self):
+        # CR: o canônico trata time vazio como 'adv'; a Central não pode ler daí um "houve" nem um "vingada sem par"
+        self.sem_equipe(2)   # Aliado 3 sem equipe
+        self.kills((4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 2'), (4, 21.0, 'Aliado 3', 'Rival 1'))
+        c = self.central()
+        self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
+        self.assertNotIn(4, self.caso(c)['rounds'])
+
+    def test_morte_disputada_com_vitima_sem_equipe_e_incerta(self):
+        # a outra morte que disputaria o mesmo abate é de alguém sem equipe: não dá para saber quem leva o par
+        self.sem_equipe(2)
+        self.kills((4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1'))
+        self.assertEqual(self.morte(self.central())['troca_estado'], 'incerto')
+
+    def test_rotulos_de_time_fora_do_padrao_ficam_desconhecidos(self):
+        # CR: a Central aceita rótulos relativos ao dono (CT/T); o canônico só reconhece 'meu'. Divisões diferentes → incerto
+        def ed(d):
+            P = d['placar']; ci = P['c'].index('time')
+            for v in P['v']:
+                v[ci] = 'CT' if v[ci] == 'meu' else 'T'
+        self.mudar(ed)
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 21.0, 'Aliado 2', 'Rival 1'))
+        c = self.central()
+        self.assertIsNone(c['rounds'][3]['cobertura'])   # as equipes da Central continuam conhecidas (rótulo do dono)
+        self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
+        self.assertNotIn(4, self.caso(c)['rounds'])
+
     def test_nao_aplicavel_preservado(self):
         self.kills((4, 20.0, 'Aliado 2', 'Você'), (4, 21.0, 'Rival 1', 'Aliado 2'))
         c = self.central()

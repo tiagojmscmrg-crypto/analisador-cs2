@@ -36,6 +36,7 @@ import re
 from math import isclose
 
 from ..correcoes import corrige_troca
+from ..estat import ids as _ids
 from ..estat.trocas import JANELA_ESTATISTICA, _exato
 
 ORIGEM = dict(
@@ -293,6 +294,7 @@ def rounds_do_jogador(T, js, sid):
     rds = _tab(T.get('rounds_deb'))
     canon = _canonico(T)
     por_id = {k['id_evento']: k for k in canon}
+    modelo_ok = _mesma_divisao(eqn, _ids.elenco(_tab(T.get('placar')))['time'])
     # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
     ks = [k for k in canon if _bool(k.get('valida')) is not False and _num(k.get('t')) is not None]
     out = []
@@ -335,12 +337,12 @@ def rounds_do_jogador(T, js, sid):
                     estado = 'nao_aplicavel'            # mundo/queda/suicídio/aliado: não há adversário a trocar
                 elif eqn.get(a_) is None or j['equipe'] is None or a_ in nomes_rep:
                     estado = 'incerto'                  # equipe ou identidade do assassino desconhecida: não verificável
+                elif not modelo_ok or _par_nao_verificavel(k, kr, a_, eqn, nomes_rep):
+                    estado = 'incerto'                  # quem disputa a troca tem equipe/identidade desconhecida
                 elif k.get('trocado') and k.get('vingada_por'):
                     estado, troca = 'houve', _troca_canonica(k['vingada_por'], por_id)
                 elif k.get('vingada_sem_par'):
                     estado, sem_par = 'vingada_sem_par', _sem_par(kr, a_)
-                elif _par_nao_verificavel(k, kr, a_, eqn, nomes_rep):
-                    estado = 'incerto'                  # o assassino caiu na janela por jogador de equipe/identidade desconhecida
                 else:
                     estado = 'nao_houve'
                 eventos.append(dict(t=t, tipo='morte', outro=a_ or 'mundo', autor=a_, vitima=v_, primeira_do_round=k is primeira, troca=troca,
@@ -393,17 +395,37 @@ def _sem_par(kr, a_):
     return dict(t=_num(x.get('t')), por=x.get('a'), evento=x['id_evento'], pareada_com=x['vinga'].get('evento'))
 
 
+def _mesma_divisao(eqn, tempo_canonico):
+    """A Central e o contrato canônico separam os jogadores nas mesmas duas equipes? A Central lê a equipe relativa ao
+    dono (`meu`/`adversario`, inclusive com rótulos de time fora do padrão); o canônico (estat.ids.elenco) só reconhece
+    `meu` e põe todo o resto em `adv`. Se as divisões não coincidem, a troca canônica não pode ser lida pela Central."""
+    par = {}
+    for n, e in eqn.items():
+        c = tempo_canonico.get(_ids.norm(n))
+        if c is None or par.setdefault(e, c) != c:
+            return False
+    return len(set(par.values())) == len(par)
+
+
 def _par_nao_verificavel(k, kr, a_, eqn, nomes_rep):
-    """O assassino foi abatido na janela estatística por alguém cuja equipe ou identidade não se conhece: a regra
-    canônica não consegue decidir (o abate não entra no pareamento), então a troca fica desconhecida, nunca negativa."""
+    """A troca depende de alguém de equipe ou identidade desconhecida, e a regra canônica não consegue decidir:
+    - o assassino foi abatido na janela estatística por esse alguém (o abate não entra no pareamento); ou
+    - o assassino matou esse alguém perto da sua morte (essa morte disputaria o mesmo abate: a mais recente leva o par).
+    Nesses casos a troca fica desconhecida, nunca positiva nem negativa."""
     t0, jan = _exato(k.get('t')), _exato(JANELA_ESTATISTICA)
     if t0 is None:
         return True
+    desc = lambda n: eqn.get(n) is None or n in nomes_rep   # noqa: E731
     for x in kr:
-        if x is k or (x.get('v') or '') != a_ or (x.get('a') or '') in ('', a_):
+        if x is k:
             continue
         tx = _exato(x.get('t'))
-        if tx is not None and 0 <= tx - t0 <= jan and (eqn.get(x.get('a')) is None or x.get('a') in nomes_rep):
+        if tx is None:
+            continue
+        a, v = x.get('a') or '', x.get('v') or ''
+        if v == a_ and a not in ('', a_) and 0 <= tx - t0 <= jan and desc(a):
+            return True
+        if a == a_ and v and v != a_ and abs(tx - t0) <= jan and desc(v):
             return True
     return False
 
