@@ -15,6 +15,8 @@
     const d = window.dash && dash.data('kills_all');
     if (!d || d.status === 'loading') return { status: 'loading', fato: null };
     if (d.status !== 'ok' || !Array.isArray(d.data)) return { status: 'ok', fato: { estado: 'incerto', motivos: ['registro de eliminações indisponível'] } };
+    // demo profissional, exemplo ou partida sem Debrief: o servidor não tem o registro de eliminações dela
+    if (!d.data.some((x) => x && String(x.partida) === String(k))) return { status: 'ok', fato: { estado: 'incerto', motivos: ['esta partida não tem o registro de eliminações analisado (demo profissional, exemplo ou partida sem Debrief)'] } };
     const c = d.data.filter((x) => x && String(x.partida) === String(k) && +x.r === +r && nome(x.v) === nome(vitima) &&
       (matador == null || nome(x.a) === nome(matador)) && x.t !== '' && x.t != null && isFinite(+x.t) && Math.abs(+x.t - +t) <= TOL);
     if (c.length !== 1 || !c[0].troca_fato) return { status: 'ok', fato: { estado: 'incerto', motivos: [c.length > 1 ? 'mais de uma eliminação compatível no registro' : 'eliminação não localizada no registro de eliminações'] } };

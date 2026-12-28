@@ -31,7 +31,8 @@ PAINEL = {**{i: (['Troca confirmada: você eliminou Rival 1', f'{dt:.1f}'.replac
           14: (['Troca não se aplica: eliminação por um colega (team kill)'], ['Sem troca', 'Troca confirmada']),
           15: (['Troca confirmada: Aliado 3 eliminou Rival 2', 'seu colega, vivo'], ['póstuma']),
           16: (['Troca confirmada: você eliminou Rival 1', 'colega de Aliado 3'], []),
-          17: (['Sem troca: ninguém do time de Aliado 2 eliminou Rival 1'], ['Troca confirmada'])}
+          17: (['Sem troca: ninguém do time de Aliado 2 eliminou Rival 1'], ['Troca confirmada']),
+          18: (['Troca confirmada: você eliminou Rival 1', '1,0 s depois'], [])}
 
 
 def morte(r):
@@ -107,8 +108,17 @@ def main():
                 pg.wait_for_function("()=>[...document.querySelectorAll('#replay .rp2-cm-ti')].some(x=>/Aliado 3/.test(x.textContent))", timeout=15000)
                 tits = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp2-cm-ti')].map(x=>x.textContent)")
                 vistos['coach'] = tits
-                if tits.count('Trade do Aliado 2') != 7:
-                    falhas.append(f'Coach: "Trade do Aliado 2" {tits.count("Trade do Aliado 2")} vezes, esperado 7 (R1–R7)')
+                if tits.count('Trade do Aliado 2') != 8:
+                    falhas.append(f'Coach: "Trade do Aliado 2" {tits.count("Trade do Aliado 2")} vezes, esperado 8 (R1–R7 e R18)')
+                if tits.count('Sozinho no Meio') != 1 or tits.count('Longe do time no Meio') != 3:
+                    falhas.append(f'Coach: "Sozinho" só com falta de troca comprovada (R11); R8, R10 e R15 neutros: {tits}')
+                txs = pg.evaluate("()=>[...document.querySelectorAll('#replay .rp2-cm')].map(x=>x.textContent)")
+                if sum(1 for t in txs if 'ninguém trocou' in t) != 1:
+                    falhas.append('Coach: "ninguém trocou" fora da morte não trocada')
+                # demo profissional / sem Debrief: troca desconhecida com o motivo, nunca regra própria
+                pro = pg.evaluate("()=>csTroca.fatoMorte(901, 1, 5.0, 'Rival 1', 'Você')")
+                if pro['fato']['estado'] != 'incerto' or 'não tem o registro' not in pro['fato']['motivos'][0]:
+                    falhas.append(f'partida sem registro: {pro}')
                 if 'Trade do Aliado 3' not in tits:
                     falhas.append('Coach: R16 sem o colega canônico (Aliado 3)')
                 if 'Kill depois da morte do Aliado 2' not in tits:
@@ -139,6 +149,36 @@ def main():
                         falhas.append(f'Mira R{r}: {lin.get(r)!r} sem {tr!r}')
                 if 'sozinho, sem troca' in lin.get(12, '') + lin.get(14, ''):
                     falhas.append('Mira: desconhecida ou team kill mostrada como "sozinho, sem troca"')
+                # all_momentos tardio: as marcas do Coach na linha do tempo são refeitas uma vez (sem reconstruir a
+                # cada quadro) e passam ao texto servido
+                pg2 = nav.new_page(viewport={'width': 1400, 'height': 900})
+                pg2.on('pageerror', lambda e: erros.append(str(e)[:200]))
+                pend = []
+
+                def segura(rota):   # a resposta fica pendente até o teste liberar
+                    pend.append(rota)
+                pg2.route('**/api/dados/all_momentos', segura)
+                pg2.goto(f'http://127.0.0.1:{porta}/')
+                pg2.wait_for_timeout(2500)
+                pg2.evaluate("()=>{abMostrar('replay'); rpIrPara(16, 21.0, 1, true)}")
+                pg2.wait_for_function("()=>window.rpSt && rpSt.idx && +rpSt.r===16", timeout=15000)
+                pg2.wait_for_timeout(1500)   # o app já trocou st.drawMarks pelas marcas dele
+                antes = pg2.evaluate("()=>[...document.querySelectorAll('#replay .rp2-mm')].map(b=>b.title)")
+                for rota in pend:
+                    rota.continue_()
+                if not pend:
+                    falhas.append('all_momentos não foi pedido pelo Replay')
+                pg2.wait_for_function("()=>[...document.querySelectorAll('#replay .rp2-mm')].some(b=>/Trade do Aliado 3/.test(b.title))", timeout=15000)
+                pg2.evaluate("()=>{window.__mk=document.querySelector('#replay .rp2-mm'); window.__tl=document.querySelector('#replay .tl-mk')}")
+                pg2.evaluate("()=>{rpSt.setPlay(true)}")
+                pg2.wait_for_timeout(800)
+                fica = pg2.evaluate("()=>({mm: !!window.__mk && window.__mk.isConnected, tl: !window.__tl || window.__tl.isConnected})")
+                vistos['coach_tardio'] = dict(antes=antes, fica=fica)
+                if any('Trade do' in t for t in antes):
+                    falhas.append(f'marca do Coach afirmou troca antes de conferir: {antes}')
+                if not (fica['mm'] and fica['tl']):
+                    falhas.append(f'linha do tempo reconstruída a cada quadro depois do all_momentos tardio: {fica}')
+                pg2.close()
                 if erros:
                     falhas.append(f'erros de página: {erros}')
                 nav.close()

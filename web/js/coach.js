@@ -77,16 +77,7 @@
     st.drawMarks = () => {
       base();
       st.desenhaCurva();
-      st.mmarks.replaceChildren();
-      const S = servidos(st); st.momMarcas = S ? 's' : S === null ? 'c' : 'x';
-      for (const m of (st.mom.get(st.r) || []).map((x) => canonico(st, x, S))) {
-        const b = el('button', 'rp2-mm ' + (m.tipo === 'erro' ? 'erro' : m.tipo === 'neutro' ? 'neutro' : 'ok'));
-        b.style.left = (100 * +m.t / (st.dur || 1)) + '%';
-        const d = m.delta !== '' && +m.delta ? ` (${+m.delta > 0 ? '+' : ''}${+m.delta}%)` : '';
-        b.title = `${relogio(st, +m.r, +m.t)} · ${m.titulo}${d}`; b.setAttribute('aria-label', b.title);
-        b.onclick = () => { st.t = Math.max(0, +m.t - 4); st.render(); st.setPlay(true); };
-        st.mmarks.append(b);
-      }
+      marcasCoach(st);
     };
     // etiquetas no mapa e faixa de fim de round
     if (!st.gTag) {
@@ -147,24 +138,49 @@
     if (!d || d.status !== 'ok' || !Array.isArray(d.data)) return d && d.status === 'loading' ? null : false;
     if (st.momServ && st.momServ.k === st.k && st.momServ.src === d.data) return st.momServ.m;
     const m = new Map();
-    for (const x of d.data) if (x && String(x.partida) === String(st.k) && x.cat_gravado === 'troca') m.set(chaveM(x.r, x.t, x.titulo_gravado), x);
-    st.momServ = { k: st.k, src: d.data, m };
+    for (const x of d.data) if (x && String(x.partida) === String(st.k) && x.titulo_gravado !== undefined && CORRIGIDOS.has(x.cat_gravado || x.cat)) m.set(chaveM(x.r, x.t, x.titulo_gravado), x);
+    VER_SERV += 1;   // nova versão dos dados servidos (recarga depois de uma análise): a lista e as marcas são refeitas
+    st.momServ = { k: st.k, src: d.data, m, ver: VER_SERV };
     return m;
   }
+  const CORRIGIDOS = new Set(['troca', 'sozinho']);
+  let VER_SERV = 0;
   function canonico(st, m, S) {
-    if (m.cat !== 'troca') return m;
+    if (!CORRIGIDOS.has(m.cat)) return m;
     const x = S && S.get(chaveM(m.r, m.t, m.titulo));
-    if (x) return Object.assign({}, m, { cat: x.cat, titulo: x.titulo, texto: x.texto, rotulo: x.rotulo, troca_estado: x.troca_estado, troca_autoria: x.troca_autoria });
+    if (x) return Object.assign({}, m, { tipo: x.tipo, cat: x.cat, titulo: x.titulo, texto: x.texto, rotulo: x.rotulo, troca_estado: x.troca_estado, troca_autoria: x.troca_autoria });
+    if (m.cat === 'sozinho') {   // "ninguém trocou" só com a falta de troca comprovada pelo servidor
+      return Object.assign({}, m, { tipo: 'neutro', troca_estado: S === null ? 'conferindo' : 'incerto',
+        texto: String(m.texto).replace(' e ninguém trocou: ', S === null ? ' (conferindo a troca no registro de eliminações): ' : ' (a troca não pôde ser conferida no registro de eliminações): ') });
+    }
     const col = String(m.titulo).startsWith('Trade do ') ? String(m.titulo).slice(9) : 'colega';
     const tit = `Kill depois da morte do ${col}`;
     return Object.assign({}, m, { cat: 'kill', titulo: tit, rotulo: tit, troca_estado: S === null ? 'conferindo' : 'incerto',
       texto: `${m.texto} ${S === null ? 'Conferindo a troca no registro de eliminações…' : 'A troca não pôde ser conferida no registro de eliminações.'}` });
   }
 
+  // marcas do Coach na linha do tempo (verde = acerto, vermelho = erro): desenhadas aqui e refeitas só quando mudam a
+  // partida, o round ou os momentos servidos (o app troca st.drawMarks pelas marcas dele e não chama esta função)
+  function marcasCoach(st) {
+    if (!st.mmarks) return;
+    const S = servidos(st);
+    st.momMarcas = `${st.k}|${st.r}|${estadoServ(S)}|${st.momServ ? st.momServ.ver : 0}`;
+    st.mmarks.replaceChildren();
+    for (const m of (st.mom.get(st.r) || []).map((x) => canonico(st, x, S))) {
+      const b = el('button', 'rp2-mm ' + (m.tipo === 'erro' ? 'erro' : m.tipo === 'neutro' ? 'neutro' : 'ok'));
+      b.style.left = (100 * +m.t / (st.dur || 1)) + '%';
+      const d = m.delta !== '' && +m.delta ? ` (${+m.delta > 0 ? '+' : ''}${+m.delta}%)` : '';
+      b.title = `${relogio(st, +m.r, +m.t)} · ${m.titulo}${d}`; b.setAttribute('aria-label', b.title);
+      b.onclick = () => { st.t = Math.max(0, +m.t - 4); st.render(); st.setPlay(true); };
+      st.mmarks.append(b);
+    }
+  }
+  const estadoServ = (S) => (S ? 's' : S === null ? 'c' : 'x');
+
   window.rpCoachRender = (st, o, T) => {
     if (!st.coachLista) return;
     const S = servidos(st);
-    if (st.momMarcas !== undefined && st.momMarcas !== (S ? 's' : S === null ? 'c' : 'x')) st.drawMarks();
+    if (st.momMarcas !== `${st.k}|${st.r}|${estadoServ(S)}|${st.momServ ? st.momServ.ver : 0}`) marcasCoach(st);
     const momDe = (r) => (st.mom.get(r) || []).map((m) => canonico(st, m, S));
     const vivo = st.coachModo === 'vivo';
     const rounds = [...st.idx.keys()].sort((a, b) => a - b);
@@ -177,7 +193,7 @@
       const fim = !vivo || r < st.r || T >= fimDe(r);
       vis.push([r, ms, fim]);
     }
-    const key = st.coachModo + '|' + (S ? 's' : S === null ? 'c' : 'x') + '|' + st.r + '|' + vis.map(([r, ms, f]) => `${r}:${ms.length}:${f ? 1 : 0}`).join(',');
+    const key = st.coachModo + '|' + estadoServ(S) + (st.momServ ? st.momServ.ver : 0) + '|' + st.r + '|' + vis.map(([r, ms, f]) => `${r}:${ms.length}:${f ? 1 : 0}`).join(',');
     if (key !== st.coachKey) {
       const mudouRound = st.coachRound !== st.r || st.coachKey.split('|')[0] !== st.coachModo;
       st.coachKey = key; st.coachRound = st.r;

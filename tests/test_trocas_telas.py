@@ -27,11 +27,13 @@ class Base(unittest.TestCase):
         self.env.start()
         servidor._CACHE_DEB.clear()
         servidor._CACHE_ALL.clear()
+        servidor._CACHE_TREINO.clear()
 
     def tearDown(self):
         self.env.stop()
         servidor._CACHE_DEB.clear()
         servidor._CACHE_ALL.clear()
+        servidor._CACHE_TREINO.clear()
         self.tmp.cleanup()
 
     def morte(self, r, vitima):
@@ -56,6 +58,16 @@ class Contrato(Base):
             self.assertEqual(x['troca_fato']['estatistica'], 'trocada', r)   # placar/totais preservados (D2)
             self.assertEqual(x['troca_fato']['troca']['autoria'], 'auto_vinganca_postuma', r)
             self.assertIs(x['vingada_por_verificavel']['apoio_colega'], False, r)
+
+    def test_central_motivo_do_nao_se_aplica(self):
+        import json
+        from app import synq
+        T = json.load(open(os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json'), encoding='utf8'))
+        js = synq.jogadores(T, {}, F.EU)
+        eu = next(j for j in js if j['id'] == F.EU)
+        r14 = next(r for r in synq.rounds_do_jogador(T, js, eu['id']) if int(r['r']) == 14)
+        e = next(e for e in r14['eventos'] if e['tipo'] == 'morte')
+        self.assertEqual((e['troca_estado'], e['troca_motivos']), ('nao_aplicavel', ['eliminação por um colega (team kill)']))
 
     def test_central_usa_a_mesma_traducao(self):
         from app import synq
@@ -85,6 +97,10 @@ class Lances(Base):
     def test_lance_vencido_le_a_morte_do_adversario(self):
         for r in range(1, 8):
             self.assertEqual(self.lance(r, 'venceu')['troca_estado'], 'nao_houve', r)
+
+    def test_desfecho_da_abertura_pelo_fato(self):
+        d = servidor._dados('decisoes')[0]
+        self.assertEqual((d['desfecho_bom_gravado'], d['desfecho_bom']), (True, None))   # vingada sem par: desfecho não conhecido
 
     def test_rounds_e_decisoes(self):
         rd = {int(x['r']): x for x in servidor._dados('rounds_deb')}
@@ -138,6 +154,13 @@ class Causas(Base):
         self.assertIs(self.mc(10)['trocado_estatistica'], False)   # vingada sem par: nem troca nem falta de troca
         self.assertIs(self.mc(8)['trocado_estatistica'], True)
 
+    def test_nota_sozinho_base_so_com_troca_conhecida(self):
+        from app import analisador, notas
+        L = notas.calcula(analisador.partidas(), servidor._deb)
+        it = next(i for pi in L[0]['pilares'] for i in pi['itens'] if i['k'] == 'sozinho')
+        # mortes com a troca conhecida: R8, R13, R15 (houve) e R11 (não houve); sozinho sem troca: R11 → 25%
+        self.assertAlmostEqual(it['v'], 25.0, places=2)
+
     def test_foco_sozinho_so_com_falta_de_troca_comprovada(self):
         from app import notas
         ms = servidor._dados('mortes_causa')
@@ -156,6 +179,27 @@ class Momentos(Base):
         m = M[(17, 'troca')]   # sem troca pela regra: não afirma troca
         self.assertEqual((m['cat'], m['titulo'], m['troca_estado']), ('kill', 'Kill depois da morte do Aliado 2', 'nao_houve'))
         self.assertEqual(M[(8, None)]['titulo'], 'Posição exposta')   # outros momentos intactos
+
+    def test_dois_abates_no_mesmo_instante(self):
+        m = next(m for m in servidor._dados('all_momentos') if int(m['r']) == 18 and m.get('cat_gravado') == 'troca')
+        self.assertEqual((m['titulo'], m['troca_estado']), ('Trade do Aliado 2', 'houve'))   # desempate pela vítima do texto gravado
+
+    def test_sozinho_so_com_falta_de_troca_comprovada(self):
+        M = {int(m['r']): m for m in servidor._dados('all_momentos') if m.get('cat_gravado', m.get('cat')) == 'sozinho'}
+        self.assertEqual((M[11]['tipo'], M[11]['titulo'], M[11]['troca_estado']), ('erro', 'Sozinho no Meio', 'nao_houve'))
+        self.assertIn('ninguém trocou', M[11]['texto'])
+        for r, est in ((8, 'houve'), (10, 'vingada_sem_par'), (15, 'houve')):
+            with self.subTest(r=r):
+                self.assertEqual((M[r]['tipo'], M[r]['titulo'], M[r]['troca_estado'], M[r]['tipo_gravado']), ('neutro', 'Longe do time no Meio', est, 'erro'))
+                self.assertNotIn('ninguém trocou', M[r]['texto'])
+        self.assertIn('póstuma', M[8]['texto'])
+        self.assertIn('não foi apoio de colega', M[8]['texto'])
+
+    def test_treino_conta_so_sozinho_comprovado(self):
+        T = servidor._treino()
+        g = next((g for g in T['erros'] if g.get('cat') == 'sozinho'), None)
+        self.assertIsNotNone(g)
+        self.assertEqual(g['n'], 1)   # só o R11 (não trocada); R8, R10 e R15 não são "ninguém trocou"
 
     def test_idempotente_entre_leituras(self):
         a = copy.deepcopy(servidor._dados('all_momentos'))
