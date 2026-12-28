@@ -48,6 +48,16 @@ def ids_evento(kills, k=0):
     return out
 
 
+# Evidência EXPLÍCITA de morte pelo mundo na fonte (o parser grava a queda como matador = vítima, arma 'world'; a
+# explosão da bomba como arma 'planted_c4'). Matador ausente sozinho não prova nada: sem essa evidência, fica
+# desconhecido (ex.: arma 'worldent' com matador vazio).
+ARMAS_MUNDO = frozenset({'world', 'planted_c4'})
+
+
+def _mundo(x):
+    return str(x.get('arma') or '').strip().lower() in ARMAS_MUNDO
+
+
 def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
     els = {}
     ide = ids_evento(kills)
@@ -66,7 +76,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
             ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=el['sid'].get(v) or 'nome:' + v,
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
-                           tempo_invalido=not _finito(x.get('t')), _x=x))
+                           tempo_invalido=not _finito(x.get('t')), mundo=_mundo(x), _x=x))
         vistos = set()
         for m in trocas.classifica(ms, janela):
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])

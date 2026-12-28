@@ -256,5 +256,13 @@ ok([x['trocado'] for x in ks2] == [False, True, False] and [x['vingada_sem_par']
    and ks2[0]['vingada_por'] is None and ks2[2]['vinga']['evento'] == '1:4:1',
    'kills_all: vingada_sem_par publicada na morte não pareada (a mais recente leva o par)', [(x['trocado'], x['vingada_sem_par']) for x in ks2])
 
+# morte pelo mundo só com evidência explícita (arma); matador ausente sozinho é desconhecido
+ksm = [dict(partida=1, r=5, t=8.0, a='', v='A1', arma='worldent', valida=True), dict(partida=1, r=5, t=9.0, a='A2', v='A2', arma='world', valida=True),
+       dict(partida=1, r=5, t=9.5, a='', v='A3', arma='planted_c4', valida=True)]
+corrige_troca(ksm, pl2)
+from app.correcoes import _mundo  # noqa: E402
+cm = trocas.classifica([dict(t=x['t'], a=x['a'], v=x['v'], ta='meu', tv='meu', mundo=_mundo(x)) for x in ksm])
+ok([m['tipo'] for m in cm] == ['desconhecido', 'mundo', 'mundo'], 'arma world/planted_c4 = mundo; worldent sem matador = desconhecido', [m['tipo'] for m in cm])
+
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)

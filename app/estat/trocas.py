@@ -204,6 +204,152 @@ def classifica(mortes, janela=JANELA_PADRAO):
     return ms
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Confiabilidade (P2 etapa 3.1): o que a fonte COMPROVA sobre cada morte, separado da marca estatística histórica.
+# A marca estatística (trade_kill/trade_death/vingada_sem_par, pares e relações) não muda. `verificavel` diz, para cada
+# morte, se a fonte sustenta essa classificação independentemente do que ela não registra:
+#   'trocada' | 'vingada_sem_par' | 'nao_trocada'  — a mesma classificação vale para toda ordem e todo valor compatível
+#                                                    com a fonte;
+#   'indeterminado'  — depende de algo que a fonte não registra (motivos em `motivos`);
+#   'nao_aplicavel'  — suicídio, morte pelo mundo (evidência explícita) ou team kill: não há troca a avaliar.
+# É o contrato compartilhado: a Central, o KAST e os demais consumidores leem daqui, sem regras paralelas.
+ESTADOS_VERIFICAVEIS = ('trocada', 'vingada_sem_par', 'nao_trocada', 'indeterminado', 'nao_aplicavel')
+LIMITE_ORDENS = 720   # ordens possíveis avaliadas por round; acima disso, as mortes ligadas aos empates ficam indeterminadas
+_CAMPOS_CLASSIFICA = ('tipo', 'trade_kill', 'trade_death', 'vingada_sem_par', 'par', 'dt', 'vinga', 'vingada_por')
+
+
+def _estado_estatistico(m):
+    return 'trocada' if m['trade_death'] else ('vingada_sem_par' if m['vingada_sem_par'] else 'nao_trocada')
+
+
+def _motivo_desconhecido(m):
+    if m.get('ambigua'):
+        return 'identidade ambígua'
+    if _vazia(m.get('a')):
+        return 'matador ausente'
+    if _vazia(m.get('v')):
+        return 'vítima ausente'
+    return 'equipe desconhecida'
+
+
+def _blocos_sem_ordem(ms, tx):
+    """Grupos de eventos no mesmo tempo registrado cuja ordem a fonte não sustenta (sem tick, ou mesmo tick sem
+    sequência distinta). Eventos com tempo inválido ficam de fora: são tratados à parte."""
+    grupos = {}
+    for i, m in enumerate(ms):
+        if tx[i] is not None and not m.get('tempo_invalido'):
+            grupos.setdefault(tx[i], []).append(i)
+    blocos = []
+    for g in grupos.values():
+        if len(g) < 2:
+            continue
+        if any(ms[i].get('tick') is None for i in g):
+            blocos.append(g)
+            continue
+        por_tick = {}
+        for i in g:
+            por_tick.setdefault(ms[i]['tick'], []).append(i)
+        for h in por_tick.values():
+            sq = [ms[i].get('seq') for i in h]
+            if len(h) > 1 and (any(x is None for x in sq) or len(set(sq)) < len(sq)):
+                blocos.append(h)
+    return blocos
+
+
+def _estados_por_ordem(ms, janela, blocos):
+    """{índice original: conjunto de estados estatísticos} em todas as ordens compatíveis com a fonte; None se forem
+    ordens demais (acima de LIMITE_ORDENS)."""
+    import itertools
+    total = 1
+    for b in blocos:
+        total *= math.factorial(len(b))
+        if total > LIMITE_ORDENS:
+            return None
+    base = [{k: v for k, v in m.items() if k not in _CAMPOS_CLASSIFICA} for m in ms]
+    est = {i: set() for i in range(len(ms))}
+    for combo in itertools.product(*[itertools.permutations(b) for b in blocos]):
+        ordem = list(range(len(ms)))
+        for b, p in zip(blocos, combo):
+            for pos, idx in zip(sorted(b), p):
+                ordem[pos] = idx
+        cl = classifica([dict(base[i]) for i in ordem], janela)
+        for pos, m in enumerate(cl):
+            est[ordem[pos]].add(_estado_estatistico(m))
+    return est
+
+
+def verificavel(cl, janela=JANELA_PADRAO):
+    """Confiabilidade de cada morte já classificada por `classifica` (mesma lista, sem alterar nada dela).
+    Devolve uma lista paralela a `cl` de dict(estado, estatistico, motivos) — ver ESTADOS_VERIFICAVEIS.
+
+    Fica indeterminada a morte cuja classificação depende de algo que a fonte não registra:
+    - ordem não comprovada: eventos no mesmo tempo registrado sem tick (ou no mesmo tick sem sequência) mudam o
+      resultado conforme a ordem, em qualquer posição da lista;
+    - a própria morte com identidade ambígua, matador ou vítima ausente, equipe desconhecida ou tempo inválido;
+    - um evento com tempo inválido, identidade ambígua ou equipe desconhecida que pode ser a morte do assassino na
+      janela ou disputar o mesmo abate (outra vítima do assassino, ou de matador ausente, perto da troca);
+    - o assassino ou a vítima morrem mais de uma vez no round (fonte inconsistente)."""
+    jan = _exato(janela)
+    tx = [_exato(m.get('t')) for m in cl]
+    blocos = _blocos_sem_ordem(cl, tx)
+    por_ordem = _estados_por_ordem(cl, janela, blocos) if blocos else {}
+    nos_blocos = {i for b in blocos for i in b}
+    mortes_de = {}
+    for i, m in enumerate(cl):
+        if not _vazia(m.get('v')):
+            mortes_de.setdefault(m['v'], []).append(i)
+    out = []
+    for i, d in enumerate(cl):
+        est = _estado_estatistico(d)
+        if d['tipo'] in ('team_kill', 'suicidio', 'mundo'):
+            out.append(dict(estado='nao_aplicavel', estatistico=est, motivos=[]))
+            continue
+        mot = set()
+        if d['tipo'] == 'desconhecido':
+            mot.add(_motivo_desconhecido(d))
+        if d.get('tempo_invalido') or tx[i] is None:
+            mot.add('tempo inválido')
+        if mot:
+            out.append(dict(estado='indeterminado', estatistico=est, motivos=sorted(mot)))
+            continue
+        K, tv, td = d['a'], d['tv'], tx[i]
+        if len(mortes_de.get(K, ())) > 1 or len(mortes_de.get(d['v'], ())) > 1:
+            mot.add('morte duplicada')
+        if por_ordem is None:
+            if nos_blocos:
+                mot.add('ordem não comprovada')
+        elif len(por_ordem.get(i, {est})) > 1:
+            mot.add('ordem não comprovada')
+        # tempo da troca que pode ser disputada (a troca deste assassino, se houver)
+        t_troca = None
+        for q in cl:
+            if q['trade_kill'] and q['v'] == K and q['vinga'] and q['vinga']['matador'] == K:
+                t_troca = _exato(q.get('t'))
+                break
+        for o, x in enumerate(cl):
+            if o == i:
+                continue
+            inval = x.get('tempo_invalido') or tx[o] is None
+            desc = x['tipo'] == 'desconhecido'
+            if not (inval or desc):
+                continue
+            razao = 'tempo inválido' if inval else _motivo_desconhecido(x)
+            # x pode ser a morte do assassino, por alguém do time da vítima (ou de time desconhecido)
+            if (x.get('v') == K or _vazia(x.get('v'))) and x.get('a') != K and (x.get('ta') is None or _vazia(x.get('ta')) or x.get('ta') == tv
+                                                                               or x.get('a') == d['v'] or x.get('ambigua')):
+                if inval or 0 <= tx[o] - td <= jan:
+                    mot.add(razao)
+            # x pode disputar o mesmo abate: outra morte pelo assassino (ou por matador ausente/ambíguo), de alguém que pode
+            # ser do time da vítima, antes da troca e dentro da janela dela
+            if est in ('trocada', 'vingada_sem_par') and t_troca is not None:
+                pode_k = x.get('a') == K or _vazia(x.get('a')) or (x.get('ambigua') and x.get('a') != d['v'])
+                pode_time = x.get('tv') is None or _vazia(x.get('tv')) or x.get('tv') == tv or x.get('ambigua')
+                if pode_k and pode_time and x.get('v') != d['v'] and (inval or 0 <= t_troca - tx[o] <= jan):
+                    mot.add(razao)
+        out.append(dict(estado='indeterminado' if mot else est, estatistico=est, motivos=sorted(mot)))
+    return out
+
+
 def distribuicao(dts, janela=JANELA_PADRAO):
     """Trocas por faixa de tempo entre a morte e a troca: até 1 s, 1–2, 2–3, 3–4, 4–5 e acima de 5 s (se a janela passar de 5)."""
     out = []
