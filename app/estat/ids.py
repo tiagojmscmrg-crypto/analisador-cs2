@@ -8,6 +8,7 @@ Os eventos gravados pelo analisador (kills_all, replay_eventos) trazem o nome do
 - SteamID que não é um SteamID64 (bot, '0', vazio) não vira identidade permanente;
 - entre partidas, o jogador é sempre o SteamID64, nunca o nome.
 """
+import decimal
 import math
 import re
 import unicodedata
@@ -47,8 +48,11 @@ def inteiro(v):
     if isinstance(v, float):
         return int(v) if math.isfinite(v) and v.is_integer() else None
     if isinstance(v, str) and _RE_NUM.match(v):
-        f = float(v)
-        return int(f) if math.isfinite(f) and f.is_integer() else None
+        try:   # decimal exato: '2.0000000000000001' não é inteiro e '9007199254740993' não perde dígito
+            d = decimal.Decimal(v.strip())
+        except decimal.InvalidOperation:
+            return None
+        return int(d) if d.is_finite() and d == d.to_integral_value() and abs(d.adjusted()) < 30 else None
     return None
 
 

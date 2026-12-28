@@ -154,6 +154,10 @@ def _contas():
     return _CONTAS['v']
 
 
+# tabelas do Debrief que as telas e as notas agrupam por partida: a linha sem o campo recebe a partida do arquivo
+PARTIDA_DO_ARQUIVO = ('kills_all', 'placar', 'nota_rounds', 'rounds_deb', 'mortes_causa', 'lances', 'mira_jogadores', 'compras_conselho')
+
+
 def _normaliza_partida(linhas, k, tabela, exclusoes, preenche=False):
     """Partida de cada linha de rp/deb_<k>.json pela gramática única (estat.ids.partida: inteiro exato). O arquivo é a
     origem confiável: campo ausente (só nas tabelas em que o contrato o prevê) ou ilegível vale a partida do arquivo;
@@ -211,13 +215,17 @@ def _deb(nome):
             for n in DEB:
                 tem = n in d
                 v = d.get(n, [])
-                if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
-                    v = [dict(zip(v['c'], x)) if isinstance(x, list) else x for x in v.get('v') or []]
+                try:
+                    if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
+                        vv = v.get('v') or []
+                        v = [dict(zip(v['c'], x)) if isinstance(x, list) else x for x in vv] if isinstance(vv, list) else None
+                except Exception:
+                    v = None
                 invalida = tem and not isinstance(v, list)
-                if invalida:
+                if invalida:   # tabela que não dá para ler: só ela fica de fora (as outras partidas e tabelas seguem)
                     exclusoes.append(dict(partida=k, tabela=n, motivo='tabela inválida'))
                 v = v if isinstance(v, list) else []
-                v, parcial = _normaliza_partida(v, k, n, exclusoes, preenche=n in ('kills_all', 'placar', 'nota_rounds'))
+                v, parcial = _normaliza_partida(v, k, n, exclusoes, preenche=n in PARTIDA_DO_ARQUIVO)
                 if n == 'kills_all':
                     cobertura[k] = dict(kills='ausente' if not tem else ('invalida' if invalida else 'ok'), parcial=parcial)
                 tudo[n].extend(v)

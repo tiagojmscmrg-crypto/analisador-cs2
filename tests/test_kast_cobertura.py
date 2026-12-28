@@ -49,6 +49,8 @@ def item_kast(notas, k):
 ok([ids.inteiro(v) for v in (1, 2.0, '3', ' 4 ', '5.0', '6e0', 1.5, True, False, '1.5', 'x', '', None, float('nan'), float('inf'), '0x1')]
    == [1, 2, 3, 4, 5, 6, None, None, None, None, None, None, None, None, None, None],
    '1. inteiro exato: aceita 1, 2.0, "3", "5.0"; recusa fração, booleano, texto, vazio e não finito (sem truncar)')
+ok([ids.inteiro(v) for v in ('2.0000000000000001', '1e-400', '9007199254740993', '1e30')] == [None, None, 9007199254740993, None],
+   'CR 4.1: inteiro exato em decimal — sem arredondar pelo float', [ids.inteiro(v) for v in ('2.0000000000000001', '1e-400', '9007199254740993', '1e30')])
 ok((ids.partida({}, 7), ids.partida(dict(partida=''), 7), ids.partida(dict(partida='x'), 7), ids.partida(dict(partida='2.0'))) == (7, 7, None, 2),
    '1. partida da linha: ausente = origem; ilegível = None (nunca a origem por engano); "2.0" = 2')
 pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'])
@@ -76,6 +78,19 @@ ok(all(item_kast(sn, k) is not None for k in (1, 2, 3)) and len(sh) == 3, '1. no
    [p['partida'] for p in sn['partidas']])
 b2 = next(p for p in sp if p['nome'] == 'B2' and p['partida'] == 3)
 ok(b2['partida'] == 3 and b2['kast_v'] == 2, '1. servidor: placar com partida True no arquivo deb_3 vale a partida 3', b2)
+
+# CR 4.1: tabela compacta com 'v' que não é lista: só ela fica de fora (inválida), as outras partidas seguem
+pa1 = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1, k=1)
+pa2 = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1, k=2)
+sp, se, sn = servido([dict(k=1, deb=dict(placar=pa1, nota_rounds=F.notas(pa1, (1,), k=1), kills_all=[K(1, 5.0, 'Eu', 'B1', k=1)])),
+                      dict(k=2, deb=dict(placar=pa2, nota_rounds=F.notas(pa2, (1,), k=2), kills_all=dict(c=['r', 't'], v=5)))], 'placar', 'exclusoes', 'notas')
+ok(eu(sp, 1)['kast_estado'] == 'verificado' and eu(sp, 2)['kast_estado'] == 'indeterminado' and any(e['tabela'] == 'kills_all' and e['motivo'] == 'tabela inválida' for e in se)
+   and len(sn['partidas']) == 2, 'CR 4.1: tabela compacta malformada na partida 2 vira inválida; a partida 1 fica intacta', (eu(sp, 1), eu(sp, 2), se))
+# CR 4.1: tabela sem o campo partida recebe a do arquivo (as notas leem cada partida)
+pa = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1, k=4)
+sp, srd = servido([dict(k=4, deb=dict(placar=pa, nota_rounds=F.notas(pa, (1,), k=4), kills_all=[K(1, 5.0, 'Eu', 'B1', k=4)],
+                                      rounds_deb=[dict(r=1, ganhou=True)]))], 'placar', 'rounds_deb')
+ok(srd and srd[0]['partida'] == 4, 'CR 4.1: rounds_deb sem o campo partida recebe a partida do arquivo', srd)
 
 # ---------------------------------------------------------------- 2. cobertura da tabela de eliminações
 pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=2)
