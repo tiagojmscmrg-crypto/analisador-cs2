@@ -150,6 +150,28 @@ class Cobertura(Base):
                 e = next(e for e in synq.rounds_do_jogador(T2, js, KF.sid(1))[0]['eventos'] if e['tipo'] == 'morte')
                 self.assertEqual(e['troca_estado'], 'nao_houve')   # sem notas legíveis, não há prova de lacuna
 
+    def test_central_placar_com_partida_ilegivel_como_no_servidor(self):
+        from app import synq
+        self.monta([dict(t=20.0, a='R1', v='Eu'), dict(t=21.0, a='A3', v='R1')], dict(Eu=dict(morreu=True), A3=dict(kills=1)))
+        p = os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json')
+        T = json.load(open(p, encoding='utf8'))
+        for x in T['placar']:
+            x['partida'] = 'x'
+        json.dump(T, open(p, 'w', encoding='utf8'))
+        servidor._CACHE_DEB.clear()
+        srv = self.morte('Eu')['troca_fato']['estado']
+        js = synq.jogadores(T, {}, KF.sid(1))
+        e = next(e for e in synq.rounds_do_jogador(T, js, KF.sid(1), 1)[0]['eventos'] if e['tipo'] == 'morte')
+        self.assertEqual((srv, e['troca_estado']), ('houve', 'houve'))
+
+    def test_numero_com_controle_nao_derruba_a_central(self):
+        from app import synq
+        from app.correcoes import numero
+        self.assertIsNone(synq._num('\x1f1'))
+        self.assertIsNone(numero('\x1f1'))
+        self.assertIsNone(numero('٥'))
+        self.assertEqual((numero(' 5 '), numero('1e3'), numero('3.'), numero(5)), (5.0, 1000.0, 3.0, 5.0))
+
     def test_abate_que_nunca_e_troca_continua_sem_troca_com_lacuna(self):
         self.monta([dict(t=20.0, a='Eu', v='A3')], dict(LACUNA, Eu=dict(kills=0), A3=dict(morreu=True)))
         x = next(x for x in servidor._dados('kills_all') if x['a'] == 'Eu')
@@ -211,6 +233,18 @@ class KastConjunto(Base):
         t = time.time()
         self.assertFalse(correcoes._notas_cobertas(notas, ev))
         self.assertLess(time.time() - t, 3.0)
+
+    def test_tabela_de_eliminacoes_vazia_com_notas_e_parcial(self):
+        # as parciais calculadas uma vez no servidor incluem a partida sem eliminações (antes o KAST a dava completa)
+        self.monta([], dict(Eu=dict(morreu=True), R1=dict(kills=1)))
+        self.assertEqual(self.kr()['cobertura'], 'parcial')
+
+    def test_falha_na_cobertura_nao_vira_completa_no_kast(self):
+        from app import correcoes
+        with mock.patch.object(correcoes, '_contexto_notas', side_effect=RuntimeError('x')):
+            cob = correcoes.cobertura_rounds([dict(partida=1, r=1, t=1.0, a='R1', v='Eu')], [dict(partida=1, round=1, nome='Eu')], [dict(partida=1, nome='Eu')])
+        self.assertIn(1, cob['partidas'])
+        self.assertNotIn(1, cob['calculadas'])   # o KAST recalcula as próprias parciais (nunca usa {} como "completa")
 
     def test_limite_da_busca_nunca_afirma_completa(self):
         from app import correcoes

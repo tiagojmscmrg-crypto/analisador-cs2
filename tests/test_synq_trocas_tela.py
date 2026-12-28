@@ -42,7 +42,7 @@ CASOS = [
 ]
 DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida: equipe desconhecida', ['fica fora da base'], False)
 # nota da situação "Morte sem troca" (base, fora da base, por morte) esperada em cada categoria
-NOTA = {'vingada sem par': ['Fora da base: 1 vingada sem par (houve resposta; a troca contada em outra morte)'],
+NOTA = {'vingada sem par': ['Fora da base: 1 vingada sem par (houve resposta; a troca foi contada em outra morte)'],
         'não aplicável': ['Fora da base: 1 não aplicável'], 'não trocada': ['Por morte elegível: 2 de 3 não trocadas.'],
         'colega vivo': ['Por morte elegível: 1 de 3 não trocada.'], 'desconhecida': ['Fora da base: 1 desconhecido']}
 

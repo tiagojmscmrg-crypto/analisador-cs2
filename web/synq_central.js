@@ -214,7 +214,7 @@
   function casoNota(c) {
     const f = c.fora || {}, fora = [];
     if (c.sem_cobertura) fora.push(`${c.sem_cobertura} desconhecido${c.sem_cobertura > 1 ? 's' : ''}`);
-    if (f.vingada_sem_par) fora.push(`${f.vingada_sem_par} vingada${f.vingada_sem_par > 1 ? 's' : ''} sem par (houve resposta; a troca contada em outra morte)`);
+    if (f.vingada_sem_par) fora.push(`${f.vingada_sem_par} vingada${f.vingada_sem_par > 1 ? 's' : ''} sem par (houve resposta; a troca foi contada em outra morte)`);
     if (f.nao_aplicavel) fora.push(`${f.nao_aplicavel} não aplicáve${f.nao_aplicavel > 1 ? 'is' : 'l'}`);
     const pm = c.por_morte;
     if (!fora.length && !pm) return null;

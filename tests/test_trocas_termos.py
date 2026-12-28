@@ -25,10 +25,11 @@ JS = r"""
 const vm=require('vm'),fs=require('fs');const ctx={window:{},console};ctx.dash={data:()=>({status:'ok',data:[]})};ctx.window.dash=ctx.dash;
 vm.runInNewContext(fs.readFileSync(process.argv[1],'utf8'),ctx);const T=ctx.window.csTroca;
 const out=[];const C={vitima:'Você',matador:'Rival',eu:'Você'},O={vitima:'Aliado',matador:'Rival',eu:'Você'};
-for(const est of JSON.parse(process.argv[2]))for(const aut of [null,'colega_vivo','auto_vinganca_postuma','colega_ja_morto','incerta'])for(const ctx_ of [C,O]){
-  const f={estado:est,motivos:['motivo x'],estatistica:'trocada',troca:est==='houve'&&aut?{por:aut==='auto_vinganca_postuma'?ctx_.vitima:'Aliado 2',dt:1.5,autoria:aut,motivos:[]}:null,
-    sem_par:est==='vingada_sem_par'?{por:'Aliado 2'}:null,resposta:est==='incerto'?{por:'Aliado 2',dt:1}:null};
-  const t=T.textos(f,ctx_);out.push({est,aut,eu:ctx_===C,curto:t.curto,longo:t.longo,rot:T.rotulo(f,ctx_),causa:T.textoCausa({troca_estado:est,troca_autoria:aut,sozinho:true})});}
+const S={matador:'Rival',eu:'Você'};
+for(const est of JSON.parse(process.argv[2]))for(const aut of [null,'colega_vivo','auto_vinganca_postuma','colega_ja_morto','incerta'])for(const ctx_ of [C,O,S])for(const dt of [1.5,null]){
+  const f={estado:est,motivos:['motivo x'],estatistica:'trocada',troca:est==='houve'&&aut?{por:aut==='auto_vinganca_postuma'?ctx_.vitima:'Aliado 2',dt,autoria:aut,motivos:[]}:null,
+    sem_par:est==='vingada_sem_par'?{por:'Aliado 2'}:null,resposta:est==='incerto'?{por:'Aliado 2',dt}:null};
+  const t=T.textos(f,ctx_);out.push({est,aut,eu:ctx_===C||ctx_===S&&false,curto:t.curto,longo:t.longo,rot:T.rotulo(f,ctx_),causa:T.textoCausa({troca_estado:est,troca_autoria:aut,sozinho:true})});}
 console.log(JSON.stringify(out));
 """
 
@@ -51,6 +52,9 @@ class Termos(unittest.TestCase):
         out = json.loads(subprocess.run(['node', '-e', JS, os.path.join(RAIZ, 'web', 'js', 'troca.js'), json.dumps(estados)],
                                         capture_output=True, text=True, check=True).stdout)
         self.assertEqual({o['est'] for o in out}, set(estados))
+        for o in out:
+            for ruim in ('depois após', 'o próprio a vítima', 'de a vítima', ' s depois da morte de a', 'eliminou o matador da'):
+                self.assertNotIn(ruim, o['longo'])
         for o in out:
             L, aut, est = o['longo'], o['aut'], o['est']
             with self.subTest(estado=est, autoria=aut, eu=o['eu']):
