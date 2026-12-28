@@ -36,6 +36,7 @@ A qualidade do resultado é `verificado` quando ele não depende de estimativa, 
 - **Sem dados para o cálculo** (partida sem `nota_rounds`, linha sem partida legível, partida sem o contrato de trocas, ou falha no cálculo): `kast` fica None (`kast_estado = sem_dados`), nunca a versão gravada misturada com a recalculada.
 - **Com rounds indeterminados**, o `kast` do placar é o limite inferior e a tela mostra a faixa (`kast_pct`–`kast_pct_max`). No histórico, `kast_rounds` fica None, com a faixa em `kast_rounds_min`/`kast_rounds_max`. As médias entre partidas e jogadores (Evolução, comparação com o histórico e com os outros jogadores, notas) usam só os valores sem rounds indeterminados.
 - **Por round:** o conjunto `kast_rounds` (servido) tem K, A (e a fonte), S, T, resultado, qualidade e motivos de cada jogador-round.
+- **Partida de cada linha:** lida como o contrato de trocas a lê (`int`), para o KAST e o contrato verem as mesmas linhas. Uma partida que o contrato não lê (texto como `'2.0'`, NaN) hoje faz o contrato inteiro falhar na leitura (comportamento anterior à etapa 4); o KAST fica então sem dados em todas as partidas, nunca com o valor gravado.
 - Nenhum arquivo gravado é reescrito.
 
 ## Nos dados reais (15 partidas, 3146 jogador-rounds)

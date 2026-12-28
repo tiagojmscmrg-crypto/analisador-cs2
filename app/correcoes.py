@@ -279,8 +279,12 @@ def contadores_assist_replay(tabelas):
 
 
 def _partida(x):
-    n = numero(x.get('partida', 0))
-    return int(n) if n is not None and math.isfinite(n) and n.is_integer() else None
+    """Partida da linha como o contrato de trocas a agrupa (int, como _por_round e ids.elenco), ou None se ele não a lê:
+    o KAST e o contrato veem as mesmas linhas em cada partida."""
+    try:
+        return int(x.get('partida', 0))
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def corrige_kast(kills, nota_rounds, placar, assist_replay=None):

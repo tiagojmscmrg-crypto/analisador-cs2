@@ -249,9 +249,19 @@ pl6 = [dict(p) for p in PLI] + [dict({c: v for c, v in PLI[1].items() if not c.s
 corrige_troca(ki, pl6[:4])
 corrige_kast(ki, [dict(partida=1, round=r, steamid=p['steamid'], nome=p['nome'], detalhe='+3 assistência') for r in (1, 2) for p in PLI], pl6)
 ok(pl6[4]['kast'] is None and pl6[4]['kast_estado'] == 'sem_dados' and pl6[4]['kast_gravado'] == 0,
-   'CR2 2. linha do placar com partida ilegível: sem KAST, gravado preservado', pl6[4])
+   'CR2 2. jogador do placar sem nota no cálculo: sem KAST, gravado preservado', pl6[4])
 it = next(i for p in notas.calcula([dict(partida=1, rounds=2)], lambda n: pl6 if n == 'placar' else [])[0]['pilares'] for i in p['itens'] if i['k'] == 'kast')
 ok(it['ref'] == 100.0, 'CR2 2. notas: a média dos outros usa só o KAST da versão 2', it)
+# CR 3 da etapa 4 — o KAST lê a partida como o contrato de trocas: a mesma linha não entra no T e fica fora do K/S
+pl7 = [{c: v for c, v in p.items() if not c.startswith('kast')} for p in PLI]
+k7 = [K(1, 10.0, 'Caio', 'Eu'), dict(K(1, 12.0, 'Bia', 'Caio'), partida=1.5)]
+corrige_troca(k7, pl7)
+L7 = {x['nome']: x for x in corrige_kast(k7, [dict(partida=1, round=1, steamid=p['steamid'], nome=p['nome'], detalhe='') for p in pl7], pl7)}
+ok(k7[0]['troca_verificavel'] == 'trocada' and L7['Eu']['T'] is True and L7['Caio']['S'] is False and L7['Bia']['K'] is True,
+   'CR3. linha que o contrato agrupa na partida (1.5 → 1) também entra no K/S: a mesma morte vale para T e S', {n: (x['K'], x['S'], x['T']) for n, x in L7.items()})
+pl8 = [dict(p) for p in PL] + [dict(PL[0], nome='Z', steamid='76561190000000098', partida='x')]
+corrige_kast([], [], pl8)
+ok(pl8[-1]['kast'] is None and pl8[-1]['kast_estado'] == 'sem_dados', 'CR3. placar com partida que o contrato não lê: sem KAST', pl8[-1])
 with tempfile.TemporaryDirectory() as pasta:
     os.makedirs(os.path.join(pasta, 'rp'))
     json.dump(dict(placar=[dict(p, partida='1.0') for p in PL], kills_all=[dict(x, partida='1.0') for x in ks], nota_rounds=ns),
