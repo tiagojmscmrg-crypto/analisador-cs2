@@ -81,6 +81,10 @@ ok(est([M(10, 'B', 'A1', 'b', 'a'), M(11, 'B', 'X', 'b', None), M(12, 'A2', 'B',
 ok(est([M(10, 'B', 'A1', 'b', 'a'), M(11, '', 'A3', None, 'a'), M(12, 'A2', 'B', 'a', 'b')])[0::2] == ('indeterminado', ['matador ausente']),
    'morte de colega por matador ausente perto da troca: indeterminado')
 ok(est([M(10, 'B', 'A1', 'b', 'a'), M(11, 'C', 'A3', 'b', 'a'), M(12, 'A2', 'B', 'a', 'b')])[0] == 'trocada', 'outra morte por outro adversário não disputa')
+ok(est([M(9, 'B', 'X', 'b', None), M(10, 'B', 'A1', 'b', 'a'), M(12, 'A2', 'B', 'a', 'b')], 1)[0] == 'trocada',
+   'vítima desconhecida ANTES da morte não disputa o par (a mais recente leva)')
+ok(est([M(10, 'B', 'A1', 'b', 'a'), M(10, 'B', 'X', 'b', None), M(12, 'A2', 'B', 'a', 'b')])[0] == 'indeterminado',
+   'vítima desconhecida no mesmo tempo disputa o par')
 # 8. morte duplicada (fonte inconsistente)
 ok(est([M(10, 'B', 'A1', 'b', 'a'), M(11, 'A2', 'B', 'a', 'b'), M(13, 'A3', 'B', 'a', 'b')])[0::2] == ('indeterminado', ['morte duplicada']),
    'assassino morre duas vezes: indeterminado')

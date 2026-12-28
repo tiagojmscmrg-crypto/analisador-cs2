@@ -364,7 +364,8 @@ def verificavel(cl, janela=JANELA_PADRAO):
             if (est in ('trocada', 'vingada_sem_par') or v_est in ('trocada', 'vingada_sem_par')) and t_troca is not None:
                 pode_k = x.get('a') == K or _vazia(x.get('a')) or (x.get('ambigua') and x.get('a') != d['v'])
                 pode_time = x.get('tv') is None or _vazia(x.get('tv')) or x.get('tv') == tv or x.get('ambigua')
-                if pode_k and pode_time and x.get('v') != d['v'] and (inval or 0 <= t_troca - tx[o] <= jan):
+                # só uma morte igual ou mais recente que esta poderia levar o par (vai para a mais recente)
+                if pode_k and pode_time and x.get('v') != d['v'] and (inval or (tx[o] >= td and 0 <= t_troca - tx[o] <= jan)):
                     mot.add(razao)
         out.append(dict(estado='indeterminado' if mot else v_est, estatistico=est, motivos=sorted(mot)))
     return out
