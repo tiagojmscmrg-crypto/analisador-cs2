@@ -123,7 +123,9 @@ def fato_abate(x, por_id):
     round) fica separada da IDENTIFICAÇÃO da morte vingada e da autoria: um abate comprovadamente troca mesmo quando a
     fonte não permite dizer qual morte ele vingou (duas mortes no mesmo instante) — `identificada` False, sem escolher
     uma das vítimas. Com lacuna no round, a morte vingada e a autoria também deixam de ser identificáveis."""
-    tk = trocas.troca_kill_na_cobertura(x.get('troca_kill_verificavel'), x.get('cobertura_round'))
+    # abate que nunca pode ser trade kill (team kill, suicídio, mundo, pós-round, repetido, ilegível) não muda com a lacuna
+    fixo = x.get('troca_verificavel') in ('nao_aplicavel', 'fora_do_round', 'duplicada', 'invalida')
+    tk = x.get('troca_kill_verificavel') if fixo else trocas.troca_kill_na_cobertura(x.get('troca_kill_verificavel'), x.get('cobertura_round'))
     est = 'houve' if tk == 'comprovada' else ('incerto' if tk == 'indeterminada' else 'nao_houve')
     base = dict(estado=est, identificada=False, morte=None, vitima=None, t_morte=None, dt=None, autoria=None,
                 estatistica=bool(x.get('troca')), motivos=[])
@@ -374,8 +376,8 @@ def corrige_momentos(momentos, kills, placar):
             if col0 != v:
                 tx = tx.replace(f'Quando o {col0} morreu', f'Quando o {v} morreu')
             if vf['autoria'] in ('colega_ja_morto', 'auto_vinganca_postuma'):
-                tx += (' Você já tinha sido eliminado: é troca póstuma da própria vítima; conta como troca no placar, mas não foi apoio de colega.'
-                       if vf['autoria'] == 'auto_vinganca_postuma' else ' Você já tinha sido eliminado: é troca póstuma; conta como troca no placar, mas não foi apoio de colega vivo.')
+                tx += (' Você já tinha morrido: é troca póstuma da própria vítima; conta como troca no placar, mas não foi apoio de colega.'
+                       if vf['autoria'] == 'auto_vinganca_postuma' else ' Você já tinha morrido: é troca póstuma; conta como troca no placar, mas não foi apoio de colega vivo.')
             elif vf['autoria'] == 'incerta':
                 tx += ' Não dá para afirmar se você ainda estava vivo nesse instante.'
             m.update(cat='troca', titulo=tit, rotulo=tit, texto=tx, troca_estado='houve', troca_autoria=vf['autoria'])
@@ -390,8 +392,8 @@ def corrige_momentos(momentos, kills, placar):
 
 
 _SOZINHO = {'colega_vivo': 'sua morte foi trocada por colega vivo',
-            'auto_vinganca_postuma': 'troca póstuma sua: você mesmo eliminou quem te matou, já morto (não foi apoio de colega)',
-            'colega_ja_morto': 'troca póstuma de colega já eliminado (não foi apoio de colega vivo)',
+            'auto_vinganca_postuma': 'troca póstuma sua: você mesmo eliminou quem te matou depois de morrer (não foi apoio de colega)',
+            'colega_ja_morto': 'troca póstuma de colega que já tinha morrido (não foi apoio de colega vivo)',
             'incerta': 'sua morte foi trocada; autoria incerta'}
 
 
@@ -418,18 +420,18 @@ def _sozinho(m, I, eu):
     m.update(tipo='neutro', titulo=tit, rotulo=tit, texto=tx, troca_estado=e, troca_autoria=tr['autoria'] if tr else None)
 
 
-def prepara(kills, placar, nota_rounds, cobertura=None):
+def prepara(kills, placar, nota_rounds, cobertura=None, cob_rounds=None):
     """kills_all já corrigido (correcoes.corrige_troca) → cobertura do round em cada linha (correcoes.cobertura_rounds,
     a mesma do KAST) e o fato de troca da morte e do abate. É a entrada única para todo consumidor: servidor (Debrief,
     causas de morte, Coach, Replay), Central e, na migração tática, o IGL."""
     from .correcoes import anota_cobertura, cobertura_rounds
-    anota_cobertura(kills, cobertura_rounds(kills, nota_rounds, placar, cobertura))
+    anota_cobertura(kills, cob_rounds if cob_rounds is not None else cobertura_rounds(kills, nota_rounds, placar, cobertura))
     return anota(kills)
 
 
-def corrige_telas(tudo, cobertura=None):
+def corrige_telas(tudo, cobertura=None, cob_rounds=None):
     """Aplica todas as correções acima sobre as tabelas do Debrief já carregadas (servidor._deb)."""
-    prepara(tudo['kills_all'], tudo['placar'], tudo.get('nota_rounds') or [], cobertura)
+    prepara(tudo['kills_all'], tudo['placar'], tudo.get('nota_rounds') or [], cobertura, cob_rounds)
     corrige_lances(tudo['lances'], tudo['kills_all'], tudo['placar'])
     corrige_rounds(tudo['rounds_deb'], tudo['lances'])
     corrige_decisoes(tudo['decisoes'], tudo['lances'])

@@ -55,6 +55,18 @@ def _ate(delta, limite):
     return delta <= limite or isclose(delta, limite, rel_tol=0.0, abs_tol=1e-9)
 
 
+def _linhas(T):
+    """Linhas de uma tabela opcional, sem nunca lançar: tabela compacta {c, v} com v que não é lista vale vazia, e
+    linha que não é registro fica de fora (a leitura do servidor, servidor._deb)."""
+    try:
+        if isinstance(T, dict) and isinstance(T.get('c'), list):
+            vv = T.get('v')
+            return [dict(zip(T['c'], v)) for v in vv if isinstance(v, list)] if isinstance(vv, list) else []
+        return [x for x in T if isinstance(x, dict)] if isinstance(T, list) else []
+    except Exception:
+        return []
+
+
 def _tab(T):
     if isinstance(T, dict) and 'c' in T:
         return [dict(zip(T['c'], v)) for v in T['v']]
@@ -384,18 +396,28 @@ def _canonico(T, k=None):
     é o mesmo k:r:o servido, inclusive em partidas antigas sem o campo."""
     rows = _tab(T.get('kills_all'))
     k0 = k if k is not None else 0
-    ks = []
+    ks, parcial = [], None
     for x in rows:
+        if not isinstance(x, dict):
+            parcial = parcial or 'linha que não é registro'
+            continue
         r = rodada(x)
-        if r is None:
+        if r is None:   # não pertence a round nenhum: a partida fica com cobertura parcial, como no servidor
+            parcial = parcial or 'eliminação sem round legível'
             continue
         p = x.get('partida')
-        ks.append(dict(x, partida=k0 if p in (None, '') else p))   # round e tempo crus: o contrato os lê
+        if p in (None, '') or _ids.inteiro(p) is None:
+            p = k0   # ausente ou ilegível: vale a partida do arquivo (servidor._normaliza_partida)
+        elif _ids.inteiro(p) != k0 and k is not None:
+            parcial = parcial or 'linha de outra partida no arquivo'   # fica de fora, como no servidor
+            continue
+        ks.append(dict(x, partida=p))   # round e tempo crus: o contrato os lê
     pl = [dict(p, partida=k0 if p.get('partida') in (None, '') else p.get('partida')) for p in _tab(T.get('placar'))]
     corrige_troca(ks, pl, JANELA_ESTATISTICA)
     # cobertura do round pelas notas (a mesma regra do KAST e do servidor): lacuna comprovada tira a certeza da troca
-    notas = [dict(n, partida=k0 if n.get('partida') in (None, '') else n.get('partida')) for n in _tab(T.get('nota_rounds')) if isinstance(n, dict)]
-    _ft.prepara(ks, pl, notas)
+    notas = [dict(n, partida=k0 if n.get('partida') in (None, '') else n.get('partida')) for n in _linhas(T.get('nota_rounds'))]
+    cob = {_ids.inteiro(k0) if _ids.inteiro(k0) is not None else 0: dict(kills='ok', parcial=parcial)}
+    _ft.prepara(ks, pl, notas, cob)
     return ks
 
 
