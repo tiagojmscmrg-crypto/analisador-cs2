@@ -640,9 +640,9 @@
     // por mapa
     const pm = new Map();
     for (const r of todas) {
-      const o = pm.get(r.mapa) || { mapa: r.mapa, n: 0, v: 0, k: 0, d: 0, dano: 0, rounds: 0, hs: 0, kast: 0 };
+      const o = pm.get(r.mapa) || { mapa: r.mapa, n: 0, v: 0, k: 0, d: 0, dano: 0, rounds: 0, hs: 0, kast: 0, kr: 0 };
       o.n++; o.v += r.resultado === 'Vitória' ? 1 : 0; o.k += +r.kills || 0; o.d += +r.deaths || 0; o.dano += +r.dano || 0; o.rounds += +r.rounds || 0;
-      o.hs += +r.hs || 0; o.kast += +r.kast_rounds || 0; pm.set(r.mapa, o);
+      o.hs += +r.hs || 0; if (num(r.kast_rounds) != null) { o.kast += +r.kast_rounds; o.kr += +r.rounds || 0; } pm.set(r.mapa, o);
     }
     const tb = el('table', 'ev-tab'); const th = el('tr');
     ['Mapa', 'Partidas', 'Vitórias', 'K/D', 'ADR', 'HS %', 'KAST %'].forEach((t, i) => th.append(el('th', i ? null : 'l', t)));
@@ -651,7 +651,7 @@
     for (const o of [...pm.values()].sort((a, b) => b.n - a.n)) {
       const tr = el('tr');
       [o.mapa, o.n, `${o.v} (${Math.round((100 * o.v) / o.n)}%)`, fmt(o.k / Math.max(1, o.d), 2), fmt(o.dano / Math.max(1, o.rounds), 1),
-        `${Math.round((100 * o.hs) / Math.max(1, o.k))}%`, o.kast ? `${Math.round((100 * o.kast) / Math.max(1, o.rounds))}%` : '—']
+        `${Math.round((100 * o.hs) / Math.max(1, o.k))}%`, o.kr ? `${Math.round((100 * o.kast) / o.kr)}%` : '—']
         .forEach((v, i) => tr.append(el('td', i ? null : 'l', String(v))));
       body.append(tr);
     }

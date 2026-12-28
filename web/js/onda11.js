@@ -617,7 +617,7 @@
   const PLC = { leitura: 'geral', sel: null, ord: { k: 'kills', desc: true } };
   const LEIT = {
     geral: [['kills', 'K', 'Eliminações válidas (sem suicídio nem fogo amigo).', 'k'], ['assists', 'A', 'Assistências registradas pelo jogo.'], ['deaths', 'D', 'Mortes (inclui suicídio e fogo amigo).', 'd'],
-      ['adr', 'ADR', 'Dano por round: dano causado ÷ rounds jogados.'], ['kast_pct', 'KAST', 'Rounds com kill, assistência, sobrevivência ou morte trocada ÷ rounds.'],
+      ['adr', 'ADR', 'Dano por round: dano causado ÷ rounds jogados.'], ['kast_pct', 'KAST', 'Rounds com kill, assistência, sobrevivência ou morte trocada ÷ rounds. Eventos depois do fim do round não contam; "est." = depende de assistência estimada pelo contador do placar; faixa = há rounds indeterminados.'],
       ['abert', 'Aberturas', 'Primeira eliminação válida do round: vencidas–perdidas.', 'ab'], ['trade_k', 'Trocou', 'Kills que vingaram um colega em até 5 s.', 'tr'], ['trocado', 'Foi trocado', 'Mortes suas vingadas por um colega em até 5 s.', 'td'],
       ['k2', '2K', 'Rounds com exatamente 2 eliminações.', 'k2'], ['k3', '3K+', 'Rounds com 3 ou mais eliminações.', 'k3'], ['clutch_v', 'Clutches', 'Vencidos / vezes em que ficou como último vivo.']],
     mira: [['hs_pct', 'HS%', 'Eliminações com headshot ÷ eliminações válidas.', 'hs'], ['rajadas', 'Rajadas', 'Amostra das colunas de mira: a 1ª bala de cada rajada (pausa de mais de 0,4 s entre tiros), sem escopetas. Não exige inimigo visível.'],
@@ -646,7 +646,7 @@
     top.append(seg); box.append(top);
     const cols = LEIT[PLC.leitura];
     const val = (r, c) => (c === 'abert' ? +r.abert_k - +r.abert_d : c === 'clutch_v' ? +r.clutch_v : num(r[c]));
-    const fmt = (r, c) => (c === 'abert' ? `${r.abert_k}–${r.abert_d}` : c === 'clutch_v' ? `${r.clutch_v}/${r.clutch_t}` : c === 'k3' ? String(+r.k3 + +r.k4 + +r.k5) : /pct$/.test(c) ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 0) + '%') : c === 'adr' ? n1(+r[c], 1) : c === 'mira_graus' ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 1)) : (r[c] === '' || r[c] == null ? '—' : String(r[c])));
+    const fmt = (r, c) => (c === 'kast_pct' && r[c] != null && r[c] !== '' ? (r.kast_estado === 'indeterminado' && r.kast_pct_max != null && +r.kast_pct_max !== +r[c] ? `${n1(+r[c], 0)}–${n1(+r.kast_pct_max, 0)}%` : n1(+r[c], 0) + '%' + (r.kast_estado === 'estimado' ? ' (est.)' : '')) : c === 'abert' ? `${r.abert_k}–${r.abert_d}` : c === 'clutch_v' ? `${r.clutch_v}/${r.clutch_t}` : c === 'k3' ? String(+r.k3 + +r.k4 + +r.k5) : /pct$/.test(c) ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 0) + '%') : c === 'adr' ? n1(+r[c], 1) : c === 'mira_graus' ? (r[c] === '' || r[c] == null ? '—' : n1(+r[c], 1)) : (r[c] === '' || r[c] == null ? '—' : String(r[c])));
     const def = el('div', 'lc11-def', 'Clique em ⓘ para ver a definição de uma coluna.');
     for (const [time, rot] of [['meu', 'Seu time'], ['adv', 'Time adversário']]) {
       const rs = rows.filter((r) => (time === 'meu' ? r.time === 'meu' : r.time !== 'meu'))

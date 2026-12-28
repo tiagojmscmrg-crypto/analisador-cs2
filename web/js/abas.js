@@ -81,6 +81,9 @@ function abTabela(el, titulo, rows, cols, ordem) {
   pintar();
 }
 
+// KAST v2 (estat.kast): estimado e indeterminado aparecem como tais, nunca como valor verificado
+const abKast = (v, r) => (v == null || v === '' ? '—' : r.kast_estado === 'indeterminado' && r.kast_pct_max != null && +r.kast_pct_max !== +v ? `${v}–${r.kast_pct_max}%`
+  : `${v}%` + (r.kast_estado === 'estimado' ? ' (est.)' : ''));
 const abNome = { k: 'nome', t: 'Jogador', l: true, v: (r) => r.nome, f: (v, r) => (abBool(r.eu) ? `${v} (você)` : v) };
 
 dash.draw('ab-placar', (el) => {
@@ -93,7 +96,7 @@ dash.draw('ab-placar', (el) => {
     { k: 'deaths', t: 'D', v: (r) => r.deaths, melhor: 'menor' },
     { k: 'kd', t: 'K/D', v: (r) => r.kd, f: (v) => abNum(v, 2), melhor: 'maior', cor: (v) => (+v >= 1 ? 'good' : 'bad') },
     { k: 'adr', t: 'ADR', v: (r) => r.adr, f: (v) => abNum(v, 0), melhor: 'maior', dica: 'Dano médio por round' },
-    { k: 'kast_pct', t: 'KAST', v: (r) => r.kast_pct, f: (v) => v + '%', melhor: 'maior', dica: 'Rounds com kill, assistência, sobrevivência ou morte trocada' },
+    { k: 'kast_pct', t: 'KAST', v: (r) => r.kast_pct, f: abKast, melhor: 'maior', dica: 'Rounds com kill, assistência, sobrevivência ou morte trocada (eventos pós-round fora; "est." = assistência estimada; faixa = rounds indeterminados)' },
     { k: 'hs_pct', t: 'HS%', v: (r) => r.hs_pct, f: (v) => v + '%', melhor: 'maior', dica: 'Kills com headshot' },
     { k: 'k2', t: '2K', v: (r) => r.k2, melhor: 'maior' }, { k: 'k3', t: '3K', v: (r) => r.k3, melhor: 'maior' },
     { k: 'k4', t: '4K', v: (r) => r.k4, melhor: 'maior' }, { k: 'k5', t: '5K', v: (r) => r.k5, melhor: 'maior' },

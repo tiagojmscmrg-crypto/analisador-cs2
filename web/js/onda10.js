@@ -72,11 +72,12 @@
     const minha = P.find((p) => +p.partida === +k); if (!minha) return null;
     const outras = P.filter((p) => +p.partida !== +k);
     const s = (rows, c) => rows.reduce((a, r) => a + (+r[c] || 0), 0);
-    const taxa = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: 100 * s(rows, 'kast_rounds') / s(rows, 'rounds'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
+    const comK = (rows, c) => rows.filter((r) => r[c] != null && r[c] !== '');   // KAST: só as partidas com o valor (mesma versão)
+    const taxa = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: 100 * s(comK(rows, 'kast_rounds'), 'kast_rounds') / s(comK(rows, 'kast_rounds'), 'rounds'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
       abert: 100 * s(rows, 'entry_k') / Math.max(1, s(rows, 'entry_k') + s(rows, 'entry_d')), abertN: s(rows, 'entry_k') + s(rows, 'entry_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
     const eu = taxa([minha]), hist = taxa(outras);
     const jog = PL.filter((r) => +r.partida === +k && !bool(r.eu));
-    const tj = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: 100 * s(rows, 'kast') / s(rows, 'rounds'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
+    const tj = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: 100 * s(comK(rows, 'kast'), 'kast') / s(comK(rows, 'kast'), 'rounds'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
       abert: 100 * s(rows, 'abert_k') / Math.max(1, s(rows, 'abert_k') + s(rows, 'abert_d')), abertN: s(rows, 'abert_k') + s(rows, 'abert_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
     return { eu, hist, outros: tj(jog), nHist: outras.length, nJog: jog.length, rounds: +minha.rounds, abertEu: eu.abertN };
   }
