@@ -406,7 +406,7 @@ ESTADO_CENTRAL = {'trocada': 'houve', 'vingada_sem_par': 'vingada_sem_par', 'nao
 
 def _estatistica(x):
     """Marca estatística histórica da morte (placar, totais, P1), preservada por compatibilidade: não prova a ordem."""
-    if _bool(x.get('valida')) is False or x.get('troca_verificavel') in ('fora_do_round', 'duplicada'):
+    if fora_do_round(x) or x.get('troca_verificavel') in ('fora_do_round', 'duplicada', 'invalida'):
         return None
     return 'trocada' if x.get('trocado') else ('vingada_sem_par' if x.get('vingada_sem_par') else 'nao_trocada')
 

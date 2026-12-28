@@ -79,6 +79,15 @@ class Categorias(unittest.TestCase):
         e = self.morte(self.central())
         self.assertEqual((e['troca_estado'], e['troca_motivos']), ('incerto', ['vítima ausente']))
 
+    def test_valida_e_pos_round_como_numero_ou_texto(self):
+        # CR 3.2: valida 0/'0' e pos_round 1/'1' têm a mesma leitura lógica do resto do aplicativo (synq._bool, IGL)
+        for extra in (dict(valida=0), dict(valida='0'), dict(valida=True, pos_round=1), dict(valida=True, pos_round='1')):
+            with self.subTest(**{k: repr(v) for k, v in extra.items()}):
+                self.setUp()
+                self.kills_ext(dict(r=4, t=10.0, a='Rival 1', v='Você', **extra), dict(r=4, t=12.0, a='Você', v='Rival 2', **extra))
+                rd = next(a for a in self.central()['rounds'] if a['r'] == 4)
+                self.assertEqual((rd['morreu'], rd['abates'], rd['eventos']), (False, 0, []))
+
     def test_evento_pos_round_fora_dos_indicadores(self):
         for extra in (dict(valida=True), dict()):
             with self.subTest(**{'valida': extra.get('valida', 'ausente')}):

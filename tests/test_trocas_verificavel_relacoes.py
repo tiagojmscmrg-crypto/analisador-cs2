@@ -110,6 +110,15 @@ ok([x['troca_verificavel'] for x in kl[:4]] == ['trocada', 'nao_trocada', 'nao_t
    and kl[1]['troca_kill_verificavel'] == 'comprovada' and kl[3]['troca_kill_verificavel'] is None
    and all(x['troca_verificavel'] == 'indeterminado' for x in kl[4:]),
    'CR 2. quatro matadores ausentes longe: eventos limpos continuam comprovados', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kl])
+# CR 3.2 — 4. valores lógicos da fonte: valida 0/'0'/'não' e pos_round 1/'1'/'sim'
+from app.correcoes import fora_do_round, logico  # noqa: E402
+ok([logico(v) for v in (True, False, 1, 0, '1', '0', 'sim', 'não', 'True', 'false', None, 'x', 2)] == [True, False, True, False, True, False, True, False, True, False, None, None, None]
+   and fora_do_round(dict(valida=0)) and fora_do_round(dict(valida='0')) and fora_do_round(dict(pos_round=1)) and fora_do_round(dict(pos_round='sim'))
+   and not fora_do_round(dict(valida=1)) and not fora_do_round(dict()), 'CR 4. leitura lógica única de valida e pos_round')
+kp = [K(10.0, 'B', 'A1'), dict(K(12.0, 'A2', 'B'), pos_round=1)]
+corrige_troca(kp, PL)
+ok(kp[1]['troca_verificavel'] == 'fora_do_round' and kp[0]['trocado'] is False and kp[0]['troca_verificavel'] == 'nao_trocada',
+   'CR 4. pos_round=1: abate depois do encerramento não gera troca (nem estatística: decisão de produto)')
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 

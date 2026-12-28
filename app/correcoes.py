@@ -60,12 +60,28 @@ def identidade(v):
     return ids.norm(v)
 
 
+_VERDADE = frozenset({'true', '1', 'sim', 's', 'yes', 'y'})
+_FALSO = frozenset({'false', '0', 'nao', 'não', 'n', 'no'})
+
+
+def logico(v):
+    """Valor lógico da fonte: True/False, 1/0 (inclusive em texto), 'true'/'false', 'sim'/'não'; None se outro. É o
+    conjunto aceito pelos demais leitores do aplicativo (synq._bool, igl.rounds._b)."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return True if v == 1 else (False if v == 0 else None)
+    if isinstance(v, str):
+        t = v.strip().lower()
+        return True if t in _VERDADE else (False if t in _FALSO else None)
+    return None
+
+
 def fora_do_round(x):
     """Evento excluído do pareamento e dos indicadores de round: inválido (valida falso) ou depois do fim do round
     (pos_round verdadeiro, com valida verdadeiro ou ausente). Um abate comprovadamente posterior ao encerramento não
     gera troca, mesmo dentro da janela."""
-    return (x.get('valida') is False or str(x.get('valida')).strip().lower() == 'false'
-            or x.get('pos_round') is True or str(x.get('pos_round')).strip().lower() == 'true')
+    return logico(x.get('valida')) is False or logico(x.get('pos_round')) is True
 
 
 def _contexto(el, placar, k):
