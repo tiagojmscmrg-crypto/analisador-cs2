@@ -131,10 +131,10 @@
     const pct = (a, b) => (b ? Math.round(100 * a / b) : null);
     const cat = item.cat;
     if (cat === 'sozinho') {
-      const ms = MC.data.filter(ate), n = ms.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;
-      const esta = MC.data.filter((m) => String(m.partida) === String(k)); const ne = esta.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;
+      const ms = MC.data.filter((m) => ate(m) && (window.csTroca ? window.csTroca.conhecida(m) : true)), n = ms.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;
+      const esta = MC.data.filter((m) => String(m.partida) === String(k) && (window.csTroca ? window.csTroca.conhecida(m) : true)); const ne = esta.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;
       return { cat: 'sozinho', texto: 'Nas próximas 5 partidas, acompanhar quantas das suas mortes aconteceram com o colega vivo mais perto a mais de 15 m e sem troca.',
-        def: 'mortes longe do time e sem troca ÷ suas mortes', base: pct(n, ms.length), num: n, den: ms.length, nesta: `${ne} de ${esta.length} nesta partida`, menor: true };
+        def: 'mortes longe do time e sem troca ÷ suas mortes com a troca conhecida (vingada sem par, desconhecida e não se aplica ficam fora)', base: pct(n, ms.length), num: n, den: ms.length, nesta: `${ne} de ${esta.length} nesta partida`, menor: true };
     }
     if (cat === 'abertura') {
       const ps = P.data.filter(ate); const kk = ps.reduce((s, p) => s + +p.entry_k, 0), dd = ps.reduce((s, p) => s + +p.entry_d, 0);

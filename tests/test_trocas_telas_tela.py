@@ -20,19 +20,19 @@ import trocas_telas_fixture as F  # noqa: E402
 from test_academy_tela import porta_livre, sobe  # noqa: E402
 
 # trechos obrigatórios e proibidos do painel do lance, por round
-PAINEL = {**{i: (['Troca confirmada: você eliminou Rival 1', f'{dt:.1f}'.replace('.', ',') + ' s depois', 'colega de Aliado 2, vivo'], ['póstuma'])
+PAINEL = {**{i: (['Trocada por colega vivo: você eliminou Rival 1', f'{dt:.1f}'.replace('.', ',') + ' s depois da morte de Aliado 2', 'foi apoio de colega'], ['póstuma'])
              for i, dt in zip(range(1, 8), F.DTS_P1)},
-          8: (['Troca póstuma: você mesmo eliminou Rival 1', 'não foi apoio de um colega'], ['Troca confirmada', 'colega vivo', 'vivo, até 5 s']),
-          9: (['Troca póstuma: o próprio Aliado 3 eliminou Rival 2', 'não foi apoio de um colega'], ['Troca confirmada', 'vivo, até 5 s']),
-          10: (['Vingada sem par: Aliado 2 eliminou Rival 1', 'contada para outra morte'], ['Sem troca', 'Troca confirmada']),
-          11: (['Sem troca: ninguém do seu time eliminou Rival 1'], ['Troca confirmada']),
-          12: (['Troca desconhecida'], ['Sem troca', 'Troca confirmada']),
-          13: (['Troca póstuma de colega: Aliado 2, já eliminado antes', 'não foi apoio de um colega vivo'], ['Troca confirmada']),
-          14: (['Troca não se aplica: eliminação por um colega (team kill)'], ['Sem troca', 'Troca confirmada']),
-          15: (['Troca confirmada: Aliado 3 eliminou Rival 2', 'seu colega, vivo'], ['póstuma']),
-          16: (['Troca confirmada: você eliminou Rival 1', 'colega de Aliado 3'], []),
-          17: (['Sem troca: ninguém do time de Aliado 2 eliminou Rival 1'], ['Troca confirmada']),
-          18: (['Troca confirmada: você eliminou Rival 1', '1,0 s depois'], [])}
+          8: (['Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 'não foi apoio de colega'], ['Trocada por colega vivo', 'e foi apoio']),
+          9: (['Troca póstuma da própria vítima: o próprio Aliado 3 eliminou Rival 2', 'não foi apoio de colega'], ['Trocada por colega vivo', 'e foi apoio']),
+          10: (['Vingada sem par: Aliado 2 eliminou Rival 1', 'deu a outra morte', 'não é falta de apoio'], ['Sem troca', 'Trocada por']),
+          11: (['Sem troca: ninguém do seu time eliminou Rival 1'], ['Trocada']),
+          12: (['Troca desconhecida', 'Não é um erro seu'], ['Sem troca', 'Trocada por']),
+          13: (['Troca póstuma de colega: Aliado 2, que já tinha sido eliminado', 'não foi apoio de colega vivo'], ['Trocada por colega vivo']),
+          14: (['Troca não se aplica: eliminação por um colega (team kill)'], ['Sem troca', 'Trocada']),
+          15: (['Trocada por colega vivo: Aliado 3 eliminou Rival 2', 'depois da sua morte'], ['póstuma']),
+          16: (['Trocada por colega vivo: você eliminou Rival 1', 'da morte de Aliado 3'], []),
+          17: (['Sem troca: ninguém do time de Aliado 2 eliminou Rival 1'], ['Trocada']),
+          18: (['Trocada por colega vivo: você eliminou Rival 1', '1,0 s depois'], [])}
 
 
 def morte(r):
@@ -99,7 +99,7 @@ def main():
                     for tr in nao:
                         if tr in x['txt']:
                             falhas.append(f'R{r}: painel com {tr!r}: {x["txt"]!r}')
-                    if 'critério do programa' in x['txt']:
+                    if 'critério do programa' in x['txt'] or 'Troca confirmada' in x['txt']:
                         falhas.append(f'R{r}: texto da regra JS antiga')
                 # Coach do Replay (partida inteira): momentos de troca pelo servidor
                 pg.evaluate("()=>{rpIrPara(16, 22.0, 1, true)}")
@@ -131,8 +131,8 @@ def main():
                     pg.wait_for_timeout(250)
                     deb[r] = pg.evaluate("(id)=>{const c=[...document.querySelectorAll('.lc-card')].find(x=>x.dataset.id===id); if(!c) return null; return [...c.querySelectorAll('.lc-l')].map(x=>x.textContent).find(t=>t.includes('Troca:'))||''}", lid)
                 vistos['debrief'] = deb
-                DEB = {8: 'Troca póstuma: você mesmo eliminou Rival 1', 10: 'Vingada sem par', 11: 'Sem troca: ninguém do seu time', 12: 'Troca desconhecida',
-                       13: 'Troca póstuma de colega: Aliado 2', 15: 'Troca confirmada: Aliado 3 eliminou Rival 2'}
+                DEB = {8: 'Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 10: 'Vingada sem par', 11: 'Sem troca: ninguém do seu time', 12: 'Troca desconhecida',
+                       13: 'Troca póstuma de colega: Aliado 2', 15: 'Trocada por colega vivo: Aliado 3 eliminou Rival 2'}
                 for r, tr in DEB.items():
                     if not deb.get(r) or tr not in deb[r]:
                         falhas.append(f'Debrief R{r}: {deb.get(r)!r} sem {tr!r}')
@@ -142,8 +142,8 @@ def main():
                 chips = pg.evaluate("()=>[...document.querySelectorAll('[data-draw=\"mi-mortes\"] .mi-m')].map(m=>({h:m.querySelector('.mi-mh').textContent}))")
                 vistos['mira'] = chips
                 lin = {int(re.match(r'Round (\d+)', c['h']).group(1)): c['h'] for c in chips if re.match(r'Round (\d+)', c['h'])}
-                MIRA = {8: 'troca póstuma (da própria vítima)', 10: 'vingada sem par', 11: 'sozinho, sem troca', 12: 'troca desconhecida',
-                        13: 'troca póstuma de colega', 14: 'troca não se aplica', 15: 'foi trocado'}
+                MIRA = {8: 'troca póstuma sua', 10: 'vingada sem par', 11: 'sozinho, sem troca', 12: 'troca desconhecida',
+                        13: 'troca póstuma de colega', 14: 'troca não se aplica', 15: 'trocada por colega vivo'}
                 for r, tr in MIRA.items():
                     if tr not in lin.get(r, ''):
                         falhas.append(f'Mira R{r}: {lin.get(r)!r} sem {tr!r}')

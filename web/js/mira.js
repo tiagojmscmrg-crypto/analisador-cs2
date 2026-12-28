@@ -114,8 +114,9 @@
       lista.append(r);
     }
     box.append(lista);
-    const soz = todas.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;   // só falta de troca comprovada
-    box.append(el('p', 'note', `${todas.length} mortes suas nas 15 partidas. Em ${soz} delas (${Math.round(100 * soz / todas.length)}%) nenhum colega estava a até 15 m no mesmo andar (partidas ainda não reanalisadas: distância no plano) e ninguém trocou. A causa é a primeira que se aplica, nesta ordem: cego, recarregando, pego de lado ou pelas costas, não chegou a atirar, ele acertou primeiro, atirou andando, atirou primeiro e errou, duelo disputado.`));
+    const base = todas.filter((m) => (window.csTroca ? window.csTroca.conhecida(m) : true));   // só mortes com a troca conhecida
+    const soz = base.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;   // só falta de troca comprovada
+    box.append(el('p', 'note', `${todas.length} mortes suas nas 15 partidas. Em ${soz} de ${base.length} com a troca conhecida (${base.length ? Math.round(100 * soz / base.length) : 0}%) nenhum colega estava a até 15 m no mesmo andar (partidas ainda não reanalisadas: distância no plano) e ninguém trocou. A causa é a primeira que se aplica, nesta ordem: cego, recarregando, pego de lado ou pelas costas, não chegou a atirar, ele acertou primeiro, atirou andando, atirou primeiro e errou, duelo disputado.`));
   });
 
   dash.draw('mi-mortes', (box) => {
@@ -135,7 +136,7 @@
       const chip = el('span', 'mi-chip', (CAUSA[m.causa] || ['Outro'])[0]); chip.style.background = (CAUSA[m.causa] || ['', '#999'])[1];
       const h = el('div', 'mi-mh'); h.append(el('span', null, `Round ${m.round} · ${mmss(115 - +m.t)}`), chip);
       if (bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))) h.append(el('span', 'mi-chip soz', 'sozinho, sem troca'));
-      else if (window.csTroca && m.troca_estado !== undefined && m.troca_estado !== 'nao_houve') h.append(el('span', 'mi-chip troc', window.csTroca.houve(m) && m.troca_autoria === 'colega_vivo' ? 'foi trocado' : window.csTroca.rotulo(m.troca_fato)));
+      else if (window.csTroca && m.troca_estado !== undefined && m.troca_estado !== 'nao_houve') h.append(el('span', 'mi-chip troc', window.csTroca.rotulo(m.troca_fato, { vitima: window.csTroca.euDe(m.partida), eu: window.csTroca.euDe(m.partida) })));
       else if (!window.csTroca && bool(m.trocado)) h.append(el('span', 'mi-chip troc', 'foi trocado'));
       tx.append(h, el('div', 'mi-mx', m.texto));
       if (m.dica) { const d = el('div', 'mi-md'); d.append(el('b', null, 'Como corrigir: '), document.createTextNode(m.dica)); tx.append(d); }

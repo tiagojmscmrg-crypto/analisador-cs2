@@ -100,8 +100,8 @@ dash.draw('ab-placar', (el) => {
     { k: 'k2', t: '2K', v: (r) => r.k2, melhor: 'maior' }, { k: 'k3', t: '3K', v: (r) => r.k3, melhor: 'maior' },
     { k: 'k4', t: '4K', v: (r) => r.k4, melhor: 'maior' }, { k: 'k5', t: '5K', v: (r) => r.k5, melhor: 'maior' },
     { k: 'abert', t: 'Aberturas', v: (r) => +r.abert_k - +r.abert_d, f: (v, r) => `${r.abert_k}–${r.abert_d}`, melhor: 'maior', dica: 'Primeira kill do round vencida–perdida' },
-    { k: 'trade_k', t: 'Trocou', v: (r) => r.trade_k, melhor: 'maior', dica: 'Kills que vingaram um colega em até 5 s' },
-    { k: 'trocado', t: 'Foi trocado', v: (r) => r.trocado, melhor: 'maior', dica: 'Mortes suas que um colega vingou em até 5 s' },
+    { k: 'trade_k', t: 'Trocou', v: (r) => r.trade_k, melhor: 'maior', dica: 'Trocas estatísticas: abates do assassino de um colega em até 5 s (regra do placar; inclui as póstumas)' },
+    { k: 'trocado', t: 'Foi trocado', v: (r) => r.trocado, melhor: 'maior', dica: 'Mortes suas trocadas pela regra do placar (o assassino caiu em até 5 s; inclui as trocas póstumas, que não são apoio de colega vivo)' },
     { k: 'clutch', t: 'Clutches', v: (r) => +r.clutch_v, f: (v, r) => `${r.clutch_v}/${r.clutch_t}`, melhor: 'maior', dica: 'Vencidos / vezes que ficou sozinho' },
     { k: 'nota', t: 'Impacto', v: (r) => r.nota, f: (v) => (+v > 0 ? '+' : '') + abNum(v, 1), melhor: 'maior', cor: (v) => (+v >= 0 ? 'good' : 'bad'), dica: 'Pontos de impacto por round, comparados com a média dos 10 jogadores (aba Nota por round)' },
   ];

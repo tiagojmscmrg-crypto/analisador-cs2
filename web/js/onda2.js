@@ -135,7 +135,7 @@
     fn: (mira_jogadores, mortes_causa, partidas) => partidas.map((p) => {
       const k = String(p.partida);
       const eu = mira_jogadores.find((j) => String(j.partida) === k && String(j.eu).toLowerCase() === 'true');
-      const ms = mortes_causa.filter((m) => String(m.partida) === k);
+      const ms = mortes_causa.filter((m) => String(m.partida) === k && (window.csTroca && m.troca_estado !== undefined ? window.csTroca.conhecida(m) : true));
       const st = ms.filter((m) => String(m.sozinho).toLowerCase() === 'true' && (window.csTroca && m.troca_estado !== undefined ? window.csTroca.semTroca(m) : String(m.trocado).toLowerCase() !== 'true')).length;
       return { partida: +k, mapa: p.mapa, parado_pct: eu ? +eu.parado_pct : null, primeira_bala_pct: eu ? +eu.primeira_bala_pct : null,
         sem_troca_pct: ms.length ? +(100 * st / ms.length).toFixed(1) : null };

@@ -447,7 +447,7 @@
     const FOGO = ['rifle', 'sniper', 'smg', 'shotgun', 'pistol'];
     if (!c && D.semPos.length) box.append(el('p', 'rp15-nota', `Nenhum colega de ${s.v} com posição válida nesse instante. Sem eliminação registrada até aqui, mas sem posição: ${D.semPos.join(', ')}.`));
     else if (!c) box.append(el('p', 'rp15-nota', D.mortos.length ? `Todos os colegas de ${s.v} já tinham sido eliminados (${D.mortos.join(', ')}).` : `Nenhum colega de ${s.v} na partida.`));
-    else if (c.d <= 10 && FOGO.includes(c.cls)) box.append(el('p', 'rp15-nota', `Possível troca: ${c.n} estava próximo (${n1(c.d)} m) e com ${c.arma} em mãos. Confira o ângulo dele: o programa não verifica linha de visão nem cobertura.`));
+    else if (c.d <= 10 && FOGO.includes(c.cls)) box.append(el('p', 'rp15-nota', `Possível apoio: ${c.n} estava próximo (${n1(c.d)} m) e com ${c.arma} em mãos. Confira o ângulo dele: o programa não verifica linha de visão nem cobertura.`));
     else box.append(el('p', 'rp15-nota', `${c.n} estava a ${n1(c.d)} m quando ${s.v} morreu${c.arma ? `, com ${c.arma} em mãos` : ''}. Só a distância não mostra se ele conseguiria trocar.`));
     if (c && D.semPos.length) box.append(el('p', 'rp15-nota', `Mais perto entre os colegas localizados. Sem posição válida neste instante: ${D.semPos.join(', ')}.`));
     // classe própria (não rp15-nota): o fato da troca fica visível, nunca recolhido no ⓘ das legendas longas (onda18)

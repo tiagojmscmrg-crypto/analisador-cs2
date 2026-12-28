@@ -237,7 +237,7 @@
       const b = el('button', LC.pers === k ? 'on' : '', t); b.setAttribute('aria-pressed', String(LC.pers === k)); b.onclick = () => { LC.pers = k; barraPers(); if (st && st.render) st.render(); }; seg.append(b);
     }
     const marcos = el('div', 'lc-marcos');
-    const m = [['Antes do contato', Math.max(0, l.t0 - 3)], ['1º tiro', l.t_tiro1], ['1º dano', l.t_dano1], ['Eliminação', l.t_elim], ['Possível troca', l.t_troca]];
+    const m = [['Antes do contato', Math.max(0, l.t0 - 3)], ['1º tiro', l.t_tiro1], ['1º dano', l.t_dano1], ['Eliminação', l.t_elim], ['Troca', l.t_troca]];
     for (const [rot, t] of m) { if (t == null) continue; const b = el('button', 'rp2-btn', `${rot} · ${n1(t, 2)} s`); b.onclick = () => window.rpIrPara(l.r, Math.max(0, t - (rot === 'Antes do contato' ? 0 : 0.25)), l.partida, true); marcos.append(b); }
     const txt = el('div', 'lc-ptx', LC.pers === 'tudo' ? 'Visão completa: todos os jogadores, como a demo registrou.'
       : `Radar 2D orientado ao ${LC.pers === 'eu' ? 'seu lado' : 'lado de ' + l.adv}: o outro time some, e ${LC.pers === 'eu' ? l.adv || 'o adversário' : 'você'} aparece só entre o 1º tiro ou dano registrado neste duelo e a eliminação. Não é estimativa de visibilidade nem gravação em primeira pessoa.`);

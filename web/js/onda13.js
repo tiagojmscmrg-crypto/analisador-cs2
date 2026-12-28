@@ -415,10 +415,8 @@
       const f = window.csTroca.fraseLance(L ? Object.assign({}, L, { troca_estado: m.troca_estado, troca_fato: m.troca_fato }) : { resultado: m.res, adv: m.adv, troca_estado: m.troca_estado, troca_fato: m.troca_fato }, window.csTroca.euDe(m.partida));
       return f || 'Sem morte neste lance: não há troca a conferir.';
     }
-    const te = L && num(L.t_elim), tt = L && num(L.t_troca);
-    if (bool(m.troca) && te != null && tt != null) return `Troca confirmada: ${m.quem_troca || L.quem_troca || 'um colega'} eliminou ${m.adv || 'quem te matou'} ${n1(tt - te)} s depois da sua morte (critério do programa: um colega elimina quem te matou em até 5 s).`;
-    if (bool(m.troca)) return `Troca registrada${m.quem_troca ? ' por ' + m.quem_troca : ''} (um colega eliminou quem te matou em até 5 s); o instante exato não está nesta exportação.`;
-    return `Sua morte não foi trocada: nenhum colega eliminou ${m.adv || 'quem te matou'} nos 5 s seguintes (critério do programa).`;
+    // momento sem o fato servido (dados antigos ou sem o contrato): a troca não é afirmada nem negada
+    return 'Troca desconhecida: este momento não traz o fato de troca do registro. Não é um erro seu.';
   }
   function desfecho(m) {
     const L = [];
