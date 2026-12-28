@@ -127,9 +127,16 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             # confiabilidade (contrato compartilhado): o que a fonte comprova, separado da marca estatística acima
             m['_x']['troca_verificavel'], m['_x']['troca_motivos'] = c['estado'], c['motivos']
         for m in cl:
-            if m['trade_kill']:   # a troca (abate) só é fato comprovado se a morte vingada for trocada comprovadamente
-                # a morte vingada vem da relação `vinga` (numa cadeia, `par` guarda a relação de trade death)
-                m['_x']['troca_kill_verificavel'] = 'comprovada' if cl[m['vinga']['indice']]['_x']['troca_verificavel'] == 'trocada' else 'indeterminada'
+            # o abate é troca COMPROVADA quando alguma morte causada pela vítima dele é comprovadamente trocada: a vítima
+            # morre uma vez só no round (senão essas mortes já ficam indeterminadas), então a troca é este abate — em
+            # qualquer ordem que a fonte admita, mesmo que a marca estatística (ordem da lista) seja outra. Se alguma
+            # dessas mortes é indeterminada, ou se a estatística o conta como troca sem prova, fica 'indeterminada'.
+            vit = m.get('v')
+            est_mortes = [o['_x']['troca_verificavel'] for o in cl if o is not m and not trocas._vazia(vit) and o.get('a') == vit]
+            if m['tipo'] == 'inimigo' and 'trocada' in est_mortes:
+                m['_x']['troca_kill_verificavel'] = 'comprovada'
+            elif m['trade_kill'] or 'indeterminado' in est_mortes:
+                m['_x']['troca_kill_verificavel'] = 'indeterminada'
         for m in cl:
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
             m['_x']['vinga'] = _rel(m['vinga'])

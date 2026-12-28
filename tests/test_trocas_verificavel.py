@@ -125,6 +125,14 @@ corrige_troca(kc, pl)
 ok([x['troca_verificavel'] for x in kc] == ['trocada', 'trocada', 'trocada', 'nao_trocada'] and
    [x['troca_kill_verificavel'] for x in kc] == [None, 'comprovada', 'comprovada', 'comprovada'],
    'cadeia: trade kill comprovada pela morte que ela vinga', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kc])
+# CR 3.1 (2ª rodada): troca comprovada pelo tick, contra a ordem da lista, também comprova o abate
+kt = [dict(partida=1, r=11, t=10.0, a='B1', v='A1', valida=True, tick=100), dict(partida=1, r=11, t=10.0, a='B1', v='A3', valida=True, tick=99),
+      dict(partida=1, r=11, t=12.0, a='A2', v='B1', valida=True)]
+corrige_troca(kt, pl)
+ok([x['troca_verificavel'] for x in kt] == ['trocada', 'vingada_sem_par', 'nao_trocada'] and kt[2]['troca_kill_verificavel'] == 'comprovada',
+   'tick contra a lista: troca e abate comprovados pela ordem da fonte', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kt])
+ok(ks[3]['troca_kill_verificavel'] == 'indeterminada' and ks[1]['troca_kill_verificavel'] == 'comprovada' and ks[0]['troca_kill_verificavel'] is None,
+   'abate que só a ordem não comprovada torna troca: indeterminado')
 # CR 3.1: vítima ausente pode ser a morte do assassino
 kv = [dict(partida=1, r=8, t=10.0, a='B1', v='A1', valida=True), dict(partida=1, r=8, t=11.0, a='A2', v='', valida=True)]
 corrige_troca(kv, pl)
