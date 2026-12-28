@@ -236,8 +236,11 @@ def _partidas_kast(P):
         if x is None or x.get('kast_v') is None:
             r.update(kast_rounds=None, kast_pct=None, kast_v=None, kast_estado='sem_dados')
             continue
-        r.update(kast_rounds=x.get('kast'), kast_v=x.get('kast_v'), kast_estado=x.get('kast_estado'),
-                 kast_indeterminados=x.get('kast_indeterminados'), kast_estimados=x.get('kast_estimados'))
+        # com rounds indeterminados o valor é só um limite: fica fora das médias e da evolução (faixa em min/max)
+        ind = x.get('kast_estado') == 'indeterminado'
+        r.update(kast_rounds=None if ind else x.get('kast'), kast_v=x.get('kast_v'), kast_estado=x.get('kast_estado'),
+                 kast_indeterminados=x.get('kast_indeterminados'), kast_estimados=x.get('kast_estimados'),
+                 kast_rounds_min=x.get('kast'), kast_rounds_max=None if x.get('kast') is None else x['kast'] + (x.get('kast_indeterminados') or 0))
         r['kast_pct'] = round(100 * r['kast_rounds'] / r['rounds'], 1) if r['kast_rounds'] is not None and r.get('rounds') else None
     return P
 

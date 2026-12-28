@@ -175,6 +175,26 @@ ok(L[(2, 'A2')]['A'] is None and L[(2, 'A2')]['kast'] is None and any('sem tempo
    'CR 2. subida do contador e abate de adversário sem tempo: assistência desconhecida (não falsa)', L[(2, 'A2')])
 L, _ = roda([dict(x) for x in ks_t], ns_a, replay=lambda k: {(2, 'A2'): []})
 ok(L[(2, 'A2')]['A'] is False and L[(2, 'A2')]['A_fonte'] == 'replay', 'CR 2. sem subida do contador: assistência estimada falsa', L[(2, 'A2')])
+# CR 3. rounds indeterminados: o valor é só um limite — fora das notas, do histórico e das médias
+from app import notas, servidor  # noqa: E402
+PLI = [dict(partida=1, nome=n, steamid=f'7656119000000{i:04d}', time=t, eu=n == 'Eu', rounds=2, ini_cegados=0, kast=2) for i, (n, t) in enumerate(
+    [('Eu', 'meu'), ('Bia', 'meu'), ('Caio', 'inimigo'), ('Davi', 'inimigo')])]
+ki = [K(r, 10.0, 'Caio', 'Eu') for r in (1, 2)] + [K(r, 12.0, '', 'Caio') for r in (1, 2)]
+corrige_troca(ki, PLI)
+corrige_kast(ki, [dict(partida=1, round=r, steamid=p['steamid'], nome=p['nome'], detalhe=None if p['nome'] == 'Eu' else '') for r in (1, 2) for p in PLI], PLI)
+ok(PLI[0]['kast_estado'] == 'indeterminado' and PLI[0]['kast'] == 0 and PLI[0]['kast_pct_max'] == 100, 'CR 3. placar: indeterminado com faixa 0–100%', PLI[0])
+it = next(i for p in notas.calcula([dict(partida=1, rounds=2)], lambda n: PLI if n == 'placar' else [])[0]['pilares'] for i in p['itens'] if i['k'] == 'kast')
+ok(it['v'] is None and it['nota'] is None, 'CR 3. notas: KAST indeterminado fica sem valor (nunca 0%)', it)
+deb_orig = servidor._deb
+servidor._deb = lambda n: PLI if n == 'placar' else []
+try:
+    hp = servidor._partidas_kast([dict(partida=1, rounds=2, kast_rounds=1), dict(partida=2, rounds=3, kast_rounds=2)])
+finally:
+    servidor._deb = deb_orig
+ok((hp[0]['kast_rounds'], hp[0]['kast_pct'], hp[0]['kast_rounds_min'], hp[0]['kast_rounds_max'], hp[0]['kast_rounds_gravado']) == (None, None, 0, 2, 1),
+   'CR 3. histórico: indeterminado fora das médias (faixa em min/max), gravado preservado', hp[0])
+ok((hp[1]['kast_rounds'], hp[1]['kast_pct'], hp[1]['kast_estado'], hp[1]['kast_rounds_gravado']) == (None, None, 'sem_dados', 2),
+   'CR 3. histórico: partida sem KAST v2 fica sem KAST (nunca a versão gravada)', hp[1])
 # ---------------------------------------------------------------- 3. propriedade: T é o contrato, K/S são os eventos do round
 rnd = random.Random(4)
 pl = [dict(partida=1, nome=n, steamid=f'765611900000{i:05d}', time='meu' if n[0] == 'a' else 'inimigo') for i, n in enumerate(

@@ -72,7 +72,8 @@
     const minha = P.find((p) => +p.partida === +k); if (!minha) return null;
     const outras = P.filter((p) => +p.partida !== +k);
     const s = (rows, c) => rows.reduce((a, r) => a + (+r[c] || 0), 0);
-    const comK = (rows, c) => rows.filter((r) => r[c] != null && r[c] !== '');   // KAST: só as partidas com o valor (mesma versão)
+    // KAST: só as linhas com o valor da mesma versão e sem rounds indeterminados (aí o valor é só um limite)
+    const comK = (rows, c) => rows.filter((r) => r[c] != null && r[c] !== '' && r.kast_estado !== 'indeterminado');
     const taxa = (rows) => ({ adr: s(rows, 'dano') / s(rows, 'rounds'), kast: 100 * s(comK(rows, 'kast_rounds'), 'kast_rounds') / s(comK(rows, 'kast_rounds'), 'rounds'), hs: 100 * s(rows, 'hs') / Math.max(1, s(rows, 'kills')),
       abert: 100 * s(rows, 'entry_k') / Math.max(1, s(rows, 'entry_k') + s(rows, 'entry_d')), abertN: s(rows, 'entry_k') + s(rows, 'entry_d'), kd: s(rows, 'kills') / Math.max(1, s(rows, 'deaths')) });
     const eu = taxa([minha]), hist = taxa(outras);
