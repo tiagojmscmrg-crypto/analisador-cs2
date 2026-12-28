@@ -46,6 +46,22 @@ def rodada(x):
     return int(n) if n is not None and math.isfinite(n) and n.is_integer() else None
 
 
+def _contexto(el, placar, k):
+    """O que o elenco sabe para montar os mundos de `trocas.verificavel`: equipe de cada identidade, candidatos a uma
+    identidade ausente e os homônimos de cada nome ambíguo (com a equipe de cada um)."""
+    equipes = {(el['sid'].get(n) or 'nome:' + n): t for n, t in el['time'].items()}
+    homon = {}
+    for x in placar:
+        if int(x.get('partida', k)) != int(k):
+            continue
+        n = ids.norm(x.get('nome'))
+        if n in el['ambiguos']:
+            s = ids.steamid64(x.get('steamid')) or f'nome:{n}#{len(homon.get("nome:" + n, []))}'
+            homon.setdefault('nome:' + n, []).append(s)
+            equipes[s] = ids.equipe(x.get('time'))
+    return dict(equipes=equipes, rotulos=('meu', 'adv'), candidatos=sorted(equipes), homonimos=homon)
+
+
 def _chave_t(x):
     # tempo inválido segue valendo 0 na ordem e no pareamento (como na P1), sem desordenar o round (NaN)
     t = tempo(x)
@@ -97,13 +113,32 @@ def _mundo(x):
     return str(x.get('arma') or '').strip().lower() in ARMAS_MUNDO
 
 
+def _rel_verificavel(d, q, rv, janela):
+    """Relação verificável morte d → abate de resposta q (comprovada em todo mundo). A ordem vem do tempo ou, no mesmo
+    tempo, do tick (e da sequência no mesmo tick): sempre comprovada, senão a morte não seria 'trocada'."""
+    td, tq = trocas._exato(d.get('t')), trocas._exato(q.get('t'))
+    dt = float(tq - td) if td is not None and tq is not None else None
+    if dt is not None and dt > 0:
+        ordem = 'tempo'
+    elif trocas._ordinal(d.get('tick')) is not None and trocas._ordinal(d.get('tick')) == trocas._ordinal(q.get('tick')):
+        ordem = 'tick e sequência'
+    else:
+        ordem = 'tick'
+    rel, pos = rv['autor_relacao'], rv['postumo']
+    return dict(evento=q['id'], autor=q.get('a'), autor_relacao=rel, postumo=pos,
+                postumo_incerto=[] if pos is not None else ['ordem não comprovada'],
+                apoio_colega=(pos is False) if rel == 'colega' and pos is not None else (None if rel in ('colega', None) else False),
+                dt=dt, proveniencia=dict(regra=f'troca em [0, {janela:g}] s', ordem=ordem), ordem_comprovada=True)
+
+
 def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
     els = {}
     ide = ids_evento(kills)
     for x in kills:   # round ilegível: fora de qualquer round, sem identidade nem troca
         if rodada(x) is None:
             x.update(id_evento=None, vinga=None, vingada_por=None, vingada_sem_par=False, troca=False, trocado=False,
-                     troca_verificavel='invalida', troca_motivos=['round ilegível'], troca_kill_verificavel=None)
+                     troca_verificavel='invalida', troca_motivos=['round ilegível'], troca_kill_verificavel=None,
+                     vinga_verificavel=None, vingada_por_verificavel=None, vingada_sem_par_verificavel=None)
     for (k, r), ks in _por_round(kills).items():
         el = els.get(k) or els.setdefault(k, ids.elenco(placar, k))
         ms = []
@@ -113,6 +148,8 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             x['vinga'] = x['vingada_por'] = None
             x['vingada_sem_par'] = False
             x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = 'fora_do_round', [], None
+            for c in ('vinga_verificavel', 'vingada_por_verificavel', 'vingada_sem_par_verificavel'):
+                x[c] = None
             if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
                 x['troca'] = x['trocado'] = False
                 continue
@@ -123,20 +160,19 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
                            tempo_invalido=tempo(x) is None, mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
         vistos = set()
         cl = trocas.classifica(ms, janela)
-        for m, c in zip(cl, trocas.verificavel(cl, janela)):
-            # confiabilidade (contrato compartilhado): o que a fonte comprova, separado da marca estatística acima
-            m['_x']['troca_verificavel'], m['_x']['troca_motivos'] = c['estado'], c['motivos']
-        for m in cl:
-            # o abate é troca COMPROVADA quando alguma morte causada pela vítima dele é comprovadamente trocada: a vítima
-            # morre uma vez só no round (senão essas mortes já ficam indeterminadas), então a troca é este abate — em
-            # qualquer ordem que a fonte admita, mesmo que a marca estatística (ordem da lista) seja outra. Se alguma
-            # dessas mortes é indeterminada, ou se a estatística o conta como troca sem prova, fica 'indeterminada'.
-            vit = m.get('v')
-            est_mortes = [o['_x']['troca_verificavel'] for o in cl if o is not m and not trocas._vazia(vit) and o.get('a') == vit]
-            if m['tipo'] == 'inimigo' and 'trocada' in est_mortes:
-                m['_x']['troca_kill_verificavel'] = 'comprovada'
-            elif m['trade_kill'] or 'indeterminado' in est_mortes:
-                m['_x']['troca_kill_verificavel'] = 'indeterminada'
+        # duas camadas: acima, a marca estatística histórica (ordem da lista); aqui, a evidência verificável (o que vale
+        # em todo mundo compatível com a fonte), com as relações próprias — nunca derivadas do pareamento histórico
+        for m, c in zip(cl, trocas.verificavel(cl, janela, _contexto(el, placar, k))):
+            x = m['_x']
+            x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = c['estado'], c['motivos'], c['troca_kill']
+            if c['vinga'] is not None:
+                x['vinga_verificavel'] = dict(evento=cl[c['vinga']]['id'])
+            if c['vingada_por'] is not None:
+                q = cl[c['vingada_por']['indice']]
+                x['vingada_por_verificavel'] = _rel_verificavel(m, q, c['vingada_por'], janela)
+            if c['sem_par'] is not None:
+                p = c['sem_par']['pareada_com']
+                x['vingada_sem_par_verificavel'] = dict(evento=cl[c['sem_par']['indice']]['id'], pareada_com=cl[p]['id'] if p is not None else None)
         for m in cl:
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
             m['_x']['vinga'] = _rel(m['vinga'])

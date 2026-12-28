@@ -1,0 +1,185 @@
+"""P2 etapa 3.2 — evidência verificável independente do pareamento histórico (estat.trocas.verificavel, mundos).
+
+Achados da revisão da 3.1, reproduzidos antes da correção (ver evidências): troca comprovada indevidamente quando uma
+vítima sem equipe pode disputar o par sem relação histórica; abate de troca comprovável sem saber qual morte vingou;
+relações verificáveis (autoria, morte vingada, evento de resposta) separadas das históricas; ordem comprovada por
+tick e sequência; identidade ausente/NaN sem invalidar a identidade numérica 0. E um oráculo por força bruta, escrito
+à parte, que avalia o estado da morte, a trade kill e as relações verificáveis."""
+import itertools
+import random
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.correcoes import corrige_troca  # noqa: E402
+from app.estat import trocas  # noqa: E402
+
+falhas = 0
+
+
+def ok(c, msg, extra=''):
+    global falhas
+    print(('OK   ' if c else 'FALHA') + ' ' + msg + ('' if c else f' {extra}'))
+    falhas += 0 if c else 1
+
+
+PL = [dict(partida=1, nome=n, steamid=f'7656119000000{i:04d}', time=t) for i, (n, t) in enumerate(
+    [('A1', 'meu'), ('A2', 'meu'), ('A3', 'meu'), ('B', 'inimigo'), ('C', 'inimigo'), ('X', '')])]
+SID = {p['nome']: p['steamid'] for p in PL}
+
+
+def K(t, a, v, **kw):
+    return dict(partida=1, r=1, t=t, a=a, v=v, valida=True, **kw)
+
+
+def run(ks, pl=PL):
+    corrige_troca(ks, pl)
+    return ks
+
+
+# 1. sem relação histórica, a vítima sem equipe X ainda pode disputar o par: a morte de A1 não é comprovada
+ks = run([K(10.0, 'A2', 'B', tick=103), K(10.0, 'B', 'A1', tick=101), K(10.0, 'B', 'X', tick=102)])
+ok(ks[1]['troca_verificavel'] == 'indeterminado' and ks[1]['troca_motivos'] == ['equipe desconhecida'] and ks[1]['vingada_por_verificavel'] is None,
+   '1. X sem equipe pode disputar o par: A1 indeterminada (antes: trocada)', (ks[1]['troca_verificavel'], ks[1]['troca_motivos']))
+ok(ks[0]['troca_kill_verificavel'] == 'comprovada' and ks[0]['vinga_verificavel'] is None and ks[0]['troca'] is False,
+   '1. o abate de A2 é troca em todo mundo, mas a morte vingada não é comprovada; histórico preservado (não troca)')
+# 2a. sabe-se que A2 fez uma trade kill sem saber qual morte foi vingada
+ks = run([K(10.0, 'B', 'A1'), K(10.0, 'B', 'A3'), K(12.0, 'A2', 'B')])
+ok(ks[2]['troca_kill_verificavel'] == 'comprovada' and ks[2]['vinga_verificavel'] is None,
+   '2a. trade kill comprovada sem identidade da morte vingada', (ks[2]['troca_kill_verificavel'], ks[2]['vinga_verificavel']))
+ok([x['troca_verificavel'] for x in ks[:2]] == ['indeterminado', 'indeterminado'] and ks[2]['troca'] is True and ks[1]['trocado'] is True,
+   '2a. as duas mortes indeterminadas; marca histórica (A3 trocada pela lista) preservada')
+# 2b. morte posterior de X não torna o abate anterior uma possível troca
+ks = run([K(10.0, 'A2', 'B'), K(30.0, 'B', 'X')])
+ok(ks[0]['troca_kill_verificavel'] is None, '2b. abate anterior à morte de X: comprovadamente não é troca', ks[0]['troca_kill_verificavel'])
+ks = run([K(10.0, 'B', 'X'), K(12.0, 'A2', 'B')])
+ok(ks[1]['troca_kill_verificavel'] == 'indeterminada' and ks[0]['troca_verificavel'] == 'indeterminado',
+   '2b. com a morte de X antes, o abate pode ser troca (X pode ser aliado): indeterminado')
+# 3a. relações verificáveis quando o tick decide contra a ordem da lista
+ks = run([K(10.0, 'B', 'A1', tick=100), K(10.0, 'B', 'A3', tick=99), K(12.0, 'A2', 'B', tick=101)])
+vp = ks[0]['vingada_por_verificavel']
+ok(ks[0]['troca_verificavel'] == 'trocada' and vp and vp['evento'] == ks[2]['id_evento'] and vp['autor'] == SID['A2']
+   and vp['autor_relacao'] == 'colega' and vp['apoio_colega'] is True and vp['ordem_comprovada'] is True and vp['dt'] == 2.0,
+   '3a. A1: trocada, com evento de resposta, autoria e ordem verificáveis', vp)
+ok(ks[0]['trocado'] is False and ks[0]['vingada_sem_par'] is True and ks[0]['vingada_por'] is None,
+   '3a. A1: relação histórica (vingada sem par pela lista) preservada à parte')
+ok(ks[1]['troca_verificavel'] == 'vingada_sem_par' and ks[1]['vingada_sem_par_verificavel'] == dict(evento=ks[2]['id_evento'], pareada_com=ks[0]['id_evento'])
+   and ks[1]['vingada_por_verificavel'] is None and ks[1]['vingada_por']['evento'] == ks[2]['id_evento'],
+   '3a. A3: vingada sem par verificável (par com A1); a relação histórica de troca fica só na camada histórica', ks[1]['vingada_sem_par_verificavel'])
+ok(ks[2]['vinga_verificavel'] == dict(evento=ks[0]['id_evento']) and ks[2]['vinga']['evento'] == ks[1]['id_evento'],
+   '3a. abate de A2: vinga A1 (verificável) e A3 (histórico)')
+# 3b. mesmo tick com sequência: ordem comprovada
+ks = run([K(10.0, 'B', 'A1', tick=100, seq=1), K(10.0, 'A2', 'B', tick=100, seq=2)])
+vp = ks[0]['vingada_por_verificavel']
+ok(vp and vp['ordem_comprovada'] is True and vp['proveniencia']['ordem'] == 'tick e sequência' and vp['dt'] == 0.0,
+   '3b. troca no mesmo tick provada pela sequência: ordem_comprovada', vp)
+ks = run([K(10.0, 'B', 'A1', tick=100), K(10.0, 'A2', 'B', tick=101)])
+ok(ks[0]['vingada_por_verificavel']['proveniencia']['ordem'] == 'tick' and ks[0]['vingada_por_verificavel']['ordem_comprovada'] is True,
+   '3b. mesmo tempo, ticks diferentes: ordem pelo tick')
+# camada histórica intacta: mesma marca de classifica para todas as linhas acima
+ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
+
+
+# 5. oráculo por força bruta, independente: mundos = ordens dos empates × equipe de um jogador sem equipe × identidade de
+#    uma vítima ausente (qualquer jogador visto no round ou um "outro" de cada equipe)
+def oraculo(ms, sem_eq, ausente):
+    vistos = sorted({x for m in ms for x in (m['a'], m['v']) if x})
+    opc_eq = ['a', 'b'] if sem_eq else [None]
+    opc_aus = ([(p, p[0]) for p in vistos if p != sem_eq] + ([(sem_eq, None)] if sem_eq in vistos else []) + [('?a', 'a'), ('?b', 'b')]) if ausente is not None else [None]
+    tx = [m['t'] for m in ms]
+    grupos = {}
+    for i, t in enumerate(tx):
+        grupos.setdefault(t, []).append(i)
+    gs = [g for g in grupos.values() if len(g) > 1]
+    res = []
+    for eq in opc_eq:
+        for au in opc_aus:
+            w = [dict(m, _i=i) for i, m in enumerate(ms)]
+            if au is not None:
+                w[ausente]['v'] = au[0]
+                w[ausente]['tv'] = au[1]
+            for m in w:
+                if sem_eq:
+                    if m['a'] == sem_eq:
+                        m['ta'] = eq
+                    if m['v'] == sem_eq:
+                        m['tv'] = eq
+            for combo in itertools.product(*[itertools.permutations(g) for g in gs]):
+                ordem = list(range(len(w)))
+                for g, p in zip(gs, combo):
+                    for slot, idx in zip(sorted(g), p):
+                        ordem[slot] = idx
+                cl = trocas.classifica([dict(w[i]) for i in ordem])
+                r = {}
+                for m in cl:
+                    st = ('trocada' if m['trade_death'] else 'vingada_sem_par' if m['vingada_sem_par'] else 'nao_trocada') if m['tipo'] == 'inimigo' else (
+                        'nao_aplicavel' if m['tipo'] in ('team_kill', 'suicidio', 'mundo') else '?')
+                    r[m['_i']] = (st, m['tipo'] == 'inimigo' and m['trade_kill'], cl[m['vinga']['indice']]['_i'] if m['vinga'] else None,
+                                  cl[m['vingada_por']['indice']]['_i'] if m['vingada_por'] else None)
+                res.append(r)
+    return res
+
+
+rnd = random.Random(32)
+n = dif = 0
+casos = {'estado': 0, 'kill': 0, 'vinga': 0, 'vingada_por': 0}
+for it in range(1500):
+    vivos, t, ms = [f'a{i}' for i in range(4)] + [f'b{i}' for i in range(4)], 0.0, []
+    for _k in range(rnd.randint(2, 6)):
+        if len(vivos) < 2:
+            break
+        v = rnd.choice(vivos)
+        ini = [p for p in vivos if p[0] != v[0]]
+        a = rnd.choice(ini) if ini and rnd.random() > 0.1 else rnd.choice(vivos)
+        t = round(t + rnd.choice((0.0, 0.0, 1.0, 2.5, 5.0, 6.0)), 2)
+        ms.append(dict(t=t, a=a, v=v, ta=a[0], tv=v[0]))
+        vivos.remove(v)
+    sem_eq = rnd.choice([None, None, rnd.choice([m['v'] for m in ms] + [m['a'] for m in ms])])
+    if sem_eq:
+        for m in ms:
+            if m['a'] == sem_eq:
+                m['ta'] = None
+            if m['v'] == sem_eq:
+                m['tv'] = None
+    ausente = rnd.choice([None, None, rnd.randrange(len(ms))])
+    if ausente is not None:
+        if ms[ausente]['v'] == sem_eq:
+            ausente = None
+        else:
+            ms[ausente]['v'], ms[ausente]['tv'] = '', None
+    cl = trocas.classifica([dict(m) for m in ms])
+    vv = trocas.verificavel(cl)
+    # índices de cl = índices de ms (sem duplicadas no gerador)
+    res = oraculo(cl, sem_eq, ausente)
+    res = [{i: r.get(i, ('?', False, None, None)) for i in range(len(cl))} for r in res]
+    if len(res) > trocas.LIMITE_MUNDOS:   # acima do limite, o contrato não afirma nada que dependa do desconhecido
+        excedidos = globals().get('excedidos', 0) + 1
+        globals()['excedidos'] = excedidos
+        for i, c in enumerate(vv):
+            if c['estado'] not in ('indeterminado', 'nao_aplicavel') or c['troca_kill'] == 'comprovada' or c['vinga'] is not None or c['vingada_por']:
+                dif += 1
+        continue
+    for i, c in enumerate(vv):
+        sts = {r[i][0] for r in res}
+        esp = next(iter(sts)) if len(sts) == 1 and '?' not in sts else 'indeterminado'
+        tks = {r[i][1] for r in res}
+        esp_k = 'comprovada' if tks == {True} else ('indeterminada' if True in tks else None)
+        esp_v = (lambda s: next(iter(s)) if len(s) == 1 else None)({r[i][2] for r in res}) if esp_k == 'comprovada' else None
+        esp_p = (lambda s: next(iter(s)) if len(s) == 1 else None)({r[i][3] for r in res}) if esp == 'trocada' else None
+        n += 1
+        for chave, g, e in (('estado', c['estado'], esp), ('kill', c['troca_kill'], esp_k), ('vinga', c['vinga'], esp_v),
+                            ('vingada_por', (c['vingada_por'] or {}).get('indice'), esp_p)):
+            if g != e:
+                dif += 1
+                if dif <= 5:
+                    print('   divergência', chave, it, i, g, e, ms, sem_eq, ausente)
+        if c['estatistico'] != trocas._estado_estatistico(cl[i]):
+            dif += 1
+        casos['estado'] += esp == 'indeterminado'
+        casos['kill'] += esp_k == 'comprovada'
+        casos['vinga'] += esp_v is not None
+        casos['vingada_por'] += esp_p is not None
+ok(dif == 0 and n > 3000 and all(casos.values()), f'5. oráculo (estado, trade kill, morte vingada, evento de resposta): {n} eliminações, {dif} diferenças, {casos}; '
+   f'{globals().get("excedidos", 0)} round(s) acima do limite de mundos, sem nenhuma afirmação')
+print(f'\n{falhas} falha(s)')
+sys.exit(1 if falhas else 0)

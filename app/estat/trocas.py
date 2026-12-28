@@ -217,17 +217,22 @@ def classifica(mortes, janela=JANELA_PADRAO):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Confiabilidade (P2 etapa 3.1): o que a fonte COMPROVA sobre cada morte, separado da marca estatística histórica.
-# A marca estatística (trade_kill/trade_death/vingada_sem_par, pares e relações) não muda. `verificavel` diz, para cada
-# morte, se a fonte sustenta essa classificação independentemente do que ela não registra:
-#   'trocada' | 'vingada_sem_par' | 'nao_trocada'  — a mesma classificação vale para toda ordem e todo valor compatível
-#                                                    com a fonte;
-#   'indeterminado'  — depende de algo que a fonte não registra (motivos em `motivos`);
-#   'nao_aplicavel'  — suicídio, morte pelo mundo (evidência explícita) ou team kill: não há troca a avaliar.
+# Confiabilidade (P2 etapas 3.1 e 3.2): duas camadas, sempre separadas.
+#   * Estatística histórica — `classifica` (trade_kill/trade_death/vingada_sem_par, par, vinga/vingada_por), calculada na
+#     ordem da lista e com o que a fonte registra. É a referência dos totais (placar, IGL, P1) e não muda.
+#   * Evidência verificável — `verificavel`: o que vale em TODO "mundo" compatível com a fonte. Um mundo fixa o que a
+#     exportação não registra: a ordem dos eventos no mesmo tempo registrado (sem tick, qualquer ordem; com tick, a do
+#     tick e, no mesmo tick, a da sequência), a equipe de quem não tem equipe reconhecida, a identidade ausente ou
+#     ambígua (matador, vítima) e o tempo inválido. A regra é a mesma (`classifica`), aplicada a cada mundo; um fato é
+#     comprovado quando é o mesmo em todos os mundos, sem depender do pareamento histórico.
+# Estados de cada morte: 'trocada' | 'vingada_sem_par' | 'nao_trocada' | 'nao_aplicavel' (team kill, suicídio, mundo
+# com evidência explícita) | 'indeterminado' (motivos em `motivos`). Para cada abate: troca comprovada, indeterminada ou
+# comprovadamente não troca; e as relações verificáveis (morte vingada, evento de resposta, autoria) quando únicas.
 # É o contrato compartilhado: a Central, o KAST e os demais consumidores leem daqui, sem regras paralelas.
 ESTADOS_VERIFICAVEIS = ('trocada', 'vingada_sem_par', 'nao_trocada', 'indeterminado', 'nao_aplicavel')
-LIMITE_ORDENS = 720   # ordens possíveis avaliadas por round; acima disso, as mortes ligadas aos empates ficam indeterminadas
+LIMITE_MUNDOS = 4000   # aplicações da regra por round; acima disso, tudo que depende do desconhecido fica indeterminado
 _CAMPOS_CLASSIFICA = ('tipo', 'trade_kill', 'trade_death', 'vingada_sem_par', 'par', 'dt', 'vinga', 'vingada_por')
+_MUNDO = '\x00mundo'
 
 
 def _estado_estatistico(m):
@@ -241,7 +246,13 @@ def _motivo_desconhecido(m):
         return 'matador ausente'
     if _vazia(m.get('v')):
         return 'vítima ausente'
+    if m.get('tempo_invalido'):
+        return 'tempo inválido'
     return 'equipe desconhecida'
+
+
+def _estado_no_mundo(m):
+    return _estado_estatistico(m) if m['tipo'] == 'inimigo' else ('nao_aplicavel' if m['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'desconhecido')
 
 
 def _grupos_mesmo_tempo(ms, tx):
@@ -285,103 +296,219 @@ def _grupos_mesmo_tempo(ms, tx):
     return out
 
 
-def _estados_por_ordem(ms, janela, grupos):
-    """{índice original: conjunto de estados estatísticos} em todas as ordens compatíveis com a fonte; None se forem
-    ordens demais (acima de LIMITE_ORDENS)."""
+def _dimensoes(base, contexto, janela):
+    """O que a fonte não registra neste round, como dimensões de mundos: [(motivo, opções, aplica(linhas, opção))]."""
+    ctx = contexto or {}
+    equipes = dict(ctx.get('equipes') or {})
+    for m in base:   # sem contexto (uso direto da regra): equipes vistas nas próprias linhas
+        for q, tq in (('a', 'ta'), ('v', 'tv')):
+            if not _vazia(m.get(q)) and not m.get('ambigua') and not _vazia(m.get(tq)):
+                equipes.setdefault(m[q], m[tq])
+    rotulos = sorted({e for e in equipes.values() if not _vazia(e)} | set(ctx.get('rotulos') or ()))
+    while len(rotulos) < 2:
+        rotulos.append(f'\x00equipe{len(rotulos)}')
+    cand = list(ctx.get('candidatos') or sorted({m[q] for m in base for q in ('a', 'v') if not _vazia(m.get(q)) and not m.get('ambigua')}))
+    # uma identidade ausente também pode ser alguém fora do placar: um "outro" de cada equipe, distinto de todos
+    for r in rotulos:
+        equipes[f'\x00outro:{r}'] = r
+        cand.append(f'\x00outro:{r}')
+    homon = ctx.get('homonimos') or {}
+    dims = []
+
+    def opcoes_id(lista):
+        out = []
+        for sid in lista:
+            e = equipes.get(sid)
+            out += [(sid, e)] if not _vazia(e) else [(sid, r) for r in rotulos]
+        return out
+
+    # equipe desconhecida de identidade conhecida
+    sem_eq = sorted({m[q] for m in base for q, tq in (('a', 'ta'), ('v', 'tv'))
+                     if not _vazia(m.get(q)) and not m.get('ambigua') and _vazia(m.get(tq)) and _vazia(equipes.get(m[q]))})
+    for sid in sem_eq:
+        def ap(ms, eq, sid=sid):
+            for m in ms:
+                if m.get('a') == sid and not m.get('ambigua'):
+                    m['ta'] = eq
+                if m.get('v') == sid and not m.get('ambigua'):
+                    m['tv'] = eq
+        dims.append(('equipe desconhecida', list(rotulos), ap))
+    # identidade ausente ou ambígua
+    for i, m in enumerate(base):
+        amb = m.get('ambigua')
+        for q, tq, mot in (('a', 'ta', 'matador ausente'), ('v', 'tv', 'vítima ausente')):
+            if q == 'a' and m.get('mundo') is True:
+                continue
+            if amb and not _vazia(m.get(q)) and m.get(q) in homon:
+                opc, motivo = opcoes_id(homon[m[q]]), 'identidade ambígua'
+            elif amb and contexto is None and not _vazia(m.get(q)):
+                opc, motivo = opcoes_id(cand), 'identidade ambígua'   # sem contexto: não se sabe qual lado é o ambíguo
+            elif _vazia(m.get(q)):
+                opc, motivo = opcoes_id(cand) + ([(_MUNDO, None)] if q == 'a' else []), mot
+            else:
+                continue
+            if not opc:
+                continue
+
+            def ap(ms, o, i=i, q=q, tq=tq):
+                x = next(x for x in ms if x['_i'] == i)
+                if o[0] == _MUNDO:
+                    x['a'], x['mundo'] = '', True
+                else:
+                    x[q], x[tq] = o
+                x['ambigua'] = False
+            dims.append((motivo, opc, ap))
+        if amb and contexto is not None and not any(not _vazia(m.get(q)) and m.get(q) in homon for q in ('a', 'v')):
+            dims.append(('identidade ambígua', [None], lambda ms, o: None))   # sem candidatos: fica desconhecido em todo mundo
+    # tempo inválido: posições equivalentes em relação aos tempos válidos e às fronteiras da janela
+    validos = sorted({_exato(m.get('t')) for m in base if not m.get('tempo_invalido') and _exato(m.get('t')) is not None})
+    jan = _exato(janela)
+    pontos = sorted(set(validos) | {t + jan for t in validos} | {t - jan for t in validos}) or [Decimal(0)]
+    meios = [(x + y) / 2 for x, y in zip(pontos, pontos[1:])]
+    cands = sorted(set(pontos) | set(meios) | {pontos[0] - 1, pontos[-1] + 1})
+    for i, m in enumerate(base):
+        if m.get('tempo_invalido') or _exato(m.get('t')) is None:
+            def ap(ms, t, i=i):
+                x = next(x for x in ms if x['_i'] == i)
+                x['t'], x['tempo_invalido'] = float(t), False
+            dims.append(('tempo inválido', cands, ap))
+    return dims
+
+
+def _mundos(base, janela, dims):
+    """Aplica a regra em cada mundo. Devolve (resultados, completo): resultados = [(atribuição, ordem, classificação
+    por índice original, empates só entre tempos registrados)], com a atribuição = índice da opção de cada dimensão."""
     import itertools
     total = 1
-    for _, n, _g in grupos:
-        total *= n
-        if total > LIMITE_ORDENS:
-            return None
-    base = [{k: v for k, v in m.items() if k not in _CAMPOS_CLASSIFICA} for m in ms]
-    est = {i: set() for i in range(len(ms))}
-    for combo in itertools.product(*[list(g()) for _, _n, g in grupos]):
-        ordem = list(range(len(ms)))
-        for (pos, _n, _g), arr in zip(grupos, combo):
-            for slot, idx in zip(sorted(pos), arr):
-                ordem[slot] = idx
-        cl = classifica([dict(base[i]) for i in ordem], janela)
-        for slot, m in enumerate(cl):
-            est[ordem[slot]].add(_estado_estatistico(m))
-    return est
+    for _m, opc, _a in dims:
+        total *= max(1, len(opc))
+        if total > LIMITE_MUNDOS:
+            return [], False
+    res, runs = [], 0
+    inval = {m['_i']: bool(m.get('tempo_invalido') or _exato(m.get('t')) is None) for m in base}
+    for atr in itertools.product(*[range(len(opc)) for _m, opc, _a in dims]):
+        ms = [dict(m) for m in base]
+        for (_m, opc, ap), k in zip(dims, atr):
+            ap(ms, opc[k])
+        ms.sort(key=lambda m: (_exato(m.get('t')) if _exato(m.get('t')) is not None else Decimal(0)))
+        tx = [_exato(m.get('t')) for m in ms]
+        grupos = _grupos_mesmo_tempo(ms, tx)
+        # empate só entre tempos registrados: a variação vem da ordem; com um tempo atribuído, vem do tempo inválido
+        puros = all(not inval[ms[idx]['_i']] for g, _n, _g in grupos for idx in g)
+        n_ord = 1
+        for _g, n, _gen in grupos:
+            n_ord *= n
+        runs += n_ord
+        if runs > LIMITE_MUNDOS:
+            return [], False
+        for oi, combo in enumerate(itertools.product(*[list(g()) for _, _n, g in grupos]) if grupos else [()]):
+            ordem = list(range(len(ms)))
+            for (pos, _n, _g), arr in zip(grupos, combo):
+                for slot, idx in zip(sorted(pos), arr):
+                    ordem[slot] = idx
+            cl = classifica([dict(ms[k]) for k in ordem], janela)
+            por = {}
+            for m in cl:
+                vp, vg = m['vingada_por'], m['vinga']
+                por[m['_i']] = dict(estado=_estado_no_mundo(m), trade_kill=bool(m['trade_kill']) and m['tipo'] == 'inimigo',
+                                    vinga=cl[vg['indice']]['_i'] if vg else None,
+                                    vingada_por=cl[vp['indice']]['_i'] if vp else None,
+                                    autor_relacao=vp['autor_relacao'] if vp else None, postumo=vp['postumo'] if vp else None,
+                                    abate_do_matador=next((q['_i'] for q in cl if q['trade_kill'] and q['tipo'] == 'inimigo' and q['v'] == m['a']
+                                                           and m['tipo'] == 'inimigo'), None))
+            for m in base:   # linha que, neste mundo, vira duplicata de outra: desconhecida
+                por.setdefault(m['_i'], dict(estado='desconhecido', trade_kill=False, vinga=None, vingada_por=None, autor_relacao=None,
+                                             postumo=None, abate_do_matador=None))
+            res.append((atr, oi, por, puros))
+    return res, True
 
 
-def verificavel(cl, janela=JANELA_PADRAO):
-    """Confiabilidade de cada morte já classificada por `classifica` (mesma lista, sem alterar nada dela).
-    Devolve uma lista paralela a `cl` de dict(estado, estatistico, motivos) — ver ESTADOS_VERIFICAVEIS.
+def _unico(vals):
+    vals = set(vals)
+    return next(iter(vals)) if len(vals) == 1 else None
 
-    Fica indeterminada a morte cuja classificação depende de algo que a fonte não registra:
-    - ordem não comprovada: eventos no mesmo tempo registrado sem tick (ou no mesmo tick sem sequência) mudam o
-      resultado conforme a ordem, em qualquer posição da lista;
-    - a própria morte com identidade ambígua, matador ou vítima ausente, equipe desconhecida ou tempo inválido;
-    - um evento com tempo inválido, identidade ambígua ou equipe desconhecida que pode ser a morte do assassino na
-      janela ou disputar o mesmo abate (outra vítima do assassino, ou de matador ausente, perto da troca);
-    - o assassino ou a vítima morrem mais de uma vez no round (fonte inconsistente)."""
-    jan = _exato(janela)
-    tx = [_exato(m.get('t')) for m in cl]
-    grupos = _grupos_mesmo_tempo(cl, tx)
-    por_ordem = _estados_por_ordem(cl, janela, grupos) if grupos else {}
-    nos_grupos = {i for g, _n, _g in grupos for i in g}
+
+def verificavel(cl, janela=JANELA_PADRAO, contexto=None):
+    """Evidência verificável de cada eliminação já classificada por `classifica` (mesma lista, sem alterar nada dela).
+    Devolve uma lista paralela a `cl` de dict:
+      estado, estatistico, motivos — estado verificável da MORTE (ver ESTADOS_VERIFICAVEIS) e a marca histórica;
+      troca_kill — o ABATE é troca em todo mundo ('comprovada'), em algum ('indeterminada') ou em nenhum (None),
+                   independentemente de qual morte ele vingou;
+      vinga — índice da morte vingada, se o abate é troca comprovada e a morte é a mesma em todo mundo;
+      vingada_por — se a morte é comprovadamente trocada e o abate de resposta é o mesmo em todo mundo:
+                    dict(indice, autor_relacao, postumo); postumo None quando não é o mesmo em todo mundo;
+      sem_par — se a morte é comprovadamente vingada sem par: dict(indice do abate de resposta, pareada_com) quando únicos.
+    `contexto` (opcional, montado por correcoes.corrige_troca): equipes por identidade, rótulos, candidatos a uma
+    identidade ausente e homônimos de cada nome ambíguo. Sem ele, usa o que as próprias linhas mostram."""
+    base = [dict({k: v for k, v in m.items() if k not in _CAMPOS_CLASSIFICA}, _i=i) for i, m in enumerate(cl)]
+    dims = _dimensoes(base, contexto, janela)
+    res, completo = _mundos(base, janela, dims)
     mortes_de = {}
     for i, m in enumerate(cl):
-        if not _vazia(m.get('v')):
+        if not _vazia(m.get('v')) and not m.get('ambigua'):
             mortes_de.setdefault(m['v'], []).append(i)
     out = []
     for i, d in enumerate(cl):
         est = _estado_estatistico(d)
-        if d['tipo'] in ('team_kill', 'suicidio', 'mundo'):
-            out.append(dict(estado='nao_aplicavel', estatistico=est, motivos=[]))
+        r = dict(estado=None, estatistico=est, motivos=[], troca_kill=None, vinga=None, vingada_por=None, sem_par=None)
+        if not completo:
+            mot = sorted({mo for mo, _o, _a in dims} | ({'ordem não comprovada'} if _grupos_mesmo_tempo(cl, [_exato(m.get('t')) for m in cl]) else set()))
+            r.update(estado='nao_aplicavel' if d['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'indeterminado', motivos=mot,
+                     troca_kill='indeterminada' if d['tipo'] in ('inimigo', 'desconhecido') else None)
+            out.append(r)
             continue
+        vs = [p[i] for _a, _o, p, _pu in res]
+        ests = {v['estado'] for v in vs}
+        estado = _unico(ests)
+        if estado == 'desconhecido':
+            estado = None
         mot = set()
-        if d['tipo'] == 'desconhecido':
-            mot.add(_motivo_desconhecido(d))
-        if d.get('tempo_invalido') or tx[i] is None:
-            mot.add('tempo inválido')
-        if mot:
-            out.append(dict(estado='indeterminado', estatistico=est, motivos=sorted(mot)))
-            continue
-        K, tv, td = d['a'], d['tv'], tx[i]
-        if len(mortes_de.get(K, ())) > 1 or len(mortes_de.get(d['v'], ())) > 1:
+        K = d.get('a')
+        if d['tipo'] == 'inimigo' and (len(mortes_de.get(K, ())) > 1 or len(mortes_de.get(d['v'], ())) > 1):
             mot.add('morte duplicada')
-        if por_ordem is None:
-            if i in nos_grupos or any(cl[o]['a'] == K or cl[o]['v'] == K for o in nos_grupos):
-                mot.add('ordem não comprovada')
-            v_est = est
-        else:
-            ests = por_ordem.get(i, {est})
-            if len(ests) > 1:
-                mot.add('ordem não comprovada')
-            v_est = next(iter(ests)) if len(ests) == 1 else est   # a ordem da fonte (tick) prevalece sobre a da lista
-        # tempo da troca que pode ser disputada (a troca deste assassino, se houver)
-        t_troca = None
-        for q in cl:
-            if q['trade_kill'] and q['v'] == K and q['vinga'] and q['vinga']['matador'] == K:
-                t_troca = _exato(q.get('t'))
-                break
-        for o, x in enumerate(cl):
-            if o == i:
-                continue
-            inval = x.get('tempo_invalido') or tx[o] is None
-            desc = x['tipo'] == 'desconhecido'
-            if not (inval or desc):
-                continue
-            razao = 'tempo inválido' if inval else _motivo_desconhecido(x)
-            # x pode ser a morte do assassino, por alguém do time da vítima (ou de time desconhecido)
-            if (x.get('v') == K or _vazia(x.get('v'))) and x.get('a') != K and (x.get('ta') is None or _vazia(x.get('ta')) or x.get('ta') == tv
-                                                                               or x.get('a') == d['v'] or x.get('ambigua')):
-                if inval or 0 <= tx[o] - td <= jan:
-                    mot.add(razao)
-            # x pode disputar o mesmo abate: outra morte pelo assassino (ou por matador ausente/ambíguo), de alguém que pode
-            # ser do time da vítima, antes da troca e dentro da janela dela
-            if (est in ('trocada', 'vingada_sem_par') or v_est in ('trocada', 'vingada_sem_par')) and t_troca is not None:
-                pode_k = x.get('a') == K or _vazia(x.get('a')) or (x.get('ambigua') and x.get('a') != d['v'])
-                pode_time = x.get('tv') is None or _vazia(x.get('tv')) or x.get('tv') == tv or x.get('ambigua')
-                # só uma morte igual ou mais recente que esta poderia levar o par (vai para a mais recente)
-                if pode_k and pode_time and x.get('v') != d['v'] and (inval or (tx[o] >= td and 0 <= t_troca - tx[o] <= jan)):
-                    mot.add(razao)
-        out.append(dict(estado='indeterminado' if mot else v_est, estatistico=est, motivos=sorted(mot)))
+        if estado is None or mot:
+            mot |= _motivos(i, res, dims, d)
+            estado = 'indeterminado'
+        r.update(estado=estado, motivos=sorted(mot))
+        tks = {v['trade_kill'] for v in vs}
+        r['troca_kill'] = 'comprovada' if tks == {True} else ('indeterminada' if True in tks else None)
+        if r['troca_kill'] == 'comprovada':
+            r['vinga'] = _unico(v['vinga'] for v in vs)
+        if estado == 'trocada':
+            tk = _unico(v['vingada_por'] for v in vs)
+            if tk is not None:
+                pos = {v['postumo'] for v in vs}
+                r['vingada_por'] = dict(indice=tk, autor_relacao=_unico(v['autor_relacao'] for v in vs),
+                                        postumo=_unico(pos) if None not in pos else None)
+        elif estado == 'vingada_sem_par':
+            ab = _unico(v['abate_do_matador'] for v in vs)
+            if ab is not None:
+                r['sem_par'] = dict(indice=ab, pareada_com=_unico(p[ab]['vinga'] for _a, _o, p, _pu in res))
+        out.append(r)
     return out
+
+
+def _motivos(i, res, dims, cl_i):
+    """Que parte do desconhecido muda o estado da morte i: comparando mundos que diferem só nessa parte."""
+    mot = set()
+    por_atr = {}
+    for atr, oi, p, puros in res:
+        if puros:
+            por_atr.setdefault(atr, set()).add(p[i]['estado'])
+    if any(len(v) > 1 for v in por_atr.values()):
+        mot.add('ordem não comprovada')
+    for k, (motivo, _o, _a) in enumerate(dims):
+        grupos = {}
+        for atr, oi, p, _pu in res:
+            if oi == 0:   # mesma ordem de referência: só esta dimensão muda
+                grupos.setdefault(atr[:k] + atr[k + 1:], set()).add(p[i]['estado'])
+        if any(len(v) > 1 for v in grupos.values()):
+            mot.add(motivo)
+    if not mot and all(p[i]['estado'] == 'desconhecido' for _a, _o, p, _pu in res):
+        mot.add(_motivo_desconhecido(cl_i))   # desconhecida em todo mundo: o motivo é a própria linha
+    if not mot:
+        mot |= {motivo for motivo, _o, _a in dims} | ({'ordem não comprovada'} if len({oi for _a, oi, _p, _pu in res}) > 1 else set())
+    return mot
 
 
 def distribuicao(dts, janela=JANELA_PADRAO):

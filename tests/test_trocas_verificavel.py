@@ -69,7 +69,10 @@ ok(est([M(10, 'B', 'A1', 'b', 'a'), M(12, 'A2', 'B', 'a', 'b'), M(12, 'C', 'A4',
 ok(est([M(10, '', 'A1', None, 'a')])[0::2] == ('indeterminado', ['matador ausente']), 'matador ausente: indeterminado, não mundo')
 ok(est([M(10, 'B', 'A1', 'b', 'a', ambigua=True)])[0::2] == ('indeterminado', ['identidade ambígua']), 'identidade ambígua: indeterminado')
 ok(est([M(10, 'B', 'A1', None, 'a')])[0::2] == ('indeterminado', ['equipe desconhecida']), 'equipe desconhecida: indeterminado')
-ok(est([M(0.0, 'B', 'A1', 'b', 'a', tempo_invalido=True)])[0::2] == ('indeterminado', ['tempo inválido']), 'tempo inválido da morte: indeterminado')
+# 3.2: a morte de tempo inválido só fica indeterminada se o tempo puder mudar a classificação (alguém abateu o assassino)
+ok(est([M(0.0, 'B', 'A1', 'b', 'a', tempo_invalido=True)])[0::2] == ('nao_trocada', []), 'tempo inválido sem abate do assassino: não trocada em todo mundo')
+ok(est([M(0.0, 'B', 'A1', 'b', 'a', tempo_invalido=True), M(12, 'A2', 'B', 'a', 'b')])[0::2] == ('indeterminado', ['tempo inválido']),
+   'tempo inválido da morte com abate do assassino: indeterminado')
 # 6. evento desconhecido que pode ser a morte do assassino na janela
 ok(est([M(10, 'B', 'A1', 'b', 'a'), M(12, 'X', 'B', None, 'b')])[0::2] == ('indeterminado', ['equipe desconhecida']),
    'assassino abatido por alguém sem equipe: indeterminado (nunca não trocada)')
@@ -143,7 +146,8 @@ ok((kv[0]['troca_verificavel'], kv[1]['troca_motivos']) == ('indeterminado', ['v
 kn = [dict(partida=1, r=9, t=4.0, a='B1', v='A3', valida=True), dict(partida=1, r=9, t=float('nan'), a='B2', v='A2', valida=True),
       dict(partida=1, r=9, t=3.0, a='B1', v='A1', valida=True), dict(partida=1, r=9, t=6.0, a='A2', v='B1', valida=True)]
 corrige_troca(kn, pl)
-ok([x['id_evento'] for x in kn] == ['1:9:2', '1:9:0', '1:9:1', '1:9:3'] and kn[1]['troca_motivos'] == ['tempo inválido'],
+ok([x['id_evento'] for x in kn] == ['1:9:2', '1:9:0', '1:9:1', '1:9:3'] and kn[1]['troca_verificavel'] == 'nao_trocada'
+   and kn[2]['troca_verificavel'] == 'vingada_sem_par',
    'NaN vale 0 na ordem (como tempo ausente) e não desordena o round', [x['id_evento'] for x in kn])
 from app.correcoes import rodada, tempo  # noqa: E402
 ok([tempo(dict(t=v)) for v in (1.5, '2.5', 'inf', 'nan', '1_0', True, float('inf'), None, '')] == [1.5, 2.5, None, None, None, None, None, None, None]
