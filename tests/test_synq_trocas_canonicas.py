@@ -148,6 +148,17 @@ class Categorias(unittest.TestCase):
         self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
         self.assertNotIn(4, self.caso(c)['rounds'])
 
+    def test_tres_rotulos_fora_do_padrao_nao_presumem_equipe(self):
+        # CR 3.1 (decisão 3): com três rótulos (ou mistura com 'meu'/'inimigo'), a Central não deduz equipe do rótulo
+        def ed(d):
+            P = d['placar']; ci = P['c'].index('time')
+            for n, v in enumerate(P['v']):
+                v[ci] = ('CT', 'T', 'X')[n % 3]
+        self.mudar(ed)
+        T = synq._deb(str(self.root), 1)
+        js = synq.jogadores(T, {}, F.EU)
+        self.assertTrue(all(j['equipe'] is None for j in js), [j['equipe'] for j in js])
+
     def test_nome_repetido_nao_deixa_a_partida_inteira_incerta(self):
         # CR: um nome repetido (dois "Aliado 3") é tratado morte a morte, não pela divisão de equipes da partida
         def ed(d):

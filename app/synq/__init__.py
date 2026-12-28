@@ -36,6 +36,7 @@ import re
 from math import isclose
 
 from ..correcoes import corrige_troca, rodada, tempo
+from ..estat import ids as _ids
 from ..estat.trocas import JANELA_ESTATISTICA
 
 ORIGEM = dict(
@@ -234,15 +235,20 @@ def jogadores(T, linha, meu_sid):
     for p, sid in zip(pl, sids):
         if (meu_sid and sid == meu_sid) or _bool(p.get('eu')):
             meu_time = p.get('time')
+    # rótulos fora do padrão ('CT'/'T' gravados de um instante) só valem relativos ao dono quando o placar tem
+    # exatamente dois rótulos distintos; vazio ou três ou mais rótulos = equipe desconhecida (nunca presumida)
+    rot = {str(p.get('time')).strip() for p in pl if str(p.get('time') or '').strip() and _ids.equipe(p.get('time')) is None}
+    dois = len(rot) == 2 and not any(_ids.equipe(p.get('time')) for p in pl)
     out = []
     for p, sid in zip(pl, sids):
         t = p.get('time')
-        if t in ('meu', 'inimigo'):
-            eq = 'meu' if t == 'meu' else 'adversario'
-        elif t not in (None, '') and meu_time not in (None, ''):
-            eq = 'meu' if t == meu_time else 'adversario'
-        elif t not in (None, '') and foco is not None:
-            eq = 'meu' if t == foco else 'adversario'
+        e = _ids.equipe(t)
+        if e is not None:
+            eq = 'meu' if e == 'meu' else 'adversario'
+        elif dois and str(t or '').strip() in rot and str(meu_time or '').strip() in rot:
+            eq = 'meu' if str(t).strip() == str(meu_time).strip() else 'adversario'
+        elif dois and str(t or '').strip() in rot and foco is not None and str(foco).strip() in rot:
+            eq = 'meu' if str(t).strip() == str(foco).strip() else 'adversario'
         else:
             eq = None
         prob = 'sem_steamid' if not sid else ('steamid_repetido' if sids.count(sid) > 1 else None)
