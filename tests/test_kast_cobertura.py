@@ -49,7 +49,7 @@ def item_kast(notas, k):
 ok([ids.inteiro(v) for v in (1, 2.0, '3', ' 4 ', '5.0', '6e0', 1.5, True, False, '1.5', 'x', '', None, float('nan'), float('inf'), '0x1')]
    == [1, 2, 3, 4, 5, 6, None, None, None, None, None, None, None, None, None, None],
    '1. inteiro exato: aceita 1, 2.0, "3", "5.0"; recusa fração, booleano, texto, vazio e não finito (sem truncar)')
-ok([ids.inteiro(v) for v in ('2.0000000000000001', '1e-400', '9007199254740993', '1e30')] == [None, None, 9007199254740993, None],
+ok([ids.inteiro(v) for v in ('2.0000000000000001', '1e-400', '9007199254740993', '1e30', '0E-50')] == [None, None, 9007199254740993, None, 0],
    'CR 4.1: inteiro exato em decimal — sem arredondar pelo float', [ids.inteiro(v) for v in ('2.0000000000000001', '1e-400', '9007199254740993', '1e30')])
 ok((ids.partida({}, 7), ids.partida(dict(partida=''), 7), ids.partida(dict(partida='x'), 7), ids.partida(dict(partida='2.0'))) == (7, 7, None, 2),
    '1. partida da linha: ausente = origem; ilegível = None (nunca a origem por engano); "2.0" = 2')

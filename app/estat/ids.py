@@ -52,7 +52,7 @@ def inteiro(v):
             d = decimal.Decimal(v.strip())
         except decimal.InvalidOperation:
             return None
-        return int(d) if d.is_finite() and d == d.to_integral_value() and abs(d.adjusted()) < 30 else None
+        return int(d) if d.is_finite() and d.adjusted() < 30 and d == d.to_integral_value() else None
     return None
 
 
