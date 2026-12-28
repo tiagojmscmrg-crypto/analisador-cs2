@@ -198,6 +198,33 @@
   window.SYNQ = { abrirReplay, irDestino, recarregar: carrega, relogio, estado: S, arrumaRounds };
 
   const nomeEv = (e) => ({ morte: `morte para ${e.outro}`, abate: `abate em ${e.outro}`, abate_aliado: `abate em aliado (${e.outro}); não conta`, abate_incerto: `abate em ${e.outro} (equipe incerta; não conta)` })[e.tipo] || e.tipo;
+  /** Troca da morte, como o contrato canônico a classificou (estat.trocas.classifica, janela estatística de 5 s):
+   *  rótulo curto para a lista e explicação completa para o título. A relação estatística não prova a ordem das mortes:
+   *  sem tick, o mesmo tempo registrado fica como ordem não comprovada. Desconhecida nunca vira "não trocada". */
+  const AUTORIA = {
+    colega_vivo: ['trocada', 'por um colega vivo'],
+    auto_vinganca_postuma: ['trocada por você, depois de morto', 'por você mesmo, depois de morto (granada ou fogo); é troca na estatística, não apoio de colega'],
+    colega_ja_morto: ['trocada por colega já morto', 'por um colega que já estava morto (abate póstumo); é troca na estatística, não apoio de colega'],
+    incerta: ['trocada; autoria incerta', 'pela regra, mas não dá para afirmar se quem abateu já estava morto'],
+  };
+  function trocaTxt(e) {
+    if (!e || e.tipo !== 'morte') return null;
+    const t = e.troca, s = e.troca_sem_par;
+    if (e.troca_estado === 'houve' && t) {
+      const [curto, quem] = AUTORIA[t.autoria] || AUTORIA.incerta;
+      const mot = t.motivos && t.motivos.length ? ` (${t.motivos.join(', ')})` : '';
+      const quando = t.ordem_comprovada ? `${t.dt == null ? '' : num(t.dt, 2) + ' s '}depois da sua morte`
+        : 'no mesmo tempo registrado da sua morte; sem tick, a ordem das mortes não está comprovada';
+      return { curto: curto + (t.ordem_comprovada ? '' : '; ordem não comprovada'), longo: `Trocada ${quem}${mot}: ${t.por || '?'} abateu ${e.outro} ${quando}.` };
+    }
+    if (e.troca_estado === 'vingada_sem_par') {
+      return { curto: 'assassino abatido; troca contada em outra morte',
+        longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: esta morte não conta como trocada.` };
+    }
+    if (e.troca_estado === 'nao_houve') return { curto: null, longo: `Não trocada: ninguém do seu time abateu ${e.outro} em até ${(S.dado && S.dado.janela_troca_s) || 5} s.` };
+    if (e.troca_estado === 'nao_aplicavel') return { curto: null, longo: 'Troca não se aplica: morte por aliado, mundo ou suicídio.' };
+    return { curto: 'troca desconhecida', longo: 'Troca desconhecida: a equipe ou a identidade de quem participou não pôde ser verificada; esta morte fica fora da base.' };
+  }
   /** instante a rever num round: a sua morte, senão o primeiro evento seu; null = sem lance atribuível */
   const instante = (a) => { const e = a && (a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]); return e ? e.t : null; };
   /** O que o "Rever" faz, numa regra só para rótulos, títulos e leitores de tela: sem lance → início do round;
@@ -327,8 +354,10 @@
         const ul = el('ul', 'synq-evs'); ul.setAttribute('aria-label', `Seus eventos no round ${alvo.r}`);
         alvo.eventos.forEach((e) => {
           const li = el('li');
-          const b = botaoRever('synq-lnk synq-b-rv', `${relogio(e.t, alvo).txt} · ${nomeEv(e)}${e.tipo === 'morte' && e.troca ? ' (trocada)' : ''}`, alvo.r, e.t);
+          const tx = trocaTxt(e);
+          const b = botaoRever('synq-lnk synq-b-rv', `${relogio(e.t, alvo).txt} · ${nomeEv(e)}${tx && tx.curto ? ` (${tx.curto})` : ''}`, alvo.r, e.t);
           if (!b.disabled) b.title = `${trecho(e.t).titulo} ${num(e.t, 3)} s desde o fim do freeze time${e.pos ? '' : '; sem posição confiável no radar'}.`;
+          if (tx) { b.title = (b.title ? b.title + ' ' : '') + tx.longo; b.dataset.troca = e.troca_estado + (e.troca ? ':' + e.troca.autoria : ''); }
           li.append(b); ul.append(li);
         });
         c1e.append(ul);
@@ -436,7 +465,7 @@
     item('jogador', 'identificado pelo SteamID; os eventos guardam nomes, por isso um nome repetido na partida torna os eventos indisponíveis (nunca zero).');
     if (cobertura) item('cobertura', cobertura.cobertura);
     if (D.relogio) item('relógio', D.relogio.origem + ' O relógio só é arredondado (para cima) na tela, com a mesma função do Replay.');
-    item('troca', `um aliado abate quem te matou em até ${D.janela_troca_s} s (inclusive). Morte por aliado, mundo ou suicídio não se aplica; equipe desconhecida deixa a troca incerta e fora da base. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
+    item('troca', `regra oficial do aplicativo, a mesma do Placar e do IGL: a morte é trocada quando alguém do seu time abate quem te matou em até ${D.janela_troca_s} s (inclusive o mesmo instante), uma troca por abate; se o assassino matou mais de um, a troca vai para a morte mais recente e as outras ficam como "assassino abatido; troca contada em outra morte" (não trocadas na estatística). Quem trocou aparece separado: colega vivo, você mesmo depois de morto ou colega já morto (abates póstumos são troca na estatística, nunca apoio de colega). Sem tick na exportação, mortes no mesmo tempo registrado não têm ordem comprovada: a troca estatística continua valendo e a ordem ou a autoria ficam marcadas como não comprovadas. Morte por aliado, mundo ou suicídio não se aplica; equipe ou identidade desconhecida deixa a troca desconhecida e fora da base. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
     item('situações', 'as ocorrências não comprovam erro individual; rounds que não podem ser avaliados ficam fora do denominador.');
     item('radar', 'um ponto só é desenhado quando um único evento do Replay tem o mesmo round, autor, vítima e instante (±0,05 s).');
     item('Replay', `abre ${RECUO} s antes do lance, uma única vez; lance antes de ${RECUO} s ou sem lance seu: início do round. Só rounds com quadros no Replay podem ser revistos${D.tem_replay ? '' : ` (${motivoSemRp()})`}.`);
