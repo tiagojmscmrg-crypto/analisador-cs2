@@ -86,6 +86,19 @@ sp, se, sn = servido([dict(k=1, deb=dict(placar=pa1, nota_rounds=F.notas(pa1, (1
                       dict(k=2, deb=dict(placar=pa2, nota_rounds=F.notas(pa2, (1,), k=2), kills_all=dict(c=['r', 't'], v=5)))], 'placar', 'exclusoes', 'notas')
 ok(eu(sp, 1)['kast_estado'] == 'verificado' and eu(sp, 2)['kast_estado'] == 'indeterminado' and any(e['tabela'] == 'kills_all' and e['motivo'] == 'tabela inválida' for e in se)
    and len(sn['partidas']) == 2, 'CR 4.1: tabela compacta malformada na partida 2 vira inválida; a partida 1 fica intacta', (eu(sp, 1), eu(sp, 2), se))
+# CR 4.1 (rodada 2): 'v' falso ({}, 0, '', None, ausente) também não é tabela: inválida, nunca "vazia comprovada"
+for vv in ({}, 0, '', None, 'ausente'):
+    kt = dict(c=['partida', 'r', 't', 'a', 'v']) if vv == 'ausente' else dict(c=['partida', 'r', 't', 'a', 'v'], v=vv)
+    sp, se = servido([dict(k=1, deb=dict(placar=pa1, nota_rounds=F.notas(pa1, (1,), k=1), kills_all=kt))], 'placar', 'exclusoes')
+    ok(eu(sp)['kast_estado'] == 'indeterminado' and any(e['motivo'] == 'tabela inválida' for e in se),
+       f'CR 4.1: kills_all compacta com v={vv!r}: inválida, sem provar sobrevivência', (eu(sp), se))
+# CR 4.1 (rodada 2): arquivo antigo sem partida em rounds_deb e economia — a regra de compra segue aplicada
+pa5 = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=3, k=5)
+rd = [dict(r=r, compra_meu='GRAVADO', compra_adv='GRAVADO') for r in (1, 2, 3)]
+eco = [dict(r=r, time=t, eq=4800, dinheiro=3000) for r in (1, 2, 3) for t in ('meu', 'adv')]
+srd, = servido([dict(k=5, deb=dict(placar=pa5, nota_rounds=F.notas(pa5, (1, 2, 3), k=5), kills_all=[], rounds_deb=rd, economia=eco))], 'rounds_deb')
+ok(all(x['partida'] == 5 and x['compra_meu'] != 'GRAVADO' and x.get('compra_meu_gravada') == 'GRAVADO' for x in srd),
+   'CR 4.1: rounds_deb e economia sem partida recebem a do arquivo juntos: a compra segue recalculada', srd)
 # CR 4.1: tabela sem o campo partida recebe a do arquivo (as notas leem cada partida)
 pa = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1, k=4)
 sp, srd = servido([dict(k=4, deb=dict(placar=pa, nota_rounds=F.notas(pa, (1,), k=4), kills_all=[K(1, 5.0, 'Eu', 'B1', k=4)],

@@ -155,7 +155,8 @@ def _contas():
 
 
 # tabelas do Debrief que as telas e as notas agrupam por partida: a linha sem o campo recebe a partida do arquivo
-PARTIDA_DO_ARQUIVO = ('kills_all', 'placar', 'nota_rounds', 'rounds_deb', 'mortes_causa', 'lances', 'mira_jogadores', 'compras_conselho')
+PARTIDA_DO_ARQUIVO = ('kills_all', 'placar', 'nota_rounds', 'rounds_deb', 'mortes_causa', 'lances', 'mira_jogadores', 'compras_conselho',
+                      'economia', 'eco_jog')
 
 
 def _normaliza_partida(linhas, k, tabela, exclusoes, preenche=False):
@@ -217,7 +218,7 @@ def _deb(nome):
                 v = d.get(n, [])
                 try:
                     if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
-                        vv = v.get('v') or []
+                        vv = v.get('v')   # só lista é tabela: {}, 0, '' ou None não são "tabela vazia"
                         v = [dict(zip(v['c'], x)) if isinstance(x, list) else x for x in vv] if isinstance(vv, list) else None
                 except Exception:
                     v = None
