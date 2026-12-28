@@ -262,8 +262,9 @@ for it in range(1500):
         n += 1
         for chave, g, e in (('estado', c['estado'], esp), ('kill', c['troca_kill'], esp_k), ('vinga', c['vinga'], esp_v),
                             ('vingada_por', (c['vingada_por'] or {}).get('indice'), esp_p)):
-            if sobre_limite and g in ('indeterminado', 'indeterminada', None):
-                continue   # não afirmar é permitido acima do limite
+            # não afirmar é permitido acima do limite; mas trade kill None AFIRMA que o abate não é troca
+            if sobre_limite and (g in ('indeterminado', 'indeterminada') or (g is None and chave != 'kill')):
+                continue
             if g != e:
                 dif += 1
                 if dif <= 5:
@@ -275,7 +276,45 @@ for it in range(1500):
         casos['vinga'] += esp_v is not None
         casos['vingada_por'] += esp_p is not None
 ok(dif == 0 and n > 3000 and all(casos.values()), f'5. oráculo (estado, trade kill, morte vingada, evento de resposta): {n} eliminações, {dif} diferenças, {casos}; '
-   f'{globals().get("excedidos", 0)} round(s) acima do limite de mundos, sem nenhuma afirmação; '
+   f'{globals().get("excedidos", 0)} round(s) acima do limite de mundos, sem afirmação indevida (trade kill None conta como afirmação); '
    f'{globals().get("casos_ctx", [0])[0]} round(s) com contexto do elenco sem um jogador visto nos eventos')
+# 5b. acima do limite de mundos (empates grandes sem tick): o que o contrato afirmar — inclusive trade kill None, que
+#     afirma "não é troca" — tem de valer em todo mundo do oráculo
+rnd5 = random.Random(54)
+n5 = dif5 = acima = afirm_none = 0
+for it in range(90):
+    vivos, ms = [f'a{i}' for i in range(5)] + [f'b{i}' for i in range(5)], []
+    tempos = sorted(rnd5.choice((3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 9.0, 20.0)) for _ in range(rnd5.randint(7, 8)))
+    for t in tempos:
+        if len(vivos) < 2:
+            break
+        v = rnd5.choice(vivos)
+        ini = [p for p in vivos if p[0] != v[0]]
+        a = rnd5.choice(ini) if ini and rnd5.random() > 0.15 else rnd5.choice(vivos)
+        ms.append(dict(t=t, a=a, v=v, ta=a[0], tv=v[0]))
+        vivos.remove(v)
+    sem_eq = rnd5.choice([None, rnd5.choice([m['a'] for m in ms])])
+    if sem_eq:
+        for m in ms:
+            m['ta'] = None if m['a'] == sem_eq else m['ta']
+            m['tv'] = None if m['v'] == sem_eq else m['tv']
+    cl = trocas.classifica([dict(m) for m in ms])
+    vv = trocas.verificavel(cl)
+    res = [{i: r.get(i, ('?', False, None, None)) for i in range(len(cl))} for r in oraculo(cl, sem_eq, None)]
+    if len(res) <= trocas.LIMITE_MUNDOS:
+        continue
+    acima += 1
+    for i, c in enumerate(vv):
+        n5 += 1
+        sts, tks = {r[i][0] for r in res}, {r[i][1] for r in res}
+        esp = next(iter(sts)) if len(sts) == 1 and '?' not in sts else 'indeterminado'
+        esp_k = 'comprovada' if tks == {True} else ('indeterminada' if True in tks else None)
+        if c['estado'] != 'indeterminado' and c['estado'] != esp:
+            dif5 += 1
+        if c['troca_kill'] != 'indeterminada' and c['troca_kill'] != esp_k:
+            dif5 += 1
+        afirm_none += c['troca_kill'] is None and cl[i]['tipo'] == 'inimigo'
+ok(dif5 == 0 and acima >= 10 and afirm_none > 0, f'5b. acima do limite: {acima} rounds, {n5} eliminações, {dif5} afirmações indevidas; '
+   f'{afirm_none} trade kills afirmadas como não troca, todas confirmadas pelo oráculo')
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)
