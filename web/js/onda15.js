@@ -307,7 +307,7 @@
     const X = st.x15; if (!X) return;
     if (!st.idx) { if (X.kLan !== 'vazio:' + st.k + ':' + !!st.erro) { limpaLances(st); X.kLan = 'vazio:' + st.k + ':' + !!st.erro; } return; }
     const oculto = st.root.classList.contains('td13-oculto');
-    const k = `${st.k}|${st.r}|${S.sel ? S.sel.r + ':' + S.sel.t : ''}|${oculto}|${window.RP_ICV}|${tabela('decisoes') ? 1 : 0}`;
+    const k = `${st.k}|${st.r}|${S.sel ? S.sel.r + ':' + S.sel.t : ''}|${oculto}|${window.RP_ICV}|${tabela('decisoes') ? 1 : 0}|${tabela('kills_all') ? 1 : 0}`;
     if (!forca && X.kLan === k) return; X.kLan = k;
     X.det.replaceChildren(); X.tres.replaceChildren(); X.lst.replaceChildren();
     if (oculto) { X.lst.append(el('p', 'rp15-nota', 'Eventos e comentários ficam ocultos enquanto você decide. Eles voltam quando você revelar a jogada.')); return; }
@@ -435,9 +435,11 @@
       col.push({ p, n: st.names.get(+p).nome, d: metros(st, q[1] - s.x, q[2] - s.y), arma: ok ? e.arma : null, cls: ok ? rpClasse(e.arma) : null });
     }
     col.sort((a, b) => a.d - b.d);
-    const tr = o.ev.find((e) => e.tipo === 'kill' && e.v === s.a && +e.t > s.t && +e.t <= s.t + 5 && tm(pid(e.a)) === tm(vp));
-    return { vp, ap, col, mortos, semPos, troca: tr ? { quem: tr.a, dt: +tr.t - s.t } : null };
+    // a troca não é calculada aqui: é o fato canônico servido (kills_all.troca_fato, web/js/troca.js)
+    const tr = window.csTroca ? window.csTroca.fatoMorte(st.k, s.r, s.t, s.v, s.a) : { status: 'ok', fato: null };
+    return { vp, ap, col, mortos, semPos, troca: tr };
   }
+  const euNome = (st) => { for (const v of st.names.values()) if (v.eu) return v.nome; return null; };
   function blocoDuelo(st, s, box) {
     const D = duelo(st, s); if (!D) return;
     box.append(el('div', 'rp15-dh', 'Apoio e troca'));
@@ -448,7 +450,11 @@
     else if (c.d <= 10 && FOGO.includes(c.cls)) box.append(el('p', 'rp15-nota', `Possível troca: ${c.n} estava próximo (${n1(c.d)} m) e com ${c.arma} em mãos. Confira o ângulo dele: o programa não verifica linha de visão nem cobertura.`));
     else box.append(el('p', 'rp15-nota', `${c.n} estava a ${n1(c.d)} m quando ${s.v} morreu${c.arma ? `, com ${c.arma} em mãos` : ''}. Só a distância não mostra se ele conseguiria trocar.`));
     if (c && D.semPos.length) box.append(el('p', 'rp15-nota', `Mais perto entre os colegas localizados. Sem posição válida neste instante: ${D.semPos.join(', ')}.`));
-    box.append(el('p', 'rp15-nota', D.troca ? `Troca confirmada: ${D.troca.quem} eliminou ${s.a} ${n1(D.troca.dt)} s depois (critério do programa: um colega de quem morreu elimina o matador em até 5 s).` : `Sem troca: nenhum colega de ${s.v} eliminou ${s.a} nos 5 s seguintes (critério do programa).`));
+    // classe própria (não rp15-nota): o fato da troca fica visível, nunca recolhido no ⓘ das legendas longas (onda18)
+    const pf = el('p', 'rp15-troca', D.troca.status === 'loading' ? 'Troca: conferindo o registro de eliminações…'
+      : window.csTroca && D.troca.fato ? window.csTroca.frase(D.troca.fato, { vitima: s.v, matador: s.a, eu: euNome(st) }) : 'Troca desconhecida: o registro de trocas não está disponível.');
+    pf.dataset.troca = D.troca.fato ? D.troca.fato.estado + (D.troca.fato.troca ? ':' + D.troca.fato.troca.autoria : '') : 'carregando';
+    box.append(pf);
     const bts = el('div', 'rp15-bts');
     for (const x of D.col.slice(0, 3)) { const b = el('button', 'rp15-act2', `Ver pelo colega: ${x.n} (${n1(x.d)} m)`); b.title = 'Acompanha o colega no radar 2D no mesmo instante, sem tirar a pausa. Não há vídeo em primeira pessoa do colega nesta exportação.'; b.onclick = () => window.csSegue && window.csSegue(+x.p); bts.append(b); }
     if (D.ap != null) { const b = el('button', 'rp15-act2', `Ver pelo adversário: ${s.a}`); b.onclick = () => window.csSegue && window.csSegue(+D.ap); bts.append(b); }

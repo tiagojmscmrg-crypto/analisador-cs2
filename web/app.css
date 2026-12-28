@@ -213,6 +213,7 @@
 .cs .rp2.rp15[data-rp15="desktop"]{grid-template-rows:auto auto 1fr}
 .cs .rp2-clock-t,.cs .rp2-tempo,.cs .rp2-din,.cs .rp15-pl,.cs .rp2-hpn,.cs .rp2-kad,.cs .rp2-arn,.cs .rp15-rl,.cs .cr-tlbl{font-variant-numeric:tabular-nums}
 .cs .ai-dica,.cs .note,.cs .rp15-ds,.cs .rp15-nota{color:#b7bfca}
+.cs .rp15-troca{margin:4px 0 0;font-size:12px;line-height:1.45;color:#d5dde6}
 .cs .rp2-card.morto{opacity:.55;filter:grayscale(1)}.cs .rp2-card.morto .rp2-nm{opacity:1;color:#cfd5dd}
 .cs .rp2-card.sel-app{box-shadow:inset 0 0 0 2px #e05a8a,0 0 0 2px rgba(224,90,138,.35)!important;transition:box-shadow .2s}
 .cs .rp2-card.alvo-app{box-shadow:inset 0 0 0 2px #facc15!important}
