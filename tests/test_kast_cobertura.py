@@ -120,7 +120,33 @@ for n in ns:
 sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all=[K(1, 5.0, 'Eu', 'B1'), K(2, 5.0, 'B1', 'Eu')]))], 'placar', 'kast_rounds')
 a2 = next(x for x in kr if x['nome'] == 'A2' and x['r'] == 1)
 ok(a2['cobertura'] == 'parcial' and a2['S'] is None, '2. nota com morte que a tabela não tem: cobertura parcial, S desconhecido', a2)
-ok(all(x['cobertura'] == 'completa' for x in kr if x['nome'] != 'A2' or x['r'] != 1), '2. os outros jogador-rounds seguem com a cobertura completa')
+ok(all(x['cobertura'] == ('parcial' if x['r'] == 1 else 'completa') for x in kr),
+   '2. a cobertura é do round: todos do round 1 ficam parciais; o round 2 segue completo', [(x['nome'], x['r'], x['cobertura']) for x in kr])
+# CR 4.1: a cobertura é do ROUND — a nota de outro jogador que prova um evento ausente vale para todos
+ns = F.notas(pl, (1,))
+for n in ns:
+    if n['nome'] == 'A2':
+        n['kills'] = 1
+    if n['nome'] == 'B1':
+        n['morreu'] = True
+pl1r = [dict(p, rounds=1) for p in pl]
+sp, kr = servido([dict(k=1, deb=dict(placar=pl1r, nota_rounds=ns, kills_all=[K(1, 5.0, 'B1', 'Eu')]))], 'placar', 'kast_rounds')
+x = next(x for x in kr if x['eu'])
+ok(x['cobertura'] == 'parcial' and x['T'] is None and x['kast'] is None and eu(sp)['kast_estado'] == 'indeterminado',
+   'CR 4.1: a troca que falta na tabela (provada pelas notas de A2 e B1) deixa o T do dono desconhecido, não falso', x)
+ns = F.notas(pl, (1,))
+ns[0]['detalhe'] = None
+for n in ns:
+    if n['nome'] == 'A2':
+        n['kills'] = 1
+sp, kr = servido([dict(k=1, deb=dict(placar=pl1r, nota_rounds=ns, kills_all=[K(1, 5.0, 'B1', 'Eu')]))], 'kast_rounds')[0], None
+x = next(x for x in sp if x['eu'])
+ok(x['A'] is None and x['A_fonte'] is None and x['kast'] is None, 'CR 4.1: abate ausente da tabela: sem assistência falsa "pelos eventos"', x)
+sp, kr = servido([dict(k=1, deb=dict(placar=pl1r, nota_rounds=F.notas(pl, (1,)), kills_all=[K(1, 5.0, 'B1', 'Eu'), K('x', 6.0, 'A2', 'B1')]))],
+                 'placar', 'kast_rounds')
+x = next(x for x in kr if x['eu'])
+ok(x['cobertura'] == 'parcial' and x['T'] is None and eu(sp)['kast_estado'] == 'indeterminado',
+   'CR 4.1: eliminação sem round legível deixa a partida com cobertura parcial', x)
 sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1, 2)), kills_all=[]))], 'placar', 'kast_rounds')
 ok(eu(sp)['kast'] == 2 and eu(sp)['kast_estado'] == 'verificado' and all(x['cobertura'] == 'completa' for x in kr),
    '2. tabela presente e vazia, sem contradição nas notas: ausência comprovada de eventos (sobreviveu)', eu(sp))

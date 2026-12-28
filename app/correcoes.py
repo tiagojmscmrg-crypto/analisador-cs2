@@ -353,17 +353,24 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
             exc.append(dict(tabela='nota_rounds', partida=_partida(x) if isinstance(x, dict) else None, motivo='nota sem round ou partida legível'))
             continue
         por_k.setdefault(_partida(x), []).append(x)
+    sem_round = {}   # eliminações da partida que não pertencem a round nenhum: a cobertura da partida fica parcial
     for x in kills or []:
-        if isinstance(x, dict) and rodada(x) is not None and _partida(x) is not None:
-            eventos.setdefault((_partida(x), rodada(x)), []).append(x)
+        if isinstance(x, dict) and _partida(x) is not None:
+            if rodada(x) is not None:
+                eventos.setdefault((_partida(x), rodada(x)), []).append(x)
+            else:
+                sem_round[_partida(x)] = sem_round.get(_partida(x), 0) + 1
     pl_ok = [p for p in placar if isinstance(p, dict)]
     linhas, novos = [], []
     novos += [(p, _sem_kast('partida ilegível')) for p in pl_ok if _partida(p) is None]
     for k in sorted({_partida(p) for p in pl_ok if _partida(p) is not None} | set(por_k)):
         pl = [p for p in pl_ok if _partida(p) == k]
         try:
-            ls, nv = _kast_partida(k, pl, por_k.get(k, []), {r: xs for (kk, r), xs in eventos.items() if kk == k},
-                                   (cobertura or {}).get(k) if cobertura is not None else dict(kills='ok'), assist_replay, exc)
+            cob = dict((cobertura or {}).get(k) or dict(kills='ausente')) if cobertura is not None else dict(kills='ok')
+            if sem_round.get(k):
+                exc.append(dict(tabela='kills_all', partida=k, motivo='eliminação sem round legível', n=sem_round[k]))
+                cob['parcial'] = cob.get('parcial') or 'eliminação sem round legível'
+            ls, nv = _kast_partida(k, pl, por_k.get(k, []), {r: xs for (kk, r), xs in eventos.items() if kk == k}, cob, assist_replay, exc)
         except Exception as e:   # falha numa partida não derruba as outras: ela fica sem KAST, com o motivo
             exc.append(dict(tabela='kast', partida=k, motivo=f'falha no cálculo ({type(e).__name__})'))
             ls, nv = [], [(p, _sem_kast(f'falha no cálculo ({type(e).__name__})')) for p in pl]
@@ -407,6 +414,28 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
     grupos = {}
     for n in notas_k:
         grupos.setdefault((rodada(dict(r=n.get('round'))), _ident_nota(n)), []).append(n)
+    def jogador(ident, n):
+        p_ = idp.get(ident)
+        nm = identidade((p_ or n).get('nome'))
+        amb = nm in el['ambiguos']
+        sid = ids.steamid64((p_ or n).get('steamid'))
+        return dict(id=(sid or 'nome:' + nm) if amb else chave((p_ or n).get('nome')),
+                    equipe=ids.equipe((p_ or n).get('time')) if amb else el['time'].get(nm), chave_ambigua='nome:' + nm if amb else None)
+
+    # cobertura de cada ROUND (vale para todos os jogadores dele): parcial se o contrato não leu alguma linha, ou se a
+    # nota de QUALQUER jogador registra uma morte ou um abate dele que a tabela não tem
+    parciais = set()
+    for (r, ident), ns in grupos.items():
+        todos = [x for x in ev_k.get(r, []) if isinstance(x, dict)]
+        if any(x.get('troca_verificavel') == 'invalida' for x in todos):
+            parciais.add(r)
+            continue
+        j = jogador(ident, ns[0])
+        E = [ev(x) for x in todos]
+        pode_v = any(e['v'] == j['id'] or (not e['amb_v'] and e['v'] == '') or (e['amb_v'] and e['v'] == j['chave_ambigua']) for e in E)
+        pode_a = any(e['a'] == j['id'] or (not e['amb_a'] and e['a'] == '') or (e['amb_a'] and e['a'] == j['chave_ambigua']) for e in E)
+        if any((logico(m.get('morreu')) is True and not pode_v) or ((numero(m.get('kills')) or 0) > 0 and not pode_a) for m in ns):
+            parciais.add(r)
     replay = None
     por_jog = {}
     linhas = []
@@ -420,24 +449,17 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
         p_ = idp[ident]
         nm = identidade(p_.get('nome'))
         amb = nm in el['ambiguos']
-        sid = ids.steamid64(p_.get('steamid'))
-        jog = dict(id=(sid or 'nome:' + nm) if amb else chave(p_.get('nome')), equipe=ids.equipe(p_.get('time')) if amb else el['time'].get(nm),
-                   chave_ambigua='nome:' + nm if amb else None)
+        jog = jogador(ident, n)
         todos = [x for x in ev_k.get(r, []) if isinstance(x, dict)]
         E = [(x, ev(x)) for x in todos]
         dentro = [e for x, e in E if not fora_do_round(x) and x.get('troca_verificavel') not in ('duplicada', 'invalida')]
         # cobertura do round: o que o arquivo trouxe, o que o contrato leu e o que a nota do round registra
         if cob.get('kills') in ('ausente', 'invalida'):
             c_r = 'sem_eventos'
-        elif cob.get('parcial') or any(x.get('troca_verificavel') == 'invalida' for x in todos):
+        elif cob.get('parcial') or r in parciais:
             c_r = 'parcial'
         else:
             c_r = 'completa'
-            for m in ns:
-                pode_v = any(e['v'] == jog['id'] or (not e['amb_v'] and e['v'] == '') or (e['amb_v'] and e['v'] == jog['chave_ambigua']) for _x, e in E)
-                pode_a = any(e['a'] == jog['id'] or (not e['amb_a'] and e['a'] == '') or (e['amb_a'] and e['a'] == jog['chave_ambigua']) for _x, e in E)
-                if (logico(m.get('morreu')) is True and not pode_v) or ((numero(m.get('kills')) or 0) > 0 and not pode_a):
-                    c_r = 'parcial'
         # assistência: a nota conta pelo round do jogo, que já avançou nos eventos pós-round do round anterior
         # (gravados aqui com t < 0). Só prova assistência DENTRO do round se houver mais do que esses eventos explicam
         nas = {_assists_nota(m) for m in ns}
