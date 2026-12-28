@@ -60,9 +60,9 @@ class Termos(unittest.TestCase):
             with self.subTest(estado=est, autoria=aut, eu=o['eu']):
                 self.assertTrue(L and o['rot'])
                 apoio = est == 'houve' and aut == 'colega_vivo'
-                self.assertEqual('e foi apoio de colega' in L, apoio)                       # só o colega vivo é apoio
+                self.assertEqual('foi apoio de colega.' in L.lower().replace('não foi apoio de colega', ''), apoio)                       # só o colega vivo é apoio
                 if est == 'houve' and aut in ('auto_vinganca_postuma', 'colega_ja_morto'):
-                    self.assertIn('não foi apoio de colega', L)
+                    self.assertIn('não foi apoio de colega', L.lower())
                     self.assertIn('póstuma', o['curto'])
                     self.assertIn('póstuma', o['causa'])
                     self.assertIn('não foi apoio', o['causa'])
@@ -83,6 +83,35 @@ class Termos(unittest.TestCase):
                     self.assertNotIn('. você', L)                                      # frase começa com maiúscula
                 if est in ('incerto', 'nao_aplicavel', 'vingada_sem_par'):
                     self.assertNotIn('sem colega perto', o['causa'])
+
+    def test_frase_do_placar_le_so_a_camada_historica(self):
+        """7.1: o que o texto diz do placar vem só de `estatistica`, em todas as combinações das duas camadas (inclusive
+        as divergentes: verificável houve × histórica vingada sem par; verificável vingada sem par × histórica trocada)."""
+        js = JS.replace("estatistica:'trocada'", "estatistica:EST").replace(
+            "for(const est of JSON.parse(process.argv[2]))", "for(const EST of ['trocada','vingada_sem_par','nao_trocada',null])for(const est of JSON.parse(process.argv[2]))").replace(
+            "out.push({est,aut,", "out.push({EST,est,aut,")
+        from app import fato_troca
+        estados = sorted(set(fato_troca.ESTADO.values()))
+        out = json.loads(subprocess.run(['node', '-e', js, os.path.join(RAIZ, 'web', 'js', 'troca.js'), json.dumps(estados)],
+                                        capture_output=True, text=True, check=True).stdout)
+        self.assertEqual({o['EST'] for o in out}, {'trocada', 'vingada_sem_par', 'nao_trocada', None})
+        for o in out:
+            L, e, est = o['longo'], o['EST'], o['est']
+            pl = L[L.find(' No placar') if ' No placar' in L else L.find(' Conta como troca no placar'):] if 'placar' in L else ''
+            with self.subTest(historica=e, verificavel=est, autoria=o['aut']):
+                if e is None or est == 'nao_aplicavel':
+                    self.assertNotIn('placar', L)
+                    continue
+                self.assertEqual('Conta como troca no placar' in L or 'como trocada' in pl.replace('não como trocada', '').replace('não conta como trocada', ''), e == 'trocada', L)
+                self.assertEqual('vingada sem par, não como trocada' in pl or 'não conta como trocada' in pl, e == 'vingada_sem_par', L)
+                self.assertEqual('como não trocada' in pl, e == 'nao_trocada' and est != 'nao_houve', L)
+                if est == 'nao_houve' and e == 'nao_trocada':
+                    self.assertNotIn('placar', L)
+                if est == 'incerto':
+                    self.assertIn('a fonte não comprova isso', pl)
+                if est in ('houve', 'vingada_sem_par', 'nao_houve') and (est, e) not in (('houve', 'trocada'), ('vingada_sem_par', 'vingada_sem_par'), ('nao_houve', 'nao_trocada')):
+                    self.assertIn('ordem da lista', pl)                                 # divergência dita como regra do placar
+                self.assertNotIn('a fonte não comprova', pl if est != 'incerto' else '')
 
 
 if __name__ == '__main__':

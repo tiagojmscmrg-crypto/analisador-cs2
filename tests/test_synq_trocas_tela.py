@@ -19,11 +19,11 @@ from test_academy_tela import porta_livre, sobe  # noqa: E402
 M = (4, 20.0, 'Rival 1', 'Você')
 CASOS = [
     # nome, kills extras do R4, data-troca, rótulo curto esperado (None = sem sufixo), trechos do título, em "morte sem troca"
-    ('colega vivo', [M, (4, 22.5, 'Aliado 2', 'Rival 1')], 'houve:colega_vivo', 'trocada por colega vivo', ['Trocada por colega vivo', 'Aliado 2 eliminou Rival 1 2,5 s depois da sua morte', 'foi apoio de colega'], False),
+    ('colega vivo', [M, (4, 22.5, 'Aliado 2', 'Rival 1')], 'houve:colega_vivo', 'trocada por colega vivo', ['Trocada por colega vivo', 'Aliado 2 eliminou Rival 1 2,5 s depois da sua morte', 'Foi apoio de colega'], False),
     ('auto-vingança póstuma', [M, (4, 21.0, 'Você', 'Rival 1')], 'houve:auto_vinganca_postuma', 'troca póstuma sua',
-     ['Troca póstuma da própria vítima: você mesmo eliminou Rival 1 1,0 s após a sua morte', 'não foi apoio de colega'], False),
+     ['Troca póstuma da própria vítima: você mesmo eliminou Rival 1 1,0 s após a sua morte', 'Não foi apoio de colega.'], False),
     ('abate póstumo de colega', [(4, 17.0, 'Rival 1', 'Aliado 2'), M, (4, 21.0, 'Aliado 2', 'Rival 1')], 'houve:colega_ja_morto',
-     'troca póstuma de colega', ['Troca póstuma de colega: Aliado 2, que já tinha morrido', 'não foi apoio de colega vivo'], False),
+     'troca póstuma de colega', ['Troca póstuma de colega: Aliado 2, que já tinha morrido', 'Não foi apoio de colega vivo.'], False),
     ('autoria incerta (morte do autor depois na lista)', [M, (4, 22.0, 'Aliado 2', 'Rival 1'), (4, 22.0, 'Rival 2', 'Aliado 2')], 'houve:incerta',
      'trocada; autoria incerta', ['não dá para afirmar se Aliado 2 já tinha morrido', 'ordem não comprovada'], False),
     ('autoria incerta (morte do autor antes na lista)', [M, (4, 22.0, 'Rival 2', 'Aliado 2'), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve:incerta',
@@ -31,7 +31,7 @@ CASOS = [
     ('mesmo instante sem tick', [M, (4, 20.0, 'Aliado 2', 'Rival 1')], 'incerto', 'troca desconhecida: ordem não comprovada',
      ['a fonte não registra o suficiente', 'Não é um erro seu', 'No placar, a regra estatística conta esta morte como trocada; a fonte não comprova isso'], False),
     ('vingada sem par', [(4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1')], 'vingada_sem_par',
-     'vingada sem par', ['deu a outra morte, mais recente', 'houve resposta: não é falta de apoio'], False),
+     'vingada sem par', ['este trocou outra morte, mais recente', 'Houve resposta: não é falta de apoio.'], False),
     ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Sem troca: ninguém do seu time eliminou Rival 1 nos 5 s seguintes'], True),
     ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'incerto', 'troca desconhecida: ordem não comprovada',
      ['No placar, a regra estatística conta esta morte como não trocada; a fonte não comprova isso'], False),
@@ -113,9 +113,9 @@ def main():
                         falhas.append(f'{nome}: "Morte sem troca" inclui R4 = {v["caso"]}, esperado {em_caso}')
                     if (troca != 'nao_houve' or curto) and 'Sem troca:' in v['title']:
                         falhas.append(f'{nome}: aparece como sem troca')
-                    if ('postuma' in troca or 'colega_ja_morto' in troca) and 'não foi apoio de colega' not in v['title']:
+                    if ('postuma' in troca or 'colega_ja_morto' in troca) and 'Não foi apoio de colega' not in v['title']:
                         falhas.append(f'{nome}: abate póstumo descrito como apoio')
-                    if troca != 'houve:colega_vivo' and 'foi apoio de colega.' in v['title'] and 'não foi apoio' not in v['title']:
+                    if troca != 'houve:colega_vivo' and 'Foi apoio de colega.' in v['title']:
                         falhas.append(f'{nome}: apoio de colega vivo fora do colega vivo')
                     if troca.startswith('houve') and 'ordem não comprovada' in (curto or '') and ' s depois da sua morte' in v['title']:
                         falhas.append(f'{nome}: ordem não registrada apresentada como "depois da sua morte"')

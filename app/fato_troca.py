@@ -384,7 +384,7 @@ def corrige_momentos(momentos, kills, placar):
             # troca comprovada, mas sem dizer qual morte de colega ela vingou: nem nega a troca, nem escolhe uma vítima
             tit = 'Trade de um colega'
             tx = str(m['texto_gravado']).replace(f'Quando o {col0} morreu, você matou', 'Logo depois da morte de um colega, você matou')
-            tx += ' A troca está comprovada, mas o registro não permite dizer qual morte de colega ela vingou.'
+            tx += ' A troca está comprovada, mas o registro não permite dizer qual morte de colega ela vingou.' + _placar_abate(vf)
             m.update(cat='troca', titulo=tit, rotulo=tit, texto=tx, troca_estado='houve', troca_autoria=None)
         elif vf and vf['estado'] == 'houve':
             v = vf['vitima'] or col0
@@ -393,19 +393,33 @@ def corrige_momentos(momentos, kills, placar):
             if col0 != v:
                 tx = tx.replace(f'Quando o {col0} morreu', f'Quando o {v} morreu')
             if vf['autoria'] in ('colega_ja_morto', 'auto_vinganca_postuma'):
-                tx += (' Você já tinha morrido: é troca póstuma da própria vítima; conta como troca no placar, mas não foi apoio de colega.'
-                       if vf['autoria'] == 'auto_vinganca_postuma' else ' Você já tinha morrido: é troca póstuma; conta como troca no placar, mas não foi apoio de colega vivo.')
+                tx += (' Você já tinha morrido: é troca póstuma da própria vítima, não foi apoio de colega.'
+                       if vf['autoria'] == 'auto_vinganca_postuma' else ' Você já tinha morrido: é troca póstuma, não foi apoio de colega vivo.')
             elif vf['autoria'] == 'incerta':
                 tx += ' Não dá para afirmar se você ainda estava vivo nesse instante.'
+            tx += _placar_abate(vf)
             m.update(cat='troca', titulo=tit, rotulo=tit, texto=tx, troca_estado='houve', troca_autoria=vf['autoria'])
         else:
             e = vf['estado'] if vf else 'incerto'
             mot = (vf or {}).get('motivos') or ([] if vf else [NAO_LOCALIZADA])
             tit = f'Kill depois da morte do {col0}'
             tx = str(m['texto_gravado']) + (' Troca desconhecida' + (f": {'; '.join(mot)}" if mot else '') + ' (falta informação no registro; não é um erro seu).' if e == 'incerto'
-                                             else ' Pela regra do placar, este abate não trocou a morte do colega (sem troca).')
+                                             else ' Pela fonte, este abate não trocou a morte do colega (sem troca).') + _placar_abate(vf)
             m.update(cat='kill', titulo=tit, rotulo=tit, texto=tx, troca_estado=e, troca_autoria=None)
     return momentos
+
+
+def _placar_abate(vf):
+    """Frase do placar para um abate seu: lê SÓ a marca histórica do abate (`estatistica`, a regra estatística pela ordem
+    da lista), separada do fato verificável. Concorda com a fonte: frase curta; diverge: diz o que o placar conta."""
+    if not vf:
+        return ''
+    est, e = vf.get('estatistica'), vf.get('estado')
+    if e == 'houve':
+        return ' Conta como troca no placar.' if est else ' No placar, a regra estatística, que segue a ordem da lista de eliminações, não conta este abate como troca.'
+    if e == 'nao_houve':
+        return ' No placar, a regra estatística, que segue a ordem da lista de eliminações, conta este abate como troca.' if est else ''
+    return ' No placar, a regra estatística conta este abate como troca; a fonte não comprova isso.' if est else ''
 
 
 _SOZINHO = {'colega_vivo': 'sua morte foi trocada por colega vivo',

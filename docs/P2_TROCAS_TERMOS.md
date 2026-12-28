@@ -1,4 +1,4 @@
-# P2: vocabulário único da troca nas telas (etapa 6)
+# P2: vocabulário único da troca nas telas (etapas 6 e 7)
 
 Central, KAST, Debrief, Replay e Coach usam os mesmos termos. Os textos saem de dois lugares:
 - `web/js/troca.js` (`csTroca.textos`, `frase`, `rotulo`, `textoCausa`, `resumoLance`), nas telas;
@@ -10,15 +10,25 @@ O fato vem do contrato canônico (`docs/P2_TROCAS_CONFIABILIDADE.md`).
 
 | Estado do fato | Selo curto | O que a explicação diz |
 |---|---|---|
-| `houve` com autoria `colega_vivo` | **trocada por colega vivo** | Conta no placar **e** foi apoio de colega. É o único estado que é apoio tático. |
-| `houve` com autoria `auto_vinganca_postuma` | **troca póstuma da própria vítima** (do seu ponto de vista: *troca póstuma sua*) | A própria vítima eliminou o matador depois de morta (granada ou fogo). Conta no placar, mas não foi apoio de colega. |
-| `houve` com autoria `colega_ja_morto` | **troca póstuma de colega** | Um colega que já tinha sido eliminado eliminou o matador. Conta no placar, mas não foi apoio de colega vivo. |
-| `houve` com autoria `incerta` | **trocada; autoria incerta** | Conta no placar; não dá para afirmar se o autor ainda estava vivo. |
+| `houve` com autoria `colega_vivo` | **trocada por colega vivo** | Foi apoio de colega. É o único estado que é apoio tático. |
+| `houve` com autoria `auto_vinganca_postuma` | **troca póstuma da própria vítima** (do seu ponto de vista: *troca póstuma sua*) | A própria vítima eliminou o matador depois de morta (granada ou fogo). Não foi apoio de colega. |
+| `houve` com autoria `colega_ja_morto` | **troca póstuma de colega** | Um colega que já tinha morrido eliminou o matador. Não foi apoio de colega vivo. |
+| `houve` com autoria `incerta` | **trocada; autoria incerta** | Não dá para afirmar se o autor ainda estava vivo. |
 | `houve` sem a resposta identificada | **trocada; resposta não identificada** | Alguém do time eliminou o matador a tempo, mas a fonte não diz qual abate foi a resposta. |
-| `vingada_sem_par` | **vingada sem par** | O matador caiu na janela, mas a troca foi dada a outra morte, mais recente. Houve resposta: não é falta de apoio. |
+| `vingada_sem_par` | **vingada sem par** | O matador caiu na janela, mas cada abate troca uma só morte, e este trocou outra (a mais recente, quando a fonte comprova qual; com lacuna no round, sem dizer qual). Houve resposta: não é falta de apoio. |
 | `nao_houve` | **sem troca** | Ninguém do time eliminou o matador na janela. É o único estado que conta como falta de troca. |
 | `nao_aplicavel` | **troca não se aplica** | Team kill, suicídio, mundo ou evento depois do fim do round, com o motivo. |
 | `incerto` | **troca desconhecida** | A fonte não registra o suficiente. A explicação diz que **não é um erro do jogador** e traz os motivos. Quando há lacuna, também traz a resposta comprovada ao matador. |
+
+**O que o placar conta (etapa 7) é uma frase à parte**, que lê só a marca histórica (`estatistica`: trocada, vingada sem par, não trocada) e nunca o estado verificável:
+- as duas camadas concordam: "Conta como troca no placar." (houve × trocada), "No placar, esta morte não conta como trocada." (vingada sem par × vingada sem par) ou nada (sem troca × não trocada);
+- divergem (por exemplo, houve na fonte e vingada sem par no placar, quando o tick mostra uma ordem diferente da ordem da lista): "No placar, a regra estatística, que segue a ordem da lista de eliminações, conta esta morte como …";
+- troca desconhecida: "No placar, a regra estatística conta esta morte como …; a fonte não comprova isso.";
+- sem a marca (dados antigos) ou troca que não se aplica: nada.
+
+O Coach faz o mesmo com o abate (`fato_troca._placar_abate`, pela marca histórica do abate).
+
+**Round com lacuna (etapa 7):** a resposta comprovada ao matador e a vingada sem par continuam, mas sem o pareamento (`pareada_com` vazio) e sem o apoio de colega vivo (autoria incerta), que uma eliminação ausente do registro poderia desmentir (`fato_troca._na_lacuna`). A autoria póstuma, provada pela morte registrada do autor, continua.
 
 O termo do CS2 "trade" continua nos títulos do Coach ("Trade do X") e nos rótulos das estatísticas do placar.
 

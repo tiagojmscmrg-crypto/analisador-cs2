@@ -20,14 +20,14 @@ import trocas_telas_fixture as F  # noqa: E402
 from test_academy_tela import porta_livre, sobe  # noqa: E402
 
 # trechos obrigatórios e proibidos do painel do lance, por round
-PAINEL = {**{i: (['Trocada por colega vivo: você eliminou Rival 1', f'{dt:.1f}'.replace('.', ',') + ' s depois da morte de Aliado 2', 'foi apoio de colega'], ['póstuma'])
+PAINEL = {**{i: (['Trocada por colega vivo: você eliminou Rival 1', f'{dt:.1f}'.replace('.', ',') + ' s depois da morte de Aliado 2', 'Foi apoio de colega.'], ['póstuma'])
              for i, dt in zip(range(1, 8), F.DTS_P1)},
-          8: (['Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 'não foi apoio de colega'], ['Trocada por colega vivo', 'e foi apoio']),
-          9: (['Troca póstuma da própria vítima: o próprio Aliado 3 eliminou Rival 2', 'não foi apoio de colega'], ['Trocada por colega vivo', 'e foi apoio']),
-          10: (['Vingada sem par: Aliado 2 eliminou Rival 1', 'deu a outra morte', 'não é falta de apoio'], ['Sem troca', 'Trocada por']),
+          8: (['Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 'Não foi apoio de colega.'], ['Trocada por colega vivo', 'Foi apoio de colega.']),
+          9: (['Troca póstuma da própria vítima: o próprio Aliado 3 eliminou Rival 2', 'Não foi apoio de colega.'], ['Trocada por colega vivo', 'Foi apoio de colega.']),
+          10: (['Vingada sem par: Aliado 2 eliminou Rival 1', 'este trocou outra morte', 'não é falta de apoio'], ['Sem troca', 'Trocada por']),
           11: (['Sem troca: ninguém do seu time eliminou Rival 1'], ['Trocada']),
           12: (['Troca desconhecida', 'Não é um erro seu'], ['Sem troca', 'Trocada por']),
-          13: (['Troca póstuma de colega: Aliado 2, que já tinha morrido', 'não foi apoio de colega vivo'], ['Trocada por colega vivo']),
+          13: (['Troca póstuma de colega: Aliado 2, que já tinha morrido', 'Não foi apoio de colega vivo.'], ['Trocada por colega vivo']),
           14: (['Troca não se aplica: eliminação por um colega (team kill)'], ['Sem troca', 'Trocada']),
           15: (['Trocada por colega vivo: Aliado 3 eliminou Rival 2', 'depois da sua morte'], ['póstuma']),
           16: (['Trocada por colega vivo: você eliminou Rival 1', 'da morte de Aliado 3'], []),
