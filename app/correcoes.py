@@ -24,7 +24,9 @@ from .estat import ids, kast as kast_e, trocas
 # Mesma gramática numérica da Central (synq._num) e do Replay (rpNum): números e textos decimais simples; booleanos,
 # texto vazio, hexadecimal, '1_0', 'nan' e 'inf' em texto não são números. Assim a regra de troca, o kills_all servido
 # e a Central leem o mesmo tempo e o mesmo round de cada linha (mesma ordem, mesmo id_evento).
-_RE_NUM = re.compile(r'^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$')
+# ASCII estrito (P2 etapa 6): dígitos e espaços só ASCII — '٥' ou '\x1f5' não são números (antes o '\x1f5' casava e
+# float() lançava ValueError). O Replay (web/js/troca.js) usa exatamente esta gramática.
+_RE_NUM = re.compile(r'^[ \t\n\r\f\v]*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?[ \t\n\r\f\v]*$', re.ASCII)
 
 
 def numero(v):
@@ -33,7 +35,10 @@ def numero(v):
     if isinstance(v, (int, float)):
         return float(v)
     if isinstance(v, str) and _RE_NUM.match(v):
-        return float(v)
+        try:
+            return float(v)
+        except ValueError:
+            return None
     return None
 
 
@@ -323,7 +328,7 @@ def _sem_kast(motivo, **extra):
                      kast_lacunas=None, kast_presenca=None, kast_motivo=motivo), **extra)
 
 
-def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None, exclusoes=None):
+def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None, exclusoes=None, parciais=None):
     """KAST pela definição única (estat.kast, versão 2), calculado na leitura a partir do contrato de trocas
     (kills_all depois de corrige_troca) e da presença e das assistências de nota_rounds. Não precisa de reanálise.
 
@@ -344,7 +349,8 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
     ausência de abate, de morte ou de troca (ver estat.kast). Um round também fica com cobertura parcial quando a nota
     registra uma morte ou um abate do jogador que a tabela não tem, ou quando o contrato não leu o round.
     `assist_replay(partida)`: opcional, devolve contadores_assist_replay da partida (só é chamado quando a nota não
-    decide a assistência). `exclusoes`: lista opcional que recebe o que ficou fora, com o motivo.
+    decide a assistência). `exclusoes`: lista opcional que recebe o que ficou fora, com o motivo. `parciais`: opcional,
+    os rounds parciais já calculados por cobertura_rounds (o servidor calcula uma vez para o KAST e para o fato).
     Uma partida que falha não derruba as outras. Devolve as linhas por jogador-round (tabela kast_rounds)."""
     exc = exclusoes if exclusoes is not None else []
     por_k, eventos = {}, {}
@@ -370,7 +376,8 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None,
             if sem_round.get(k):
                 exc.append(dict(tabela='kills_all', partida=k, motivo='eliminação sem round legível', n=sem_round[k]))
                 cob['parcial'] = cob.get('parcial') or 'eliminação sem round legível'
-            ls, nv = _kast_partida(k, pl, por_k.get(k, []), {r: xs for (kk, r), xs in eventos.items() if kk == k}, cob, assist_replay, exc)
+            pk = None if parciais is None else {r: m for (kk, r), m in parciais.items() if kk == k}
+            ls, nv = _kast_partida(k, pl, por_k.get(k, []), {r: xs for (kk, r), xs in eventos.items() if kk == k}, cob, assist_replay, exc, pk)
         except Exception as e:   # falha numa partida não derruba as outras: ela fica sem KAST, com o motivo
             exc.append(dict(tabela='kast', partida=k, motivo=f'falha no cálculo ({type(e).__name__})'))
             ls, nv = [], [(p, _sem_kast(f'falha no cálculo ({type(e).__name__})')) for p in pl]
@@ -469,23 +476,34 @@ def _notas_cobertas(jogs, eventos):
     return _atribuicao_conjunta(abates, mortes, eventos, ok_abate, lambda e, j: pode(e, 'v', j))
 
 
-LIMITE_ATRIBUICAO = 200000   # passos da busca; acima, o round fica com cobertura parcial (nunca afirma completa)
+LIMITE_ATRIBUICAO = 200000   # passos da busca (atribuição das mortes e emparelhamento dos abates); acima, o round fica com cobertura parcial (nunca afirma completa)
 
 
 def _atribuicao_conjunta(abates, mortes, eventos, ok_abate, ok_morte):
     """Existe uma atribuição em que cada vaga de abate e cada vaga de morte recebe um evento DISTINTO para o seu papel
     (um evento serve a no máximo um abate e a no máximo uma morte) e nenhum evento é ao mesmo tempo o abate e a morte do
-    MESMO jogador? Um evento pode explicar o abate de um jogador e a morte de outro. Busca exata com poda: primeiro as
+    MESMO jogador, nem o abate de um jogador e a morte de um colega conhecido dele (a nota só conta abate de adversário)?
+    Um evento pode explicar o abate de um jogador e a morte de um adversário dele. Busca exata com poda: primeiro as
     mortes (poucas, e quase sempre com um só evento possível), depois um emparelhamento dos abates sem os pares
     proibidos. Se a busca passa do limite, responde False (cobertura parcial: a fonte não comprova a completa)."""
     passos = [0]
+
+    def proibido(j_morte, j_abate):   # o mesmo evento não é o abate de j e a morte de j, nem de um colega conhecido de j
+        if j_morte is None:
+            return False
+        if j_morte['id'] == j_abate['id']:
+            return True
+        return j_morte.get('equipe') is not None and j_morte.get('equipe') == j_abate.get('equipe')   # a nota só conta abate de adversário
 
     def abates_cabem(morte_de):   # morte_de[e] = jogador cuja morte o evento e explica (ou None)
         dono = [None] * len(eventos)
 
         def tenta(i, visto):
             for e in range(len(eventos)):
-                if e not in visto and ok_abate(eventos[e], abates[i]) and morte_de[e] is not abates[i]:
+                passos[0] += 1
+                if passos[0] > LIMITE_ATRIBUICAO:
+                    raise OverflowError
+                if e not in visto and ok_abate(eventos[e], abates[i]) and not proibido(morte_de[e], abates[i]):
                     visto.add(e)
                     if dono[e] is None or tenta(dono[e], visto):
                         dono[e] = i
@@ -567,7 +585,7 @@ def _rounds_parciais(grupos, ev_k, jogador, ev):
     return parciais
 
 
-def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
+def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc, parciais=None):
     """KAST de uma partida: (linhas por jogador-round, [(linha do placar, campos novos)])."""
     cob = cob or dict(kills='ausente')
     if not pl:
@@ -581,7 +599,8 @@ def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
     el, idp, grupos, jogador, ev = C['el'], C['idp'], C['grupos'], C['jogador'], C['ev']
     novos = [(p, _sem_kast('jogador repetido no placar')) for p in C['repetidos']]
     # cobertura de cada ROUND (vale para todos os jogadores dele e é a mesma do fato de troca): ver _rounds_parciais
-    parciais = _rounds_parciais(grupos, ev_k, jogador, ev)
+    if parciais is None:
+        parciais = _rounds_parciais(grupos, ev_k, jogador, ev)
     replay = None
     por_jog = {}
     linhas = []

@@ -263,6 +263,12 @@ def _deb(nome):
             contrato = True
         except Exception:
             contrato = False
+        # cobertura de cada round (correcoes.cobertura_rounds): calculada UMA vez, a mesma para o KAST e o fato de troca
+        try:
+            from .correcoes import cobertura_rounds
+            cob_r = cobertura_rounds(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], cobertura) if contrato else None
+        except Exception:
+            cob_r = None
         # fato de troca por eliminação (fato_troca): Debrief (lances, rounds, momentos para rever) e causas de morte
         # passam a ler o contrato acima; o gravado fica em <campo>_gravado. Sem o contrato, a troca fica desconhecida
         # nessas tabelas (nunca o valor gravado sem marca)
@@ -270,7 +276,7 @@ def _deb(nome):
             if not contrato:
                 raise RuntimeError('sem o contrato de trocas')
             from .fato_troca import corrige_telas
-            corrige_telas(tudo, cobertura)
+            corrige_telas(tudo, cobertura, cob_r)
         except Exception:
             from .fato_troca import sem_contrato
             sem_contrato(tudo)
@@ -285,7 +291,8 @@ def _deb(nome):
             def _assist_replay(k):
                 f = os.path.join(pd_, 'rp', f'rp_{k}.json')
                 return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
-            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay, cobertura, exclusoes)
+            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay, cobertura, exclusoes,
+                                               cob_r['rounds'] if cob_r else None)
         except Exception:
             # sem o cálculo (ou sem o contrato de trocas), o placar fica sem KAST (o gravado preservado ao lado), nunca a
             # versão gravada sem marca
