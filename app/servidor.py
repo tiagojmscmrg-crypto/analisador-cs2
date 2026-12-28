@@ -196,11 +196,14 @@ def _deb(nome):
             from .correcoes import corrige_troca
             from .estat.trocas import JANELA_ESTATISTICA
             corrige_troca(tudo['kills_all'], tudo['placar'], JANELA_ESTATISTICA)
+            contrato = True
         except Exception:
-            pass
+            contrato = False
         # KAST v2 (definição única, estat.kast): lê o contrato de trocas acima; o valor gravado fica em kast_gravado
         tudo['kast_rounds'] = []
         try:
+            if not contrato:
+                raise RuntimeError('sem o contrato de trocas')
             from .correcoes import contadores_assist_replay, corrige_kast
             from .motor.pacote import ler_json
 
@@ -209,7 +212,8 @@ def _deb(nome):
                 return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
             tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay)
         except Exception:
-            # sem o cálculo, o placar fica sem KAST (o gravado preservado ao lado), nunca a versão gravada sem marca
+            # sem o cálculo (ou sem o contrato de trocas), o placar fica sem KAST (o gravado preservado ao lado), nunca a
+            # versão gravada sem marca
             for p in tudo['placar']:
                 if isinstance(p, dict):
                     if 'kast_gravado' not in p:
@@ -229,13 +233,13 @@ def _partidas_kast(P):
     """KAST do histórico (indice.linha.kast_rounds, gravado pelo motor) pela mesma versão do placar (KAST v2, calculado na
     leitura): o gravado fica em kast_rounds_gravado; partida sem o cálculo fica sem KAST, nunca com a versão antiga
     misturada às novas."""
-    from .correcoes import logico
+    from .correcoes import _partida, logico
     try:
-        eu = {int(x.get('partida', 0)): x for x in _deb('placar') if logico(x.get('eu')) is True}
+        eu = {_partida(x): x for x in _deb('placar') if logico(x.get('eu')) is True and _partida(x) is not None}
     except Exception:
-        return P
+        eu = {}   # sem o placar: o histórico fica sem KAST, nunca com o gravado como se fosse a versão nova
     for r in P:
-        x = eu.get(int(r.get('partida', 0)))
+        x = eu.get(_partida(r))
         if 'kast_rounds_gravado' not in r:
             r['kast_rounds_gravado'] = r.get('kast_rounds')
         if x is None or x.get('kast_v') is None:

@@ -304,8 +304,15 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
         if r is not None and _partida(x) is not None:
             eventos.setdefault((_partida(x), r), []).append(x)
     linhas, novos = [], []
+    sem = dict(kast=None, kast_pct=None, kast_v=None, kast_estado='sem_dados', kast_verificados=None, kast_estimados=None,
+               kast_indeterminados=None, kast_pct_max=None, kast_rounds_presente=0)
+    novos += [(p, dict(sem)) for p in placar if _partida(p) is None]   # linha sem partida legível: fora do cálculo, sem KAST
     for k in sorted({_partida(p) for p in placar if _partida(p) is not None} | set(por_k)):
         pl = [p for p in placar if _partida(p) == k]
+        # sem o contrato de trocas nesta partida (corrige_troca não rodou), T não tem de onde ler: sem KAST
+        if any('troca_verificavel' not in x for (kk, _r), xs in eventos.items() if kk == k for x in xs):
+            novos += [(p, dict(sem)) for p in pl]
+            continue
         el = ids.elenco(pl)
         notas_k = por_k.get(k, [])
 

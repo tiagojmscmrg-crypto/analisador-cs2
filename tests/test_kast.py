@@ -239,6 +239,37 @@ with tempfile.TemporaryDirectory() as pasta:
     ok(all(p['kast'] is None and p['kast_pct'] is None and p['kast_estado'] == 'sem_dados' and p['kast_gravado'] == 9 for p in sp) and sk == [],
        'CR 4. servidor: falha no cálculo deixa o placar sem KAST (gravado preservado), nunca a v1 sem marca', sp[0])
 
+# CR 2 da etapa 4 — partida malformada: sem o contrato de trocas não há KAST; nada fica com o gravado sem marca
+pl5 = [dict(p) for p in PL]
+cru = [{c: x[c] for c in ('partida', 'r', 't', 'a', 'v', 'valida', 'pos_round')} for x in ks]
+L5 = corrige_kast(cru, ns, pl5)   # kills_all sem corrige_troca: sem troca_verificavel
+ok(L5 == [] and all(p['kast'] is None and p['kast_estado'] == 'sem_dados' and p['kast_gravado'] == 9 for p in pl5),
+   'CR2 1. sem o contrato de trocas na partida: placar sem KAST (T não tem de onde ler)', pl5[0])
+pl6 = [dict(p) for p in PLI] + [dict({c: v for c, v in PLI[1].items() if not c.startswith('kast')}, nome='Ze', steamid='76561190000000099', partida=1.5, kast=0)]
+corrige_troca(ki, pl6[:4])
+corrige_kast(ki, [dict(partida=1, round=r, steamid=p['steamid'], nome=p['nome'], detalhe='+3 assistência') for r in (1, 2) for p in PLI], pl6)
+ok(pl6[4]['kast'] is None and pl6[4]['kast_estado'] == 'sem_dados' and pl6[4]['kast_gravado'] == 0,
+   'CR2 2. linha do placar com partida ilegível: sem KAST, gravado preservado', pl6[4])
+it = next(i for p in notas.calcula([dict(partida=1, rounds=2)], lambda n: pl6 if n == 'placar' else [])[0]['pilares'] for i in p['itens'] if i['k'] == 'kast')
+ok(it['ref'] == 100.0, 'CR2 2. notas: a média dos outros usa só o KAST da versão 2', it)
+with tempfile.TemporaryDirectory() as pasta:
+    os.makedirs(os.path.join(pasta, 'rp'))
+    json.dump(dict(placar=[dict(p, partida='1.0') for p in PL], kills_all=[dict(x, partida='1.0') for x in ks], nota_rounds=ns),
+              open(os.path.join(pasta, 'rp', 'deb_1.json'), 'w'))
+    sp, sk = servido(pasta)
+    servidor._CACHE_DEB.clear()
+    pd0, pt0 = servidor.config.pasta_dados, servidor.analisador.partidas
+    servidor.config.pasta_dados = lambda: pasta
+    servidor.analisador.partidas = lambda: [dict(partida=1)]
+    try:
+        hp = servidor._partidas_kast([dict(partida=1, rounds=2, kast_rounds=1)])
+    finally:
+        servidor.config.pasta_dados, servidor.analisador.partidas = pd0, pt0
+        servidor._CACHE_DEB.clear()
+    ok(all(p['kast'] is None and p['kast_estado'] == 'sem_dados' for p in sp) and sk == [] and hp[0]['kast_rounds'] is None
+       and hp[0]['kast_estado'] == 'sem_dados' and hp[0]['kast_rounds_gravado'] == 1,
+       'CR2 1. servidor: partida "1.0" derruba o contrato de trocas; placar e histórico sem KAST (nunca a versão gravada)', (sp[0], hp[0]))
+
 # ---------------------------------------------------------------- 3. propriedade: T é o contrato, K/S são os eventos do round
 rnd = random.Random(4)
 pl = [dict(partida=1, nome=n, steamid=f'765611900000{i:05d}', time='meu' if n[0] == 'a' else 'inimigo') for i, n in enumerate(

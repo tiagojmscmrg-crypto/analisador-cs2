@@ -75,8 +75,8 @@ ONDE = {'sozinho': lambda m: _b(m.get('sozinho')) and not _b(m.get('trocado')), 
         'cabeca': lambda m: m.get('causa') in ('reagiu_depois', 'sem_reagir')}
 
 
-def _kast_ok(x):
-    return _n(x.get('kast')) is not None and x.get('kast_estado') != 'indeterminado'
+def _kast_ok(x):   # só o KAST da versão 2 (estat.kast), sem rounds indeterminados
+    return _n(x.get('kast')) is not None and _n(x.get('kast_v')) == 2 and x.get('kast_estado') != 'indeterminado'
 
 
 def calcula(partidas, D):

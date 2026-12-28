@@ -33,7 +33,7 @@ A qualidade do resultado é `verificado` quando ele não depende de estimativa, 
 
 - **Placar** (`placar` servido): `kast` e `kast_pct` passam a ser os da versão 2 (rounds que contam, verificados ou estimados, sobre os rounds presentes na nota). O gravado fica em `kast_gravado` e `kast_pct_gravado`. Campos novos: `kast_v` (2), `kast_estado` (`verificado` | `estimado` | `indeterminado` | `sem_dados`), `kast_verificados`, `kast_estimados`, `kast_indeterminados`, `kast_pct_max` (se todos os indeterminados contassem) e `kast_rounds_presente`.
 - **Histórico** (`partidas` servido, de `indice.linha`): `kast_rounds` e `kast_pct` vêm do placar da versão 2; o gravado fica em `kast_rounds_gravado`.
-- **Sem dados para o cálculo** (partida sem `nota_rounds`, ou falha no cálculo): `kast` fica None (`kast_estado = sem_dados`), nunca a versão gravada misturada com a recalculada.
+- **Sem dados para o cálculo** (partida sem `nota_rounds`, linha sem partida legível, partida sem o contrato de trocas, ou falha no cálculo): `kast` fica None (`kast_estado = sem_dados`), nunca a versão gravada misturada com a recalculada.
 - **Com rounds indeterminados**, o `kast` do placar é o limite inferior e a tela mostra a faixa (`kast_pct`–`kast_pct_max`). No histórico, `kast_rounds` fica None, com a faixa em `kast_rounds_min`/`kast_rounds_max`. As médias entre partidas e jogadores (Evolução, comparação com o histórico e com os outros jogadores, notas) usam só os valores sem rounds indeterminados.
 - **Por round:** o conjunto `kast_rounds` (servido) tem K, A (e a fonte), S, T, resultado, qualidade e motivos de cada jogador-round.
 - Nenhum arquivo gravado é reescrito.
