@@ -32,6 +32,8 @@ COMPONENTES = ('K', 'A', 'S', 'T')
 QUALIDADES = ('verificado', 'estimado', 'indeterminado')
 
 _T_FALSO = frozenset({'nao_trocada', 'vingada_sem_par', 'nao_aplicavel'})
+_T_TXT = {'indeterminado': 'troca desconhecida (a fonte não comprova se houve)', 'duplicada': 'evento duplicado no registro',
+          'invalida': 'round ou partida ilegível no registro', 'fora_do_round': 'morte depois do fim do round', None: 'sem o contrato de trocas'}
 
 
 def _vazia(x):
@@ -92,7 +94,7 @@ def round_jogador(jog, eventos, assist=None, cobertura='completa'):
             st = proprias[0].get('troca')
             T = True if st == 'trocada' else (False if st in _T_FALSO else None)
             if T is None:
-                motivos.append(f'T: troca da morte {st or "sem estado"}')
+                motivos.append('T: ' + _T_TXT.get(st, 'troca desconhecida (a fonte não comprova se houve)'))
     elif any(pode_ser_eu(e, 'v') for e in eventos):
         S, T = None, None
         motivos.append('S: morte de vítima ausente ou homônima pode ser a dele')

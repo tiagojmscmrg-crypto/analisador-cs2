@@ -320,8 +320,9 @@ def corrige_mortes_causa(mortes, kills, placar):
     return mortes
 
 
-_TITULOS_TROCA = {'colega_vivo': 'Trade do {v}', 'colega_ja_morto': 'Troca póstuma da morte do {v}',
-                  'auto_vinganca_postuma': 'Troca póstuma da sua própria morte', 'incerta': 'Trade do {v} (autoria incerta)'}
+# vocabulário único (docs/P2_TROCAS_TERMOS.md, web/js/troca.js); "trade" fica como termo do CS2 no título do Coach
+_TITULOS_TROCA = {'colega_vivo': 'Trade do {v}', 'colega_ja_morto': 'Troca póstuma sua da morte do {v}',
+                  'auto_vinganca_postuma': 'Troca póstuma da própria vítima (você)', 'incerta': 'Trade do {v} (autoria incerta)'}
 
 
 def corrige_momentos(momentos, kills, placar):
@@ -373,7 +374,8 @@ def corrige_momentos(momentos, kills, placar):
             if col0 != v:
                 tx = tx.replace(f'Quando o {col0} morreu', f'Quando o {v} morreu')
             if vf['autoria'] in ('colega_ja_morto', 'auto_vinganca_postuma'):
-                tx += ' Você já tinha sido eliminado: conta como troca no placar, mas não foi apoio de um jogador vivo.'
+                tx += (' Você já tinha sido eliminado: é troca póstuma da própria vítima; conta como troca no placar, mas não foi apoio de colega.'
+                       if vf['autoria'] == 'auto_vinganca_postuma' else ' Você já tinha sido eliminado: é troca póstuma; conta como troca no placar, mas não foi apoio de colega vivo.')
             elif vf['autoria'] == 'incerta':
                 tx += ' Não dá para afirmar se você ainda estava vivo nesse instante.'
             m.update(cat='troca', titulo=tit, rotulo=tit, texto=tx, troca_estado='houve', troca_autoria=vf['autoria'])
@@ -381,16 +383,16 @@ def corrige_momentos(momentos, kills, placar):
             e = vf['estado'] if vf else 'incerto'
             mot = (vf or {}).get('motivos') or ([] if vf else [NAO_LOCALIZADA])
             tit = f'Kill depois da morte do {col0}'
-            tx = str(m['texto_gravado']) + (' A troca não foi comprovada' + (f": {'; '.join(mot)}." if mot else '.') if e == 'incerto'
-                                             else ' Pela regra de troca, este abate não trocou a morte do colega.')
+            tx = str(m['texto_gravado']) + (' Troca desconhecida' + (f": {'; '.join(mot)}" if mot else '') + ' (falta informação no registro; não é um erro seu).' if e == 'incerto'
+                                             else ' Pela regra do placar, este abate não trocou a morte do colega (sem troca).')
             m.update(cat='kill', titulo=tit, rotulo=tit, texto=tx, troca_estado=e, troca_autoria=None)
     return momentos
 
 
-_SOZINHO = {'colega_vivo': 'a morte foi trocada por um colega (regra de troca, até 5 s)',
-            'auto_vinganca_postuma': 'a troca foi sua, já depois de morrer (póstuma: não foi apoio de colega)',
-            'colega_ja_morto': 'a troca foi póstuma, de um colega já eliminado (não foi apoio de colega vivo)',
-            'incerta': 'houve troca, com autoria incerta'}
+_SOZINHO = {'colega_vivo': 'sua morte foi trocada por colega vivo',
+            'auto_vinganca_postuma': 'troca póstuma sua: você mesmo eliminou quem te matou, já morto (não foi apoio de colega)',
+            'colega_ja_morto': 'troca póstuma de colega já eliminado (não foi apoio de colega vivo)',
+            'incerta': 'sua morte foi trocada; autoria incerta'}
 
 
 def _sozinho(m, I, eu):
@@ -407,8 +409,8 @@ def _sozinho(m, I, eu):
         m.update(tipo=m['tipo_gravado'], titulo=m['titulo_gravado'], texto=m['texto_gravado'], rotulo=m['rotulo_gravado'], troca_estado=e, troca_autoria=None)
         return
     frase = (_SOZINHO.get(tr['autoria'], _SOZINHO['incerta']) if e == 'houve' and tr else
-             {'vingada_sem_par': 'o assassino caiu nos 5 s seguintes, mas a troca foi contada para outra morte',
-              'nao_aplicavel': 'a troca não se aplica a esta morte'}.get(e, 'não dá para afirmar se houve troca' + (f" ({'; '.join(f['motivos'])})" if f.get('motivos') else '')))
+             {'vingada_sem_par': 'vingada sem par: quem te matou caiu nos 5 s seguintes, mas a troca foi contada para outra morte (não é falta de apoio)',
+              'nao_aplicavel': 'troca não se aplica a esta morte'}.get(e, 'troca desconhecida' + (f" ({'; '.join(f['motivos'])})" if f.get('motivos') else '') + ', não é um erro seu'))
     tx = str(m['texto_gravado'])
     tx = tx.replace(' e ninguém trocou: ', f'; {frase}; ') if ' e ninguém trocou: ' in tx else tx + f' Troca: {frase}.'
     tit0 = str(m['titulo_gravado'])
@@ -461,7 +463,7 @@ def momentos_sem_contrato(momentos):
             tit0 = str(m['titulo_gravado'])
             tit = 'Longe do time' + tit0[len('Sozinho'):] if tit0.startswith('Sozinho') else tit0
             tx = str(m['texto_gravado'])
-            fr = 'a troca não pôde ser conferida (sem o contrato de trocas)'
+            fr = 'troca desconhecida (sem o contrato de trocas), não é um erro seu'
             m.update(tipo='neutro', titulo=tit, rotulo=tit, troca_estado='incerto', troca_autoria=None,
                      texto=tx.replace(' e ninguém trocou: ', f'; {fr}; ') if ' e ninguém trocou: ' in tx else tx + f' Troca: {fr}.')
             continue
@@ -469,6 +471,6 @@ def momentos_sem_contrato(momentos):
             _grava(m, ('cat', 'titulo', 'texto', 'rotulo'))
             col0 = str(m['titulo_gravado'])[len('Trade do '):] if str(m['titulo_gravado']).startswith('Trade do ') else 'colega'
             tit = f'Kill depois da morte do {col0}'
-            m.update(cat='kill', titulo=tit, rotulo=tit, texto=str(m['texto_gravado']) + ' A troca não pôde ser conferida (sem o contrato de trocas).',
+            m.update(cat='kill', titulo=tit, rotulo=tit, texto=str(m['texto_gravado']) + ' Troca desconhecida (sem o contrato de trocas): não é um erro seu.',
                      troca_estado='incerto', troca_autoria=None)
     return momentos

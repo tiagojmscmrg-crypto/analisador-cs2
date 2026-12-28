@@ -160,7 +160,7 @@ def _calcula_partida(p, k, por):
         ],
         'decisao': [
             ('erros', 'Chance perdida em erros (p.p. por round)', -100 * perda / rounds if lan else None, 8.0, 6, True, ' p.p.', 'régua: 8 p.p.'),
-            ('trocas', 'Trocas de morte', _n(eu.get('trade_k')), med(lambda x: _n(x.get('trade_k')) or 0), 2, False, '', 'média dos outros 9'),
+            ('trocas', 'Trocas de morte (regra do placar)', _n(eu.get('trade_k')), med(lambda x: _n(x.get('trade_k')) or 0), 2, False, '', 'média dos outros 9'),
             ('vantagem', 'Vantagens desperdiçadas', float(sum(1 for r in rd if _b(r.get('f_vant_desperdicada')))) if rd else None,
              1.0, 2, True, '', 'régua: 1 por partida'),
             ('compras', 'Compras fora do time (suas)', float(sum(1 for c in cc if 'você' in str(c.get('alerta', '')))) if cc else None,

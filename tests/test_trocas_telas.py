@@ -216,7 +216,7 @@ class Momentos(Base):
     def test_postuma_propria_no_coach(self):
         x = dict(r=8, t=31.0, tipo='ok', cat='troca', titulo='Trade do Aliado 2', texto='Quando o Aliado 2 morreu, você matou Rival 1.', partida=1)
         fato_troca.corrige_momentos([x], servidor._dados('kills_all'), servidor._dados('placar'))
-        self.assertEqual(x['titulo'], 'Troca póstuma da sua própria morte')
+        self.assertEqual(x['titulo'], 'Troca póstuma da própria vítima (você)')
         self.assertIn('não foi apoio', x['texto'])
 
 
