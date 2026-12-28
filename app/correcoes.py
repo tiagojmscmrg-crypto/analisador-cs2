@@ -261,7 +261,10 @@ def contadores_assist_replay(tabelas):
     do jogo, não o evento: serve como estimativa (corrige_kast só aceita a subida que acompanha um abate do round)."""
     def tab(t):
         return [dict(zip(t['c'], v)) for v in t.get('v') or []] if isinstance(t, dict) and isinstance(t.get('c'), list) else (t or [])
-    jog = {numero(j.get('p')): ids.norm(j.get('nome')) for j in tab(tabelas.get('replay_jogadores'))}
+    js = tab(tabelas.get('replay_jogadores'))
+    nomes = [ids.norm(j.get('nome')) for j in js]
+    # nome repetido no replay: o contador não é de um jogador só (homônimos) — fica sem estimativa
+    jog = {numero(j.get('p')): ids.norm(j.get('nome')) for j in js if nomes.count(ids.norm(j.get('nome'))) == 1}
     amostras = {}
     for e in tab(tabelas.get('replay_estado')):
         r, t, a, p = rodada(e), tempo(e), numero(e.get('a')), numero(e.get('p'))
@@ -336,7 +339,7 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
                 assist = dict(valor=True, fonte='demo')
             else:
                 assist = dict(valor=None, motivo='assistência da nota pode ser de evento pós-round do round anterior')
-            if assist['valor'] is None and assist_replay is not None:
+            if assist['valor'] is None and assist_replay is not None and not amb:   # homônimos: o contador não é de um só jogador
                 if replay is None:
                     try:
                         replay = assist_replay(k) or {}
@@ -344,12 +347,18 @@ def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
                         replay = {}
                 subidas = replay.get((r, nm))
                 if subidas is not None:
-                    # estimativa: o contador subiu logo depois de um abate de dentro do round (a subida sem abate do round
-                    # por perto é do pós-round, que o contador do jogo também conta)
-                    tk = [tempo(x) for x, e in zip(todos, map(ev, todos)) if not fora_do_round(x) and x.get('troca_verificavel') != 'duplicada'
-                          and tempo(x) is not None and e['a'] != jog['id'] and e['v'] != jog['id']
-                          and not (jog['equipe'] is not None and not e['amb_v'] and e['tv'] == jog['equipe'])]
-                    assist = dict(valor=any(t0 - 0.02 <= t <= t1 for t0, t1 in subidas for t in tk), fonte='replay')
+                    # estimativa: o contador subiu logo depois de um abate de dentro do round que ele pode ter assistido (a
+                    # subida sem um abate desses por perto é do pós-round, que o contador do jogo também conta). Abate sem
+                    # tempo pode estar em qualquer lugar: com subida, não dá para dizer que não houve
+                    alvos = [tempo(x) for x, e in zip(todos, map(ev, todos)) if not fora_do_round(x) and x.get('troca_verificavel') != 'duplicada'
+                             and e['a'] != jog['id'] and e['v'] != jog['id']
+                             and not (jog['equipe'] is not None and not e['amb_v'] and e['tv'] == jog['equipe'])]
+                    if any(t is not None and t0 - 0.02 <= t <= t1 for t0, t1 in subidas for t in alvos):
+                        assist = dict(valor=True, fonte='replay')
+                    elif subidas and any(t is None for t in alvos):
+                        assist = dict(valor=None, motivo='contador subiu e há abate sem tempo no round')
+                    else:
+                        assist = dict(valor=False, fonte='replay')
             res = kast_e.round_jogador(jog, dentro, assist)
             lin = dict(partida=k, r=r, steamid=n.get('steamid'), nome=n.get('nome'), eu=n.get('eu'), kast_v=kast_e.VERSAO, **res)
             linhas.append(lin)
