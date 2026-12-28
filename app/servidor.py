@@ -97,7 +97,7 @@ def _all(nome):
     arqs = [(k, os.path.join(pd_, 'rp', f'rp_{k}.json')) for k in ks]
     chave = (nome, tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)))
     if _CACHE_ALL.get(nome, {}).get('k') == chave:
-        return _CACHE_ALL[nome]['v']
+        return _momentos(_CACHE_ALL[nome]['v']) if nome == 'all_momentos' else _CACHE_ALL[nome]['v']
     from .motor.pacote import ler_json
     out = []
     for k, a in arqs:
@@ -120,7 +120,20 @@ def _all(nome):
             row['partida'] = k
             out.append(row)
     _CACHE_ALL[nome] = {'k': chave, 'v': out}
-    return out
+    return _momentos(out) if nome == 'all_momentos' else out
+
+
+def _momentos(out):
+    """Momentos do Coach com a troca do contrato canônico (fato_troca.corrige_momentos, idempotente: lê o gravado).
+    Sem o contrato, o momento de troca fica marcado como não conferido."""
+    from .fato_troca import corrige_momentos, momentos_sem_contrato
+    try:
+        ks = _deb('kills_all')
+        if not any(isinstance(x, dict) and 'troca_fato' in x for x in ks) and ks:
+            raise RuntimeError('sem o contrato de trocas')
+        return corrige_momentos(out, ks, _deb('placar'))
+    except Exception:
+        return momentos_sem_contrato(out)
 
 
 def _agrupa_lineups(L):
@@ -248,6 +261,17 @@ def _deb(nome):
             contrato = True
         except Exception:
             contrato = False
+        # fato de troca por eliminação (fato_troca): Debrief (lances, rounds, momentos para rever) e causas de morte
+        # passam a ler o contrato acima; o gravado fica em <campo>_gravado. Sem o contrato, a troca fica desconhecida
+        # nessas tabelas (nunca o valor gravado sem marca)
+        try:
+            if not contrato:
+                raise RuntimeError('sem o contrato de trocas')
+            from .fato_troca import corrige_telas
+            corrige_telas(tudo)
+        except Exception:
+            from .fato_troca import sem_contrato
+            sem_contrato(tudo)
         # KAST v2 (definição única, estat.kast): lê o contrato de trocas acima; o valor gravado fica em kast_gravado
         tudo['kast_rounds'] = []
         try:

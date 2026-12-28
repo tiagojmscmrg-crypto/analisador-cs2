@@ -72,7 +72,8 @@ FOCO = {
     'bolso': ('Use as granadas antes de morrer', 'Granada guardada não ajuda o time depois que você morre: use antes de pegar o duelo.',
               'Nas suas mortes "com utilitária no bolso", veja qual granada daria para jogar antes.'),
 }
-ONDE = {'sozinho': lambda m: _b(m.get('sozinho')) and not _b(m.get('trocado')), 'costas': lambda m: m.get('causa') == 'de_costas',
+# 'sozinho': só a falta de troca comprovada (fato canônico servido em mortes_causa.troca_estado, app/fato_troca.py)
+ONDE = {'sozinho': lambda m: _b(m.get('sozinho')) and (m.get('troca_estado') == 'nao_houve' if 'troca_estado' in m else not _b(m.get('trocado'))), 'costas': lambda m: m.get('causa') == 'de_costas',
         'parado': lambda m: m.get('causa') == 'andando', 'bala': lambda m: m.get('causa') == 'errou', 'mortes': lambda m: True,
         'cabeca': lambda m: m.get('causa') in ('reagiu_depois', 'sem_reagir')}
 
