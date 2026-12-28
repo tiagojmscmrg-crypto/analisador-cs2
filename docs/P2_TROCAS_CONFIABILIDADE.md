@@ -40,8 +40,26 @@ Por isso a marca histórica só muda em entradas que a fonte não sustenta, e ne
 - um nome NaN ou booleano antes era um jogador "nan"/"True" e agora é identidade ausente;
 - valida 0/'0' ou pos_round 1/'1'/' true' antes entravam no pareamento e agora ficam fora (decisão de produto: abate depois do encerramento não gera troca, nem estatística).
 
+## Telas que leem o fato de troca (etapa 5)
+
+`app/fato_troca.py` é a única tradução do contrato para as telas. A Central (`synq`) usa as mesmas funções (`ESTADO`, `estatistica`, `autoria`, `troca`, `sem_par`, `historica`).
+
+| Tela | Fonte servida (`servidor._deb`) | O que muda | Gravado preservado em |
+|---|---|---|---|
+| Replay, painel do lance ("Apoio e troca") | `kills_all.troca_fato` (localizado por `web/js/troca.js`) | Sai a regra JS própria (`onda15.js`, colega elimina o matador em (t, t+5]) | não se aplica (não havia campo) |
+| Coach do Replay e `all_momentos` | `fato_troca.corrige_momentos` (abate com `vinga_fato`) | "Trade do colega" só com troca comprovada e com a morte vingada que o contrato registrou; sem troca, "Kill depois da morte do colega" | `cat_gravado`, `titulo_gravado`, `texto_gravado`, `rotulo_gravado` |
+| Debrief: lances (duelos) | `fato_troca.corrige_lances` | `t_troca` / `quem_troca` só em `houve`; `troca_estado`, `troca_autoria`, `troca_fato` | `t_troca_gravado`, `quem_troca_gravado` |
+| Debrief: rounds | `fato_troca.corrige_rounds` | `trocas` / `f_troca` contam só `houve`; `trocas_incertas` à parte | `trocas_gravado`, `f_troca_gravado` |
+| Debrief: momentos para rever | `fato_troca.corrige_decisoes` | `troca` do lance ligado | `troca_gravado`, `quem_troca_gravado` |
+| Causas de morte (`mortes_causa`) | `fato_troca.corrige_mortes_causa` | `trocado` = True (houve), False (não houve comprovado) ou None; a equipe vem do placar (não muda na troca de lado) | `trocado_gravado`; marca histórica em `trocado_estatistica` |
+
+Regras: frase tática só pela camada verificável (`troca_estado`); "sem troca" só com `nao_houve`; vingada sem par, desconhecida e não se aplica nunca entram como falta de troca; as póstumas (`auto_vinganca_postuma`, `colega_ja_morto`) contam como troca no placar e nunca como apoio de colega; a autoria incerta é dita como tal. Eliminação de uma tabela que não se localiza no `kills_all` (tempo até 0,006 s, mesma vítima e matador) fica `incerto`. Sem o contrato, todas essas tabelas ficam com a troca desconhecida (nunca o valor gravado sem marca).
+
 ## Pendências obrigatórias para o fechamento da P2
 
 1. **IGL: migrar as interpretações táticas para a camada verificável.** O IGL (`igl/rounds.mortes_round`, `igl/analise.trades`) pode manter por enquanto as marcas históricas nos totais. Antes de fechar a P2, toda leitura tática que ele fizer (apoio, resposta, trade kill como evidência) deve passar a ler `troca_verificavel` e as relações verificáveis do contrato.
 2. **Equipe desconhecida na origem (`app/motor/extras.py`).** Ao montar o placar, o motor grava `inimigo` para qualquer jogador cuja equipe não coincide com a do dono, inclusive quando a equipe é desconhecida. Na leitura, a equipe desconhecida já não vira adversário (`estat.ids.equipe`), mas a origem ainda deve gravar a equipe desconhecida como tal.
 3. **KAST (etapa 4):** feito. O componente T lê o contrato (`troca_verificavel`), sem regra própria (ver `docs/P2_KAST.md`).
+4. **Leituras sem a normalização de partida do servidor.** Leem `rp/deb_<k>.json` ou `rp/rp_<k>.json` direto, sem `servidor._normaliza_partida` (linha de outra partida não é excluída; partida ilegível não é registrada): `app/igl/rounds.py` (`partida`), `app/igl/snapshot.py`, `app/igl/funcoes.py`, `app/igl/replaydata.py`, `app/estudo.py` (leituras de `rp_<k>.json` em `_tiros`, `_rp`, `round_detalhe` e `trilhas_pro`) e a Central (`synq._canonico`: a partida ausente vale a do arquivo, mas a linha de outra partida não é excluída). Serão adaptadas quando cada módulo for migrado; as telas migradas na etapa 5 leem só pelo servidor.
+5. **Nome de jogador fixo no código (`web/js/onda11.js`, variável legada sem uso, e `web/js/onda17.js`).** Pré-existente. A variável ficou sem uso na etapa 5; a remoção fica para quando for autorizada, porque o diff levaria o nome ao pacote de revisão.
+
