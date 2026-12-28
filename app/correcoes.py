@@ -204,18 +204,23 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
         vistos = set()
         cl = trocas.classifica(ms, janela)
         # duas camadas: acima, a marca estatística histórica (ordem da lista); aqui, a evidência verificável (o que vale
-        # em todo mundo compatível com a fonte), com as relações próprias — nunca derivadas do pareamento histórico
-        for m, c in zip(cl, trocas.verificavel(cl, janela, _contexto(el, placar, k))):
+        # em todo mundo compatível com a fonte), com as relações próprias — nunca derivadas do pareamento histórico.
+        # A verificável parte das mesmas linhas, sem a deduplicação que só se apoia no 0 artificial do tempo inválido:
+        # a linha sem tempo pode ser outro evento, e a evidência dela pesa na confiabilidade (ver sem_duplicadas)
+        cl_v = trocas.classifica([dict(m) for m in ms], janela, tempo_marcado=True)
+        verificadas = set()
+        for m, c in zip(cl_v, trocas.verificavel(cl_v, janela, _contexto(el, placar, k))):
+            verificadas.add(id(m['_x']))
             x = m['_x']
             x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = c['estado'], c['motivos'], c['troca_kill']
             if c['vinga'] is not None:
-                x['vinga_verificavel'] = dict(evento=cl[c['vinga']]['id'])
+                x['vinga_verificavel'] = dict(evento=cl_v[c['vinga']]['id'])
             if c['vingada_por'] is not None:
-                q = cl[c['vingada_por']['indice']]
+                q = cl_v[c['vingada_por']['indice']]
                 x['vingada_por_verificavel'] = _rel_verificavel(m, q, c['vingada_por'], janela)
             if c['sem_par'] is not None:
                 p = c['sem_par']['pareada_com']
-                x['vingada_sem_par_verificavel'] = dict(evento=cl[c['sem_par']['indice']]['id'], pareada_com=cl[p]['id'] if p is not None else None)
+                x['vingada_sem_par_verificavel'] = dict(evento=cl_v[c['sem_par']['indice']]['id'], pareada_com=cl_v[p]['id'] if p is not None else None)
         for m in cl:
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
             m['_x']['vinga'] = _rel(m['vinga'])
@@ -225,7 +230,8 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
         for m in ms:  # duplicadas: ficam sem troca (a morte é a mesma da linha que ficou)
             if id(m['_x']) not in vistos:
                 m['_x']['troca'] = m['_x']['trocado'] = False
-                m['_x']['troca_verificavel'] = 'duplicada'
+                if id(m['_x']) not in verificadas:   # repetição de fato (mesmo tempo válido); a de tempo inválido foi avaliada
+                    m['_x']['troca_verificavel'] = 'duplicada'
     return kills
 
 

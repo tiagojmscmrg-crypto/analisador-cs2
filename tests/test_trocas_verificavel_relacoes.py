@@ -148,6 +148,20 @@ cl = trocas.classifica([dict(t=10.0, a='nome:Y', v='A1', ta='b', tv='a'), dict(t
 vv = trocas.verificavel(cl, contexto=dict(equipes={'A1': 'a', 'A2': 'a'}, rotulos=('a', 'b'), candidatos=['A1', 'A2'], homonimos={}))
 ok(vv[1]['troca_kill'] == 'indeterminada' and vv[0]['estado'] == 'indeterminado',
    'E4 1. com o contexto do elenco, a identidade observada (equipe vista no evento) também é candidata', [(c['estado'], c['troca_kill']) for c in vv])
+# 2. a deduplicação histórica não prova identidade entre tempo inválido e instante 0
+ks = run([K(0.0, 'B', 'A1'), K(None, 'B', 'A1'), K(3.0, 'A2', 'B')])
+ok([(x['troca'], x['trocado']) for x in ks] == [(False, True), (False, False), (True, False)],
+   'E4 2. camada histórica intacta (a linha sem tempo segue deduplicada contra o instante 0)', [(x['troca'], x['trocado']) for x in ks])
+ok(ks[1]['troca_verificavel'] == 'indeterminado' and ks[0]['troca_verificavel'] == 'indeterminado'
+   and 'morte duplicada' in ks[0]['troca_motivos'] and 'tempo inválido' in ks[1]['troca_motivos'] and ks[2]['troca_kill_verificavel'] == 'comprovada',
+   'E4 2. verificável: a linha sem tempo é avaliada (não "duplicada"); a morte de A1 em 0 s deixa de ser trocada comprovada',
+   [(x['troca_verificavel'], x['troca_motivos']) for x in ks])
+ks = run([K(4.0, 'B', 'A1'), K(4.0, 'B', 'A1'), K(6.0, 'A2', 'B')])
+ok(ks[1]['troca_verificavel'] == 'duplicada' and ks[0]['troca_verificavel'] == 'trocada',
+   'E4 2. repetição de fato (mesmo tempo válido) segue duplicada', [x['troca_verificavel'] for x in ks])
+ks = run([K(None, 'B', 'A1'), K(5.0, 'A2', 'C')])
+ok(ks[0]['troca_verificavel'] == 'nao_trocada' and ks[0]['trocado'] is False,
+   'E4 2. tempo inválido sem colisão: avaliação igual à de antes', ks[0]['troca_verificavel'])
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 

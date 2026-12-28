@@ -89,12 +89,15 @@ def tipo(m):
     return 'inimigo'
 
 
-def sem_duplicadas(mortes):
+def sem_duplicadas(mortes, tempo_marcado=False):
+    """Remove a repetição do mesmo evento (mesmo tempo, matador e vítima). Tempo inválido: não há como saber se é a
+    mesma morte; fica (sem pareamento, ver classifica). Com `tempo_marcado`, a linha marcada `tempo_invalido` também
+    fica, mesmo que o tempo gravado nela seja o 0 artificial: o horário artificial não prova que é o mesmo evento
+    (camada verificável). Sem ele, a deduplicação histórica fica como sempre foi."""
     vistos, out = set(), []
     for i, m in enumerate(mortes):
         tx = _exato(m.get('t'))
-        # tempo inválido: não há como saber se é a mesma morte; fica (sem pareamento, ver classifica)
-        ch = ('?', i) if tx is None else (round(float(tx), 2), m.get('a'), m.get('v'))
+        ch = ('?', i) if tx is None or (tempo_marcado and m.get('tempo_invalido')) else (round(float(tx), 2), m.get('a'), m.get('v'))
         if ch in vistos:
             continue
         vistos.add(ch)
@@ -174,12 +177,12 @@ def _morto_antes(ms, tx, i):
     return (None, sorted(set(incertos))) if incertos else (False, [])
 
 
-def classifica(mortes, janela=JANELA_PADRAO):
+def classifica(mortes, janela=JANELA_PADRAO, tempo_marcado=False):
     """`mortes`: um round, em ordem dos eventos; cada uma dict(t, a, v, ta, tv) com identidades já resolvidas
     (opcionais: `id`, identidade estável do evento, e `tick`).
     Acrescenta em cada uma: tipo, trade_kill, trade_death, par (índice da outra ponta), dt (s), vingada_sem_par e as
-    relações independentes `vinga` e `vingada_por` (ver o topo do módulo)."""
-    ms = sem_duplicadas(mortes)
+    relações independentes `vinga` e `vingada_por` (ver o topo do módulo). `tempo_marcado`: ver sem_duplicadas."""
+    ms = sem_duplicadas(mortes, tempo_marcado)
     for m in ms:
         m['tipo'] = tipo(m)
         m['trade_kill'] = m['trade_death'] = m['vingada_sem_par'] = False
