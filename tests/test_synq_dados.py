@@ -206,6 +206,20 @@ class Dados(unittest.TestCase):
         self.assertEqual((c['placar_abates'], c['rounds_abates'], c['fora_do_round_abates'], c['diferenca_abates']), (2, 1, 1, 0))
         self.assertEqual((c['placar_mortes'], c['rounds_mortes'], c['fora_do_round_mortes'], c['diferenca_mortes']), (2, 2, 0, 0))
 
+    def test_conciliacao_usa_a_mesma_exclusao_dos_rounds(self):
+        # CR 3.2: valida 'não'/'nao'/' false' sai dos rounds e entra como fora do round (sem diferença fantasma)
+        for val in ('não', 'nao', ' false', 0, '0'):
+            with self.subTest(valida=val):
+                self.setUp()
+                def ed(d, val=val):
+                    K = d['kills_all']; ci = K['c'].index('valida')
+                    for v in K['v']:
+                        if v[ci] is False:
+                            v[ci] = val
+                self.mudar('deb', ed)
+                c = self.central()['conciliacao']
+                self.assertEqual((c['rounds_abates'], c['fora_do_round_abates'], c['diferenca_abates']), (1, 1, 0))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=1)

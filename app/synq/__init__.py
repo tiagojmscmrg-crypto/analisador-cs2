@@ -676,9 +676,11 @@ def conciliar(T, js, sid, rows):
     if pl is None:
         return None
     eqn = _equipes_por_nome(js)
-    inval = [k for k in _tab(T.get('kills_all')) if _bool(k.get('valida')) is False]
-    fa = sum(1 for k in inval if k.get('a') == j['nome'] and k.get('v') != j['nome'] and eqn.get(k.get('v')) is not None and eqn.get(k.get('v')) != j['equipe'])
-    fm = sum(1 for k in inval if k.get('v') == j['nome'])
+    # a mesma exclusão dos rounds (correcoes.fora_do_round): o que sai dos rounds entra aqui, sem diferença fantasma
+    inval = [k for k in _tab(T.get('kills_all')) if fora_do_round(k)]
+    fa = sum(1 for k in inval if _quem(k.get('a')) == j['nome'] and _quem(k.get('v')) != j['nome'] and eqn.get(_quem(k.get('v'))) is not None
+             and eqn.get(_quem(k.get('v'))) != j['equipe'])
+    fm = sum(1 for k in inval if _quem(k.get('v')) == j['nome'])
     ra = sum(a['abates'] for a in rows)
     rm = sum(1 for a in rows if a['morreu'])
     pa, pm = _num(pl.get('kills')), _num(pl.get('deaths'))

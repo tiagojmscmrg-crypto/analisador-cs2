@@ -65,8 +65,9 @@ _FALSO = frozenset({'false', '0', 'nao', 'não', 'n', 'no'})
 
 
 def logico(v):
-    """Valor lógico da fonte: True/False, 1/0 (inclusive em texto), 'true'/'false', 'sim'/'não'; None se outro. É o
-    conjunto aceito pelos demais leitores do aplicativo (synq._bool, igl.rounds._b)."""
+    """Valor lógico da fonte: True/False, 1/0 (inclusive em texto), 'true'/'false', 'sim'/'não', sem diferenciar
+    maiúsculas nem espaços; None se outro. Cobre a união do que synq._bool e igl.rounds._b aceitam; é a leitura do
+    contrato de trocas e dos indicadores de round da Central (os outros leitores não foram alterados)."""
     if isinstance(v, bool):
         return v
     if isinstance(v, (int, float)) and not isinstance(v, bool):
