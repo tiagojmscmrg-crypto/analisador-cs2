@@ -121,6 +121,40 @@ class Cobertura(Base):
         self.assertEqual(e['troca_estado'], 'incerto')
         self.assertIn(fato_troca.LACUNA, e['troca_motivos'])
 
+    def test_central_cobertura_da_partida_igual_ao_servidor(self):
+        from app import synq
+        for extra, motivo in ((dict(partida=1, r='x', t=1.0, a='R1', v='A2', valida=True), 'eliminação sem round legível'),
+                              (dict(partida=2, r=1, t=1.0, a='R1', v='A2', valida=True), 'linha de outra partida no arquivo')):
+            with self.subTest(motivo=motivo):
+                self.monta([dict(t=20.0, a='R1', v='Eu')], dict(Eu=dict(morreu=True)))
+                p = os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json')
+                T = json.load(open(p, encoding='utf8'))
+                T['kills_all'].append(extra)
+                json.dump(T, open(p, 'w', encoding='utf8'))
+                servidor._CACHE_DEB.clear()
+                x = self.morte('Eu')
+                self.assertEqual((x['cobertura_round'], x['troca_fato']['estado']), ('parcial', 'incerto'))
+                js = synq.jogadores(T, {}, KF.sid(1))
+                e = next(e for e in synq.rounds_do_jogador(T, js, KF.sid(1), 1)[0]['eventos'] if e['tipo'] == 'morte')
+                self.assertEqual(e['troca_estado'], 'incerto')
+                self.assertIn(motivo, e['troca_motivos'])
+
+    def test_central_com_notas_malformadas_nao_cai(self):
+        from app import synq
+        self.monta([dict(t=20.0, a='R1', v='Eu')], dict(Eu=dict(morreu=True)))
+        T = json.load(open(os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json'), encoding='utf8'))
+        for ruim in (5, {'c': ['round'], 'v': None}, {'c': ['round'], 'v': [1]}, [1, 'x']):
+            with self.subTest(notas=repr(ruim)):
+                T2 = dict(T, nota_rounds=ruim)
+                js = synq.jogadores(T2, {}, KF.sid(1))
+                e = next(e for e in synq.rounds_do_jogador(T2, js, KF.sid(1))[0]['eventos'] if e['tipo'] == 'morte')
+                self.assertEqual(e['troca_estado'], 'nao_houve')   # sem notas legíveis, não há prova de lacuna
+
+    def test_abate_que_nunca_e_troca_continua_sem_troca_com_lacuna(self):
+        self.monta([dict(t=20.0, a='Eu', v='A3')], dict(LACUNA, Eu=dict(kills=0), A3=dict(morreu=True)))
+        x = next(x for x in servidor._dados('kills_all') if x['a'] == 'Eu')
+        self.assertEqual((x['cobertura_round'], x['troca_verificavel'], x['vinga_fato']['estado']), ('parcial', 'nao_aplicavel', 'nao_houve'))
+
     def test_entrada_unica_para_o_igl(self):
         # a migração tática do IGL lê o deb_<k>.json cru: fato_troca.prepara dá o mesmo fato do servidor
         from app.correcoes import corrige_troca
@@ -145,13 +179,38 @@ class KastConjunto(Base):
         self.monta([dict(t=20.0, a=None, v=None)], dict(Eu=dict(kills=1, morreu=True)))
         self.assertEqual(self.kr()['cobertura'], 'parcial')
 
-    def test_um_evento_pode_ser_abate_de_um_e_morte_de_outro(self):
-        self.monta([dict(t=20.0, a=None, v=None)], dict(A2=dict(kills=1), Eu=dict(morreu=True)))
+    def test_um_evento_pode_ser_abate_de_um_e_morte_de_um_adversario_dele(self):
+        self.monta([dict(t=20.0, a=None, v=None)], dict(R1=dict(kills=1), Eu=dict(morreu=True)))
         self.assertEqual(self.kr()['cobertura'], 'completa')
+
+    def test_nao_e_abate_de_um_e_morte_de_um_colega_dele(self):
+        # a nota só conta abate de adversário: o evento sem identidades não é ao mesmo tempo o abate de A2 e a morte de Eu
+        self.monta([dict(t=10.0, a='R1', v='A3'), dict(t=20.0, a=None, v=None)], dict(A2=dict(kills=1), Eu=dict(morreu=True), A3=dict(morreu=True), R1=dict(kills=1)))
+        self.assertEqual(self.kr()['cobertura'], 'parcial')
+        self.assertEqual(next(x for x in servidor._dados('kills_all') if x['v'] == 'A3')['troca_fato']['estado'], 'incerto')
+
+    def test_mesmo_jogador_em_duas_notas_e_um_so(self):
+        # duas notas do mesmo jogador no round (uma pelo SteamID, outra só pelo nome) são o MESMO jogador
+        self.monta([dict(t=20.0, a=None, v=None)], {})
+        from app import correcoes
+        j1 = dict(id='x', equipe='meu', chave_ambigua=None)
+        j2 = dict(id='x', equipe='meu', chave_ambigua=None)
+        ev = [dict(a='', v='', ta=None, tv=None, amb_a=False, amb_v=False, mundo=False, troca=None, t=20.0)]
+        self.assertFalse(correcoes._notas_cobertas([(j1, [dict(kills=1)]), (j2, [dict(morreu=True)])], ev))
 
     def test_dois_eventos_bastam(self):
         self.monta([dict(t=20.0, a=None, v=None), dict(t=21.0, a=None, v=None)], dict(Eu=dict(kills=1, morreu=True)))
         self.assertEqual(self.kr()['cobertura'], 'completa')
+
+    def test_caso_patologico_termina_rapido(self):
+        import time
+        from app import correcoes
+        js = [dict(id=f'j{i}', equipe='meu' if i < 5 else 'adv', chave_ambigua=None) for i in range(10)]
+        ev = [dict(a='', v='', ta=None, tv=None, amb_a=False, amb_v=False, mundo=False, troca=None, t=float(i)) for i in range(10)]
+        notas = [(j, [dict(kills=2, morreu=True)]) for j in js]   # 20 abates e 10 mortes com 10 eventos: impossível
+        t = time.time()
+        self.assertFalse(correcoes._notas_cobertas(notas, ev))
+        self.assertLess(time.time() - t, 3.0)
 
     def test_limite_da_busca_nunca_afirma_completa(self):
         from app import correcoes
@@ -197,6 +256,20 @@ CASOS = [
     ('matador diferente', dict(t=5, a='R2'), [dict(t=5)], None),
     ("partida '1' em texto", dict(t=5, k='1'), [dict(t=5)], 0),
     ("round ''", dict(t=5, r=''), [dict(t=5)], None),
+    ('round 1.5', dict(t=5, r=1.5), [dict(t=5)], None),
+    ("partida '1.0'", dict(t=5, k='1.0'), [dict(t=5)], 0),
+    ("partida '1.0000000000000001' (não é inteiro exato)", dict(t=5, k='1.0000000000000001'), [dict(t=5)], None),
+    ('matador null não filtra (None no Python)', dict(t=5, a=None), [dict(t=5, a='R2')], 0),
+    ("matador '' só casa com matador ausente", dict(t=5, a=''), [dict(t=5, a=None)], 0),
+    ('vítima com BOM (o Python não remove)', dict(t=5, v='\ufeffEu'), [dict(t=5)], None),
+    ('vítima com \\x1f e \\x85 (o Python remove)', dict(t=5, v='\x1fEu\x85'), [dict(t=5)], 0),
+    ("dígito não ASCII ('٥')", dict(t='٥'), [dict(t=5)], None),
+    ("t com \\x1f", dict(t='\x1f5'), [dict(t=5)], None),
+    ('t negativo (pós-round)', dict(t=-2.5), [dict(t=-2.5)], 0),
+    ('dentro da tolerância (5 ms)', dict(t=5.005), [dict(t=5)], 0),
+    ('pouco acima da tolerância (7 ms)', dict(t=5.007), [dict(t=5)], None),
+    ('tempo em expoente', dict(t='5e0'), [dict(t=5)], 0),
+    ('NFC', dict(t=5, v='Jose\u0301'), [dict(t=5, v='Jos\u00e9')], 0),
 ]
 JS = r"""
 const vm=require('vm'),fs=require('fs');const ctx={window:{},console};

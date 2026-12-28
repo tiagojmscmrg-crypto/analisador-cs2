@@ -21,20 +21,20 @@ CASOS = [
     # nome, kills extras do R4, data-troca, rótulo curto esperado (None = sem sufixo), trechos do título, em "morte sem troca"
     ('colega vivo', [M, (4, 22.5, 'Aliado 2', 'Rival 1')], 'houve:colega_vivo', 'trocada por colega vivo', ['Trocada por colega vivo', 'Aliado 2 eliminou Rival 1 2,5 s depois da sua morte', 'foi apoio de colega'], False),
     ('auto-vingança póstuma', [M, (4, 21.0, 'Você', 'Rival 1')], 'houve:auto_vinganca_postuma', 'troca póstuma sua',
-     ['Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 'já morto', 'não foi apoio de colega'], False),
+     ['Troca póstuma da própria vítima: você mesmo eliminou Rival 1 1,0 s após a sua morte', 'não foi apoio de colega'], False),
     ('abate póstumo de colega', [(4, 17.0, 'Rival 1', 'Aliado 2'), M, (4, 21.0, 'Aliado 2', 'Rival 1')], 'houve:colega_ja_morto',
-     'troca póstuma de colega', ['Troca póstuma de colega: Aliado 2, que já tinha sido eliminado', 'não foi apoio de colega vivo'], False),
+     'troca póstuma de colega', ['Troca póstuma de colega: Aliado 2, que já tinha morrido', 'não foi apoio de colega vivo'], False),
     ('autoria incerta (morte do autor depois na lista)', [M, (4, 22.0, 'Aliado 2', 'Rival 1'), (4, 22.0, 'Rival 2', 'Aliado 2')], 'houve:incerta',
-     'trocada; autoria incerta', ['não dá para afirmar se ainda estava vivo', 'ordem não comprovada'], False),
+     'trocada; autoria incerta', ['não dá para afirmar se Aliado 2 já tinha morrido', 'ordem não comprovada'], False),
     ('autoria incerta (morte do autor antes na lista)', [M, (4, 22.0, 'Rival 2', 'Aliado 2'), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve:incerta',
-     'trocada; autoria incerta', ['não dá para afirmar se ainda estava vivo'], False),
+     'trocada; autoria incerta', ['não dá para afirmar se Aliado 2 já tinha morrido'], False),
     ('mesmo instante sem tick', [M, (4, 20.0, 'Aliado 2', 'Rival 1')], 'incerto', 'troca desconhecida: ordem não comprovada',
      ['a fonte não registra o suficiente', 'Não é um erro seu', 'No placar, a regra estatística conta esta morte como trocada; a fonte não comprova isso'], False),
     ('vingada sem par', [(4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1')], 'vingada_sem_par',
      'vingada sem par', ['deu a outra morte, mais recente', 'houve resposta: não é falta de apoio'], False),
     ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Sem troca: ninguém do seu time eliminou Rival 1 nos 5 s seguintes'], True),
     ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'incerto', 'troca desconhecida: ordem não comprovada',
-     ['No placar, a regra estatística conta esta morte como sem troca; a fonte não comprova isso'], False),
+     ['No placar, a regra estatística conta esta morte como não trocada; a fonte não comprova isso'], False),
     ('matador ausente (caso real 13:10:0)', [(4, 20.0, '', 'Você')], 'incerto', 'troca desconhecida: matador ausente', ['fica fora da base'], False),
     ('trocada, resposta não identificada', [M, (4, 21.0, 'Aliado 3', None), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve', 'trocada; resposta não identificada',
      ['não permite dizer qual abate foi a resposta'], False),
@@ -42,7 +42,7 @@ CASOS = [
 ]
 DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida: equipe desconhecida', ['fica fora da base'], False)
 # nota da situação "Morte sem troca" (base, fora da base, por morte) esperada em cada categoria
-NOTA = {'vingada sem par': ['Fora da base: 1 com o assassino abatido e a troca contada em outra morte'],
+NOTA = {'vingada sem par': ['Fora da base: 1 vingada sem par (houve resposta; a troca contada em outra morte)'],
         'não aplicável': ['Fora da base: 1 não aplicável'], 'não trocada': ['Por morte elegível: 2 de 3 não trocadas.'],
         'colega vivo': ['Por morte elegível: 1 de 3 não trocada.'], 'desconhecida': ['Fora da base: 1 desconhecido']}
 

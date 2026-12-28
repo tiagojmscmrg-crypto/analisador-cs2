@@ -17,7 +17,8 @@ RAIZ = os.path.dirname(AQUI)
 sys.path.insert(0, RAIZ)
 
 PROIBIDAS = ('critério do programa', 'Troca confirmada', 'um colega elimina quem te matou', 'vingaram um colega', 'colega vingou',
-             'vingadas por um colega', 'Não trocada:', 'Possível troca', 'troca não foi comprovada', 'ninguém matou o seu matador')
+             'vingadas por um colega', 'Não trocada:', 'Possível troca', 'troca não foi comprovada', 'ninguém matou o seu matador',
+             'assassino abatido', 'depois de morto', 'já morto', 'que já tinha sido eliminado')
 FORA = {os.path.join('web', 'js', 'd3.min.js'), os.path.join('web', 'evidencia.js')}   # biblioteca; textos da P1 (não reabertos)
 
 JS = r"""
@@ -71,10 +72,11 @@ class Termos(unittest.TestCase):
                     self.assertIn('não é falta de apoio', L)
                     self.assertIn('não é falta de apoio', o['causa'])
                 if est == 'incerto':
-                    self.assertIn('Não é um erro seu', L)
+                    self.assertIn('Não é um erro seu' if o['eu'] else 'Não é um erro do jogador', L)
                     self.assertIn('não é um erro seu', o['causa'])
                     self.assertIn('motivo x', L)
                     self.assertIn('não dá para afirmar a qual morte', L)              # a resposta comprovada aparece
+                    self.assertNotIn('. você', L)                                      # frase começa com maiúscula
                 if est in ('incerto', 'nao_aplicavel', 'vingada_sem_par'):
                     self.assertNotIn('sem colega perto', o['causa'])
 

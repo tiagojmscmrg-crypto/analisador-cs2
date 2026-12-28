@@ -27,7 +27,7 @@ PAINEL = {**{i: (['Trocada por colega vivo: você eliminou Rival 1', f'{dt:.1f}'
           10: (['Vingada sem par: Aliado 2 eliminou Rival 1', 'deu a outra morte', 'não é falta de apoio'], ['Sem troca', 'Trocada por']),
           11: (['Sem troca: ninguém do seu time eliminou Rival 1'], ['Trocada']),
           12: (['Troca desconhecida', 'Não é um erro seu'], ['Sem troca', 'Trocada por']),
-          13: (['Troca póstuma de colega: Aliado 2, que já tinha sido eliminado', 'não foi apoio de colega vivo'], ['Trocada por colega vivo']),
+          13: (['Troca póstuma de colega: Aliado 2, que já tinha morrido', 'não foi apoio de colega vivo'], ['Trocada por colega vivo']),
           14: (['Troca não se aplica: eliminação por um colega (team kill)'], ['Sem troca', 'Trocada']),
           15: (['Trocada por colega vivo: Aliado 3 eliminou Rival 2', 'depois da sua morte'], ['póstuma']),
           16: (['Trocada por colega vivo: você eliminou Rival 1', 'da morte de Aliado 3'], []),
