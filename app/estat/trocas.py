@@ -466,10 +466,17 @@ def verificavel(cl, janela=JANELA_PADRAO, contexto=None):
             r = _resultado(i, cl, res_i, dims_i)
             # autoria póstuma: uma morte de vítima ausente/ambígua fora da vizinhança pode ser a do autor, e um autor
             # ausente/ambíguo pode ser qualquer um — sem essas mortes nos mundos, a autoria não é comprovada
-            dentro = {m['_i'] for m in sub if not m.get('_so_autoria')}
-            if r['vingada_por'] and (any(_vazia(m.get('v')) or m['amb_v'] for m in base if m['_i'] not in dentro)
-                                     or any(_vazia(m.get('a')) or m['amb_a'] for m in sub if not m.get('_so_autoria'))):
-                r['vingada_por'] = dict(r['vingada_por'], autor_relacao=None, postumo=None)
+            if r['vingada_por']:
+                q = base[r['vingada_por']['indice']]
+                tq = None if q.get('tempo_invalido') else _exato(q.get('t'))
+                dentro = {m['_i'] for m in sub if not m.get('_so_autoria')}
+
+                def pode_ser_antes(m):   # comprovadamente posterior ao abate de resposta não importa à autoria
+                    tm = None if m.get('tempo_invalido') else _exato(m.get('t'))
+                    return tq is None or tm is None or tm <= tq
+                if (_vazia(q.get('a')) or q['amb_a']
+                        or any((_vazia(m.get('v')) or m['amb_v']) and pode_ser_antes(m) for m in base if m['_i'] not in dentro)):
+                    r['vingada_por'] = dict(r['vingada_por'], autor_relacao=None, postumo=None)
             out.append(r)
         else:
             d = cl[i]

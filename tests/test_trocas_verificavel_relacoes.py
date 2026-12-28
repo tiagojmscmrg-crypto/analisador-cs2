@@ -118,6 +118,12 @@ corrige_troca(kv2, pl10)
 vp = kv2[1]['vingada_por_verificavel']
 ok(kv2[1]['troca_verificavel'] == 'trocada' and vp and (vp['autor_relacao'], vp['postumo'], vp['apoio_colega']) == (None, None, None),
    'CR 2b. acima do limite, vítima ausente distante pode ser o autor: autoria não comprovada', vp)
+# precisão: vítimas ausentes só DEPOIS da troca e matador ausente alheio à troca não tiram a autoria comprovada
+kv3 = [K(40, 'b2', 'a2'), K(41, 'a1', 'b2'), K(42, '', 'a3'), K(60, 'b3', ''), K(80, 'b4', ''), K(100, 'b0', ''), K(120, 'b1', '')]
+corrige_troca(kv3, pl10)
+vp = kv3[0]['vingada_por_verificavel']
+ok(kv3[0]['troca_verificavel'] == 'trocada' and vp and (vp['autor_relacao'], vp['postumo'], vp['apoio_colega']) == ('colega', False, True),
+   'CR 2b. acima do limite, ausências posteriores ou alheias não tiram a autoria comprovada', vp)
 # CR 3.2 — 4. valores lógicos da fonte: valida 0/'0'/'não' e pos_round 1/'1'/'sim'
 from app.correcoes import fora_do_round, logico  # noqa: E402
 ok([logico(v) for v in (True, False, 1, 0, '1', '0', 'sim', 'não', 'True', 'false', None, 'x', 2)] == [True, False, True, False, True, False, True, False, True, False, None, None, None]

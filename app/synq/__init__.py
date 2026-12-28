@@ -668,7 +668,8 @@ def _relogio_seguro(T, pasta, k):
 
 def conciliar(T, js, sid, rows):
     """Placar da partida (bruto) × eventos dos rounds (ajustado), sempre na partida inteira (sem filtro de lado).
-    Ajuste: abates/mortes fora do tempo de round (valida = False) e abates em aliado não entram nos rounds."""
+    Ajuste: abates/mortes fora do round (correcoes.fora_do_round: valida falso ou pós-round) e abates em aliado não
+    entram nos rounds."""
     j = next((p for p in js if p['id'] == str(sid)), None)
     if not j or motivo_sem_cobertura(T, j) or any(a['cobertura'] for a in rows):
         return None
