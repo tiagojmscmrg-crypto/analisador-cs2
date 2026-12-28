@@ -60,6 +60,14 @@ def identidade(v):
     return ids.norm(v)
 
 
+def fora_do_round(x):
+    """Evento excluído do pareamento e dos indicadores de round: inválido (valida falso) ou depois do fim do round
+    (pos_round verdadeiro, com valida verdadeiro ou ausente). Um abate comprovadamente posterior ao encerramento não
+    gera troca, mesmo dentro da janela."""
+    return (x.get('valida') is False or str(x.get('valida')).strip().lower() == 'false'
+            or x.get('pos_round') is True or str(x.get('pos_round')).strip().lower() == 'true')
+
+
 def _contexto(el, placar, k):
     """O que o elenco sabe para montar os mundos de `trocas.verificavel`: equipe de cada identidade, candidatos a uma
     identidade ausente e os homônimos de cada nome ambíguo (com a equipe de cada um)."""
@@ -164,7 +172,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = 'fora_do_round', [], None
             for c in ('vinga_verificavel', 'vingada_por_verificavel', 'vingada_sem_par_verificavel'):
                 x[c] = None
-            if x.get('valida') is False or str(x.get('valida')).lower() == 'false' or x.get('pos_round') is True or str(x.get('pos_round')).lower() == 'true':
+            if fora_do_round(x):
                 x['troca'] = x['trocado'] = False
                 continue
             a, v = identidade(x.get('a')), identidade(x.get('v'))

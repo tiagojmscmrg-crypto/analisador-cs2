@@ -87,6 +87,12 @@ pl0 = [dict(partida=1, nome=0, steamid='', time='inimigo'), dict(partida=1, nome
 ks = run([K(10.0, 0, 'A1'), K(12.0, 'A2', 0)], pl0)
 ok(ks[0]['troca_verificavel'] == 'trocada' and ks[1]['troca_kill_verificavel'] == 'comprovada' and ks[0]['trocado'] is True,
    '4. jogador de nome 0 (número): identidade legítima, troca comprovada', (ks[0]['troca_verificavel'], ks[0]['troca_motivos']))
+# 5. evento pós-round (valida verdadeiro ou ausente): fora do pareamento — o abate depois do encerramento não gera troca
+for extra in (dict(valida=True), dict(), dict(valida=True, pos_round='true')):
+    kp = [dict(partida=1, r=1, t=10.0, a='B', v='A1', valida=True), dict(dict(partida=1, r=1, t=12.0, a='A2', v='B', pos_round=True), **extra)]
+    corrige_troca(kp, PL)
+    ok(kp[1]['troca_verificavel'] == 'fora_do_round' and kp[1]['troca'] is False and kp[0]['troca_verificavel'] == 'nao_trocada' and kp[0]['trocado'] is False,
+       f'5. abate pós-round {extra or "(sem valida)"} não gera troca', (kp[0]['troca_verificavel'], kp[1]['troca_verificavel']))
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 

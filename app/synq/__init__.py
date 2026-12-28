@@ -35,7 +35,7 @@ import os
 import re
 from math import isclose
 
-from ..correcoes import corrige_troca, identidade, rodada, tempo
+from ..correcoes import corrige_troca, fora_do_round, identidade, rodada, tempo
 from ..estat import ids as _ids
 from ..estat.trocas import JANELA_ESTATISTICA
 
@@ -302,7 +302,9 @@ def rounds_do_jogador(T, js, sid, partida=None):
     # tempo e round pela mesma leitura do contrato (correcoes.tempo/rodada): mesma ordem e mesmo id_evento do servidor
     # linha de tempo inválido fica fora da lista de eventos (sem instante), mas CONTA: abate dela entra no total e
     # morte dela faz o round ter morte (com troca desconhecida); a ordem do round passa a ser incerta
-    ks = [k for k in canon if k.get('id_evento') and _bool(k.get('valida')) is not False]
+    # evento pós-round ou inválido (correcoes.fora_do_round) fica fora dos indicadores do round, como fica fora do
+    # pareamento: um abate depois do encerramento não gera troca nem conta como morte ou abate do round
+    ks = [k for k in canon if k.get('id_evento') and not fora_do_round(k)]
     out = []
     for rd in sorted((x for x in rds if _int(x.get('r')) is not None), key=lambda x: _int(x['r'])):
         r = _int(rd['r'])

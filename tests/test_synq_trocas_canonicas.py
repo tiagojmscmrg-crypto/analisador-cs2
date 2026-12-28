@@ -62,6 +62,20 @@ class Categorias(unittest.TestCase):
         e = self.morte(self.central())
         self.assertEqual((e['troca_estado'], e['troca_motivos']), ('incerto', ['vítima ausente']))
 
+    def test_evento_pos_round_fora_dos_indicadores(self):
+        for extra in (dict(valida=True), dict()):
+            with self.subTest(**{'valida': extra.get('valida', 'ausente')}):
+                self.setUp()
+                self.kills_ext(dict(r=4, t=10.0, a='Rival 1', v='Você', pos_round=True, **extra), dict(r=4, t=12.0, a='Você', v='Rival 2', pos_round=True, **extra))
+                rd = next(a for a in self.central()['rounds'] if a['r'] == 4)
+                self.assertEqual((rd['morreu'], rd['abates'], rd['eventos']), (False, 0, []))
+
+    def morte(self, c, r=4):
+        return next(e for e in next(a for a in c['rounds'] if a['r'] == r)['eventos'] if e['tipo'] == 'morte')
+
+    def caso(self, c):
+        return next(x for x in c['casos'] if x['id'] == 'morte_sem_troca')
+
     def test_colega_vivo(self):
         self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 22.5, 'Aliado 2', 'Rival 1'))
         c = self.central()
