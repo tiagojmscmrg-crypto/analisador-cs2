@@ -463,7 +463,14 @@ def verificavel(cl, janela=JANELA_PADRAO, contexto=None):
         dims_i = _dimensoes(sb, contexto, janela)
         res_i, ok = _mundos(sb, janela, dims_i)
         if ok:
-            out.append(_resultado(i, cl, res_i, dims_i))
+            r = _resultado(i, cl, res_i, dims_i)
+            # autoria póstuma: uma morte de vítima ausente/ambígua fora da vizinhança pode ser a do autor, e um autor
+            # ausente/ambíguo pode ser qualquer um — sem essas mortes nos mundos, a autoria não é comprovada
+            dentro = {m['_i'] for m in sub if not m.get('_so_autoria')}
+            if r['vingada_por'] and (any(_vazia(m.get('v')) or m['amb_v'] for m in base if m['_i'] not in dentro)
+                                     or any(_vazia(m.get('a')) or m['amb_a'] for m in sub if not m.get('_so_autoria'))):
+                r['vingada_por'] = dict(r['vingada_por'], autor_relacao=None, postumo=None)
+            out.append(r)
         else:
             d = cl[i]
             out.append(dict(estado='nao_aplicavel' if d['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'indeterminado',

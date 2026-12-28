@@ -110,6 +110,14 @@ ok([x['troca_verificavel'] for x in kl[:4]] == ['trocada', 'nao_trocada', 'nao_t
    and kl[1]['troca_kill_verificavel'] == 'comprovada' and kl[3]['troca_kill_verificavel'] is None
    and all(x['troca_verificavel'] == 'indeterminado' for x in kl[4:]),
    'CR 2. quatro matadores ausentes longe: eventos limpos continuam comprovados', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kl])
+# CR 3.2 (2ª rodada) — avaliação por vizinhança não comprova autoria quando uma vítima ausente distante pode ser o autor
+pl10 = [dict(partida=1, nome=f'a{i}', steamid=f'765611900000001{i:02d}', time='meu') for i in range(5)] + \
+       [dict(partida=1, nome=f'b{i}', steamid=f'765611900000002{i:02d}', time='inimigo') for i in range(5)]
+kv2 = [K(1, 'b1', ''), K(40, 'b2', 'a2'), K(41, 'a1', 'b2'), K(60, 'b3', ''), K(80, 'b4', ''), K(100, 'b0', '')]
+corrige_troca(kv2, pl10)
+vp = kv2[1]['vingada_por_verificavel']
+ok(kv2[1]['troca_verificavel'] == 'trocada' and vp and (vp['autor_relacao'], vp['postumo'], vp['apoio_colega']) == (None, None, None),
+   'CR 2b. acima do limite, vítima ausente distante pode ser o autor: autoria não comprovada', vp)
 # CR 3.2 — 4. valores lógicos da fonte: valida 0/'0'/'não' e pos_round 1/'1'/'sim'
 from app.correcoes import fora_do_round, logico  # noqa: E402
 ok([logico(v) for v in (True, False, 1, 0, '1', '0', 'sim', 'não', 'True', 'false', None, 'x', 2)] == [True, False, True, False, True, False, True, False, True, False, None, None, None]
