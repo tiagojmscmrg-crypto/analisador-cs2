@@ -217,9 +217,9 @@
       const mt = t.motivos && t.motivos.length ? ` (${t.motivos.join(', ')})` : '';
       return { curto, longo: `Trocada ${quem}${mt}: ${t.por || '?'} abateu ${e.outro} ${t.dt == null ? '' : num(t.dt, 2) + ' s '}depois da sua morte.` };
     }
-    if (e.troca_estado === 'houve') {   // comprovada pela ordem da fonte (tick), diferente da ordem da lista usada na estatística
-      const est = ESTAT[e.troca_estatistica];
-      return { curto: 'trocada', longo: `Trocada: a ordem registrada pela fonte (tick) comprova a troca${est ? `; na estatística histórica, pela ordem da lista, esta morte conta como ${est}` : ''}.` };
+    if (e.troca_estado === 'houve') {   // trocada em todo cenário compatível com a fonte, mas sem um único abate de resposta
+      return { curto: 'trocada; resposta não identificada',
+        longo: `Trocada em todo cenário compatível com a fonte: alguém do seu time abateu ${e.outro} a tempo, mas a fonte não permite dizer qual abate foi a resposta${(e.troca_motivos || []).length ? ` (${e.troca_motivos.join(', ')})` : ''}.` };
     }
     if (e.troca_estado === 'vingada_sem_par') {
       return { curto: 'assassino abatido; troca contada em outra morte',

@@ -36,6 +36,8 @@ CASOS = [
     ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'incerto', 'troca desconhecida: ordem não comprovada',
      ['Na estatística histórica (placar e totais), esta morte conta como não trocada; a fonte não comprova isso'], False),
     ('matador ausente (caso real 13:10:0)', [(4, 20.0, '', 'Você')], 'incerto', 'troca desconhecida: matador ausente', ['fica fora da base'], False),
+    ('trocada, resposta não identificada', [M, (4, 21.0, 'Aliado 3', None), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve', 'trocada; resposta não identificada',
+     ['não permite dizer qual abate foi a resposta'], False),
     ('não aplicável', [(4, 20.0, 'Aliado 2', 'Você')], 'nao_aplicavel', None, ['não se aplica'], False),
 ]
 DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida: equipe desconhecida', ['fica fora da base'], False)

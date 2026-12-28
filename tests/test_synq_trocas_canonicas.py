@@ -88,6 +88,13 @@ class Categorias(unittest.TestCase):
                 rd = next(a for a in self.central()['rounds'] if a['r'] == 4)
                 self.assertEqual((rd['morreu'], rd['abates'], rd['eventos']), (False, 0, []))
 
+    def test_trocada_sem_resposta_unica(self):
+        # CR 3.2: trocada em todo mundo, mas o abate de resposta depende de quem é a vítima ausente: troca=None
+        self.kills_ext(dict(r=4, t=10.0, a='Rival 1', v='Você', valida=True), dict(r=4, t=11.0, a='Aliado 3', v=None, valida=True),
+                       dict(r=4, t=12.0, a='Aliado 2', v='Rival 1', valida=True))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca'], e['troca_sem_par']), ('houve', None, None))
+
     def test_evento_pos_round_fora_dos_indicadores(self):
         for extra in (dict(valida=True), dict()):
             with self.subTest(**{'valida': extra.get('valida', 'ausente')}):
