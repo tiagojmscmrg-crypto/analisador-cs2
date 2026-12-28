@@ -35,6 +35,7 @@ import os
 import re
 from math import isclose
 
+from .. import fato_troca as _ft
 from ..correcoes import corrige_troca, fora_do_round, identidade, rodada, tempo
 from ..estat import ids as _ids
 from ..estat.trocas import JANELA_ESTATISTICA
@@ -353,12 +354,7 @@ def rounds_do_jogador(T, js, sid, partida=None):
                 morte = k
                 # o estado vem do contrato compartilhado (correcoes.corrige_troca → estat.trocas.verificavel): a Central
                 # só traduz; a marca estatística histórica vai à parte, em troca_estatistica
-                estado = ESTADO_CENTRAL.get(k.get('troca_verificavel'), 'incerto')
-                motivos = list(k.get('troca_motivos') or [])
-                if k.get('troca_verificavel') == 'fora_do_round':
-                    motivos = ['evento depois do fim do round']
-                elif k.get('troca_verificavel') == 'duplicada':
-                    motivos = ['evento duplicado']
+                estado, motivos = _ft.estado(k), _ft.motivos(k)
                 eventos.append(dict(t=t, tipo='morte', outro=a_ or 'desconhecido', autor=a_, vitima=v_,
                                     primeira_do_round=None if sem_t else k is primeira,
                                     # relações da camada VERIFICÁVEL, coerentes com o estado mostrado; as históricas
@@ -399,48 +395,14 @@ def _canonico(T, k=None):
     return ks
 
 
-# contrato (troca_verificavel) → estado da morte na Central
-ESTADO_CENTRAL = {'trocada': 'houve', 'vingada_sem_par': 'vingada_sem_par', 'nao_trocada': 'nao_houve', 'indeterminado': 'incerto',
-                  'nao_aplicavel': 'nao_aplicavel', 'fora_do_round': 'nao_aplicavel', 'duplicada': 'incerto', 'invalida': 'incerto'}
-
-
-def _estatistica(x):
-    """Marca estatística histórica da morte (placar, totais, P1), preservada por compatibilidade: não prova a ordem."""
-    if fora_do_round(x) or x.get('troca_verificavel') in ('fora_do_round', 'duplicada', 'invalida'):
-        return None
-    return 'trocada' if x.get('trocado') else ('vingada_sem_par' if x.get('vingada_sem_par') else 'nao_trocada')
-
-
-def _autoria(rel):
-    if rel['autor_relacao'] == 'colega':
-        return 'colega_vivo' if rel.get('apoio_colega') is True else 'incerta'
-    if rel['autor_relacao'] == 'propria_vitima':
-        return 'auto_vinganca_postuma' if rel.get('postumo') is True else 'incerta'
-    return 'colega_ja_morto' if rel['autor_relacao'] == 'colega_ja_morto' else 'incerta'
-
-
-def _troca_canonica(rel, por_id):
-    """A troca da morte, como o contrato canônico a registrou (`vingada_por`)."""
-    x = por_id.get(rel.get('evento')) or {}
-    ordem = (rel.get('proveniencia') or {}).get('ordem')
-    return dict(t=tempo(x), por=_quem(x.get('a')), dt=rel.get('dt'), evento=rel.get('evento'), autoria=_autoria(rel),
-                postumo=rel.get('postumo'), motivos=list(rel.get('postumo_incerto') or []), ordem=ordem,
-                ordem_comprovada=bool(rel.get('ordem_comprovada', ordem == 'tempo')))
-
-
-def _sem_par(rel, por_id):
-    """Vingada sem par comprovada: quem abateu o assassino e qual morte levou o par (relação verificável; pareada_com
-    None quando a fonte não comprova qual)."""
-    if not rel:
-        return None
-    x = por_id.get(rel.get('evento')) or {}
-    return dict(t=tempo(x), por=_quem(x.get('a')), evento=rel.get('evento'), pareada_com=rel.get('pareada_com'))
-
-
-def _historica(x):
-    """Relações da camada estatística histórica (ordem da lista), preservadas por compatibilidade: não provam nada."""
-    vp = x.get('vingada_por') or {}
-    return dict(estado=_estatistica(x), vingada_por=vp.get('evento'), vinga=(x.get('vinga') or {}).get('evento'))
+# contrato (troca_verificavel) → estado da morte na Central: a tradução única do contrato (fato_troca), a mesma do
+# Debrief, das causas de morte e do Replay
+ESTADO_CENTRAL = _ft.ESTADO
+_estatistica = _ft.estatistica
+_autoria = _ft.autoria
+_troca_canonica = _ft.troca
+_sem_par = _ft.sem_par
+_historica = _ft.historica
 
 
 def _quem(v):
