@@ -10,6 +10,17 @@ Os eventos gravados pelo analisador (kills_all, replay_eventos) trazem o nome do
 """
 import unicodedata
 
+# Rótulos de equipe aceitos no placar (relativos ao dono da partida, como o motor grava). Qualquer outro valor — vazio,
+# None, 'CT'/'T' (lado, que troca no intervalo) ou texto ambíguo — é equipe DESCONHECIDA: nunca vira adversário.
+TIMES_MEU = frozenset({'meu'})
+TIMES_ADV = frozenset({'inimigo', 'adv', 'adversario', 'adversário'})
+
+
+def equipe(rotulo):
+    """'meu', 'adv' ou None (desconhecida) para um rótulo de time do placar."""
+    t = norm(rotulo).lower() if rotulo is not None else ''
+    return 'meu' if t in TIMES_MEU else ('adv' if t in TIMES_ADV else None)
+
 
 def norm(nome):
     return unicodedata.normalize('NFC', str(nome if nome is not None else '')).strip()
@@ -21,12 +32,13 @@ def steamid64(sid):
 
 
 def elenco(placar, k=None):
-    """Elenco de uma partida. Devolve dict(time, sid, ambiguos, bots, avisos, n_meu, n_adv)."""
+    """Elenco de uma partida. Devolve dict(time, sid, ambiguos, bots, desconhecidos, avisos, n_meu, n_adv, n_desconhecido).
+    `time[nome]` é 'meu', 'adv' ou None (equipe desconhecida: rótulo vazio ou fora do padrão, ver `equipe`)."""
     linhas = [x for x in placar if k is None or int(x.get('partida', k)) == int(k)]
     vistos = {}
     for x in linhas:
         vistos.setdefault(norm(x.get('nome')), []).append(x)
-    time, sid, amb, bots, avisos = {}, {}, set(), set(), []
+    time, sid, amb, bots, desc, avisos = {}, {}, set(), set(), set(), []
     for nm, xs in vistos.items():
         ids = {str(x.get('steamid') or '') for x in xs}
         if len(xs) > 1 and len(ids) > 1:
@@ -34,18 +46,23 @@ def elenco(placar, k=None):
             avisos.append(f'nome repetido com SteamIDs diferentes: "{nm}" ({len(xs)} jogadores) — eventos desse nome não foram associados')
             continue
         x = xs[0]
-        time[nm] = 'meu' if x.get('time') == 'meu' else 'adv'
+        time[nm] = equipe(x.get('time'))
+        if time[nm] is None:
+            desc.add(nm)
         s = steamid64(x.get('steamid'))
         sid[nm] = s
         if not s:
             bots.add(nm)
-    n_meu = sum(1 for v in time.values() if v == 'meu') + sum(1 for nm in amb for x in vistos[nm] if x.get('time') == 'meu')
-    n_adv = sum(1 for v in time.values() if v == 'adv') + sum(1 for nm in amb for x in vistos[nm] if x.get('time') != 'meu')
+    n_meu = sum(1 for v in time.values() if v == 'meu') + sum(1 for nm in amb for x in vistos[nm] if equipe(x.get('time')) == 'meu')
+    n_adv = sum(1 for v in time.values() if v == 'adv') + sum(1 for nm in amb for x in vistos[nm] if equipe(x.get('time')) == 'adv')
+    n_desc = len(desc) + sum(1 for nm in amb for x in vistos[nm] if equipe(x.get('time')) is None)
+    if n_desc:
+        avisos.append(f'{n_desc} jogador(es) sem equipe reconhecida no placar: eventos deles não contam como de nenhum dos times')
     if bots:
         avisos.append(f'{len(bots)} jogador(es) sem SteamID64 (bot ou identificador temporário): {", ".join(sorted(bots))}')
     if (n_meu, n_adv) != (5, 5):
         avisos.append(f'elenco com {n_meu} x {n_adv} jogadores: substituições e reconexões com outro nome não são acompanhadas')
-    return dict(time=time, sid=sid, ambiguos=amb, bots=bots, avisos=avisos, n_meu=n_meu, n_adv=n_adv)
+    return dict(time=time, sid=sid, ambiguos=amb, bots=bots, desconhecidos=desc, avisos=avisos, n_meu=n_meu, n_adv=n_adv, n_desconhecido=n_desc)
 
 
 def cobertura(kills, el):
