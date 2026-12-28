@@ -219,7 +219,7 @@
     }
     if (e.troca_estado === 'vingada_sem_par') {
       return { curto: 'assassino abatido; troca contada em outra morte',
-        longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: na estatística esta morte não é trocada, mas houve resposta.` };
+        longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: na estatística esta morte não é trocada, mas houve resposta; não conta como falta de apoio e fica fora da base de "Morte sem troca".` };
     }
     if (e.troca_estado === 'nao_houve') return { curto: null, longo: `Não trocada: ninguém do seu time abateu ${e.outro} em até ${(S.dado && S.dado.janela_troca_s) || 5} s.` };
     if (e.troca_estado === 'nao_aplicavel') {
@@ -229,6 +229,20 @@
     const nota = est ? ` Na estatística histórica (placar e totais), esta morte conta como ${est}; a fonte não comprova isso.` : '';
     return { curto: 'troca desconhecida' + (mot ? `: ${mot}` : ''),
       longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca; esta morte fica fora da base.${nota}` };
+  }
+  /** Base de uma situação: rounds avaliáveis (a barra), o que ficou fora e por quê, e — na morte sem troca — a taxa
+   *  por morte elegível, separada do indicador por rounds. Nada fora da base aparece como negativo. */
+  function casoNota(c) {
+    const f = c.fora || {}, fora = [];
+    if (c.sem_cobertura) fora.push(`${c.sem_cobertura} desconhecido${c.sem_cobertura > 1 ? 's' : ''}`);
+    if (f.vingada_sem_par) fora.push(`${f.vingada_sem_par} com o assassino abatido e a troca contada em outra morte`);
+    if (f.nao_aplicavel) fora.push(`${f.nao_aplicavel} não aplicáve${f.nao_aplicavel > 1 ? 'is' : 'l'}`);
+    const pm = c.por_morte;
+    if (!fora.length && !pm) return null;
+    const partes = [`Base: ${c.den} round${c.den === 1 ? '' : 's'} avaliáve${c.den === 1 ? 'l' : 'is'}.`];
+    if (fora.length) partes.push(`Fora da base: ${fora.join(', ')}.`);
+    if (pm) partes.push(pm.den ? `Por morte elegível: ${pm.num} de ${pm.den} não trocada${pm.num === 1 ? '' : 's'}.` : 'Por morte elegível: nenhuma morte com troca comprovada ou comprovadamente ausente.');
+    return partes.join(' ');
   }
   /** instante a rever num round: a sua morte, senão o primeiro evento seu; null = sem lance atribuível */
   const instante = (a) => { const e = a && (a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]); return e ? e.t : null; };
@@ -429,6 +443,8 @@
       const barra = el('i'); const pr = el('em'); pr.style.width = `${c.den ? 100 * c.rounds.length / c.den : 0}%`; barra.append(pr);
       w.append(el('span', null, c.nome), barra, c.den ? el('b', null, `${c.rounds.length}/${c.den}`) : indisp(cobertura && cobertura.cobertura));
       c3.append(w);
+      const nota = casoNota(c);
+      if (nota) { const p = el('p', 'synq-caso-nota', nota); p.dataset.caso = c.id; c3.append(p); }
       if (c.rounds.length) {
         const dt = el('details', 'synq-rds'); dt.dataset.caso = c.id;
         dt.append(el('summary', null, `Rever rounds (${c.rounds.length})`));
@@ -470,7 +486,7 @@
     item('jogador', 'identificado pelo SteamID; os eventos guardam nomes, por isso um nome repetido na partida torna os eventos indisponíveis (nunca zero).');
     if (cobertura) item('cobertura', cobertura.cobertura);
     if (D.relogio) item('relógio', D.relogio.origem + ' O relógio só é arredondado (para cima) na tela, com a mesma função do Replay.');
-    item('troca', `regra oficial do aplicativo, a mesma do Placar e do IGL: a morte é trocada quando alguém do seu time abate quem te matou em até ${D.janela_troca_s} s (inclusive o mesmo instante), uma troca por abate; se o assassino matou mais de um, a troca vai para a morte mais recente e as outras ficam como "assassino abatido; troca contada em outra morte" (não trocadas na estatística, mas houve resposta). Quem trocou aparece separado: colega vivo, você mesmo depois de morto ou colega já morto (abates póstumos são troca na estatística, nunca apoio de colega). A Central mostra o que a fonte comprova: quando o resultado depende do que a exportação não registra (a ordem de mortes no mesmo tempo registrado, sem tick; tempo inválido; identidade ambígua; equipe desconhecida; matador ausente), a troca fica desconhecida, qualquer que seja a ordem da lista, e a marca da estatística histórica aparece só como nota. Morte por aliado, suicídio ou pelo mundo registrado na fonte não se aplica; matador ausente não prova mundo. Desconhecidas e não aplicáveis ficam fora da base, nunca como resultado negativo. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
+    item('troca', `regra oficial do aplicativo, a mesma do Placar e do IGL: a morte é trocada quando alguém do seu time abate quem te matou em até ${D.janela_troca_s} s (inclusive o mesmo instante), uma troca por abate; se o assassino matou mais de um, a troca vai para a morte mais recente e as outras ficam como "assassino abatido; troca contada em outra morte" (não trocadas na estatística, mas houve resposta: ficam fora da base de "Morte sem troca"). Quem trocou aparece separado: colega vivo, você mesmo depois de morto ou colega já morto (abates póstumos são troca na estatística, nunca apoio de colega). A Central mostra o que a fonte comprova: quando o resultado depende do que a exportação não registra (a ordem de mortes no mesmo tempo registrado, sem tick; tempo inválido; identidade ambígua; equipe desconhecida; matador ausente), a troca fica desconhecida, qualquer que seja a ordem da lista, e a marca da estatística histórica aparece só como nota. Morte por aliado, suicídio ou pelo mundo registrado na fonte não se aplica; matador ausente não prova mundo. Desconhecidas e não aplicáveis ficam fora da base, nunca como resultado negativo. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
     item('situações', 'as ocorrências não comprovam erro individual; rounds que não podem ser avaliados ficam fora do denominador.');
     item('radar', 'um ponto só é desenhado quando um único evento do Replay tem o mesmo round, autor, vítima e instante (±0,05 s).');
     item('Replay', `abre ${RECUO} s antes do lance, uma única vez; lance antes de ${RECUO} s ou sem lance seu: início do round. Só rounds com quadros no Replay podem ser revistos${D.tem_replay ? '' : ` (${motivoSemRp()})`}.`);

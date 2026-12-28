@@ -92,7 +92,11 @@ class Categorias(unittest.TestCase):
         e = self.morte(c)
         self.assertEqual((e['troca_estado'], e['troca'], e['troca_estatistica']), ('vingada_sem_par', None, 'vingada_sem_par'))
         self.assertEqual(e['troca_sem_par'], dict(t=21.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2'))
-        self.assertIn(4, self.caso(c)['rounds'])   # paridade: a regra oficial não a conta como trocada
+        # 3.1: estatisticamente não trocada, mas não é evidência de falta de apoio: fora da base, em categoria própria
+        cs = self.caso(c)
+        self.assertNotIn(4, cs['rounds'])
+        self.assertEqual(cs['fora'].get('vingada_sem_par'), 1)
+        self.assertEqual((cs['por_morte']['vingadas_sem_par'], cs['por_morte']['num']), (1, 1))
 
     def test_nao_trocada(self):
         self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 25.01, 'Aliado 2', 'Rival 1'))
@@ -167,7 +171,20 @@ class Categorias(unittest.TestCase):
         self.kills((4, 20.0, 'Aliado 2', 'Você'), (4, 21.0, 'Rival 1', 'Aliado 2'))
         c = self.central()
         self.assertEqual(self.morte(c)['troca_estado'], 'nao_aplicavel')
-        self.assertNotIn(4, self.caso(c)['rounds'])
+        cs = self.caso(c)
+        self.assertNotIn(4, cs['rounds'])
+        # 3.1: fora da base (antes contava como round avaliável sem o caso)
+        den_sem = cs['den']
+        self.assertEqual(cs['fora'].get('nao_aplicavel'), 1)
+        self.setUp()
+        self.assertEqual(self.caso(self.central())['den'], den_sem + 1)   # o mesmo round sem morte conta na base
+        self.assertEqual(self.caso(c)['por_morte']['nao_aplicaveis'], 1)
+
+    def test_por_morte_separa_desconhecidas(self):
+        self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 20.0, 'Aliado 2', 'Rival 1'))
+        pm = self.caso(self.central())['por_morte']
+        self.assertEqual(pm['desconhecidas'], 1)
+        self.assertNotIn('incerto', pm)
 
     def test_central_nao_tem_regra_propria(self):
         src = Path(synq.__file__).read_text(encoding='utf8')

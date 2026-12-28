@@ -100,6 +100,7 @@ body.synq-on .synq-modo2{display:none}
 .synq-caso{display:grid;grid-template-columns:minmax(0,1fr) minmax(60px,40%) auto;align-items:center;gap:10px;border-bottom:1px solid #222C36;padding:9px 0 6px;font-size:14px}
 .synq-caso i{height:6px;background:#1E2B38;border-radius:3px;overflow:hidden}.synq-caso em{display:block;height:100%;background:#73C5FF}
 .synq-caso b{color:var(--texto,#EEF2F5);font-family:var(--synq-num)}
+.synq-caso-nota{margin:2px 0 6px;font-size:12px;line-height:1.4;color:#9AA7B4}
 .synq-rr{display:flex;flex-wrap:wrap;gap:6px}
 .synq-rv{min-height:32px;padding:4px 10px;font-size:13px}
 .synq-fonte{font-size:13px;color:var(--apoio,#B6C1CC)}

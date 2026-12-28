@@ -404,13 +404,31 @@ def _sem_par(kr, a_):
 
 
 def _caso_morte_sem_troca(a):
+    """True = morte comprovadamente não trocada; False = round avaliável sem o caso (sem morte, ou morte trocada);
+    None = desconhecido (sem cobertura ou troca indeterminada); texto = fora da base por categoria própria
+    ('vingada_sem_par': alguém respondeu, só a troca foi contada em outra morte; 'nao_aplicavel'). Nenhum desses dois
+    nem o desconhecido entra como resultado negativo."""
     if a['cobertura'] or a['morreu'] is None:
         return None
     if not a['morreu']:
         return False
     e = next((e for e in a['eventos'] if e['tipo'] == 'morte'), None)
-    # paridade com o contrato canônico: não trocada (inclusive vingada sem par) é caso; incerto → None (fora da base)
-    return {'nao_houve': True, 'vingada_sem_par': True, 'houve': False, 'nao_aplicavel': False}.get(e and e['troca_estado'])
+    st = e and e['troca_estado']
+    return {'nao_houve': True, 'houve': False, 'vingada_sem_par': 'vingada_sem_par', 'nao_aplicavel': 'nao_aplicavel'}.get(st)
+
+
+def _morte_sem_troca_por_morte(rows):
+    """Taxa por MORTE elegível (morte por adversário com troca comprovada ou comprovadamente ausente), separada do
+    indicador por rounds avaliáveis; as demais mortes são contadas à parte, nunca como negativas."""
+    c = {}
+    for a in rows:
+        if a['cobertura'] or not a['morreu']:
+            continue
+        e = next((e for e in a['eventos'] if e['tipo'] == 'morte'), None)
+        st = e['troca_estado'] if e else 'incerto'
+        c[st] = c.get(st, 0) + 1
+    return dict(num=c.get('nao_houve', 0), den=c.get('nao_houve', 0) + c.get('houve', 0), vingadas_sem_par=c.get('vingada_sem_par', 0),
+                nao_aplicaveis=c.get('nao_aplicavel', 0), desconhecidas=c.get('incerto', 0))
 
 
 def _caso_primeira_morte(a):
@@ -429,7 +447,7 @@ def _caso_sem_abate(a):
 
 CASOS = [
     ('morte_sem_troca', 'Morte sem troca', _caso_morte_sem_troca,
-     'Quando você morreu, alguém estava perto o suficiente para responder?', 'morte para um adversário não trocada pela regra oficial (5 s, uma troca por morte); inclui a vingada sem par, cuja troca foi contada para outra morte'),
+     'Quando você morreu, alguém estava perto o suficiente para responder?', 'morte para um adversário comprovadamente não trocada (ninguém do seu time abateu o assassino em até 5 s); a vingada sem par, a morte não aplicável e a de troca desconhecida ficam fora da base'),
     ('primeira_morte', 'Primeira morte', _caso_primeira_morte,
      'Que informação você tinha antes do primeiro contato?', 'a primeira morte do round foi sua'),
     ('sem_abate', 'Sem abate', _caso_sem_abate, 'Qual foi sua contribuição além dos abates?', 'round sem abate seu'),
@@ -666,8 +684,13 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
     casos = []
     for c, n, f, q, regra in CASOS:
         av = [(a['r'], f(a)) for a in filtrados]
-        casos.append(dict(id=c, nome=n, rounds=[r for r, x in av if x], den=sum(1 for _, x in av if x is not None),
-                          sem_cobertura=sum(1 for _, x in av if x is None), pergunta=q, regra=regra))
+        fora = {}
+        for _, x in av:
+            if isinstance(x, str):
+                fora[x] = fora.get(x, 0) + 1
+        casos.append(dict(id=c, nome=n, rounds=[r for r, x in av if x is True], den=sum(1 for _, x in av if isinstance(x, bool)),
+                          sem_cobertura=sum(1 for _, x in av if x is None), fora=fora, pergunta=q, regra=regra,
+                          por_morte=_morte_sem_troca_por_morte(filtrados) if c == 'morte_sem_troca' else None))
     return dict(
         versao_contrato=4,
         partidas=escolhivel,

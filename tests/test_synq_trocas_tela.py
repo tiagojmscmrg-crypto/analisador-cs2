@@ -31,7 +31,7 @@ CASOS = [
     ('mesmo instante sem tick', [M, (4, 20.0, 'Aliado 2', 'Rival 1')], 'incerto', 'troca desconhecida: ordem não comprovada',
      ['a fonte não registra o suficiente', 'Na estatística histórica (placar e totais), esta morte conta como trocada; a fonte não comprova isso'], False),
     ('vingada sem par', [(4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1')], 'vingada_sem_par',
-     'assassino abatido; troca contada em outra morte', ['deu à morte mais recente', 'não é trocada, mas houve resposta'], True),
+     'assassino abatido; troca contada em outra morte', ['deu à morte mais recente', 'houve resposta; não conta como falta de apoio'], False),
     ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Não trocada: ninguém do seu time abateu Rival 1 em até 5 s'], True),
     ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'incerto', 'troca desconhecida: ordem não comprovada',
      ['Na estatística histórica (placar e totais), esta morte conta como não trocada; a fonte não comprova isso'], False),
@@ -39,6 +39,10 @@ CASOS = [
     ('não aplicável', [(4, 20.0, 'Aliado 2', 'Você')], 'nao_aplicavel', None, ['não se aplica'], False),
 ]
 DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida: equipe desconhecida', ['fica fora da base'], False)
+# nota da situação "Morte sem troca" (base, fora da base, por morte) esperada em cada categoria
+NOTA = {'vingada sem par': ['Fora da base: 1 com o assassino abatido e a troca contada em outra morte'],
+        'não aplicável': ['Fora da base: 1 não aplicável'], 'não trocada': ['Por morte elegível: 2 de 3 não trocadas.'],
+        'colega vivo': ['Por morte elegível: 1 de 3 não trocada.'], 'desconhecida': ['Fora da base: 1 desconhecido']}
 
 
 _ORIG = {}
@@ -111,8 +115,11 @@ def main():
                         falhas.append(f'{nome}: abate póstumo descrito como apoio')
                     if troca.startswith('houve') and 'ordem não comprovada' in (curto or '') and ' s depois da sua morte' in v['title']:
                         falhas.append(f'{nome}: ordem não registrada apresentada como "depois da sua morte"')
+                    for tr in NOTA.get(nome, []):
+                        if tr and tr not in v['nota']:
+                            falhas.append(f'{nome}: nota da situação sem {tr!r}: {v["nota"]!r}')
                     for tr in ('regra oficial do aplicativo', 'inclusive o mesmo instante', 'troca contada em outra morte', 'nunca apoio de colega',
-                               'qualquer que seja a ordem da lista', 'matador ausente não prova mundo'):
+                               'qualquer que seja a ordem da lista', 'matador ausente não prova mundo', 'nunca como resultado negativo'):
                         if tr not in v['orig']:
                             falhas.append(f'{nome}: origem dos dados sem {tr!r}')
                 # navegação: com a autoria incerta (caso 9:13), Rever pela morte abre o R4 no instante certo e volta
