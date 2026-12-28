@@ -725,7 +725,7 @@ def continuacao(pasta, partidas, tid, perspectiva='time', passo=0.5):
         marcas.append(dict(t_rel=round(rd['plant_t'] - t0, 2), tipo='plant', texto='C4 plantada' + (f" no {rd['site']}" if rd['site'] else ''), x=(rd.get('plant_xy') or [None, None])[0], y=(rd.get('plant_xy') or [None, None])[1]))
     if not esp:
         for n in nome.values():
-            if el.get(n) != 'meu':
+            if el.get(n) == 'adv':   # equipe desconhecida não é inimiga
                 a = sorted(a for a, b in neb.get((rd['r'], n), []) if a >= t0 and a < mortes.get(n, 1e9))
                 if a:
                     marcas.append(dict(t_rel=round(a[0] - t0, 2), tipo='info', texto=f"{rot.get(n, n)} visto"))

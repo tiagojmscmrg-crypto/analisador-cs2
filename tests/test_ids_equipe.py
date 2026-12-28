@@ -31,5 +31,10 @@ ok((amb['n_adv'], amb['n_desconhecido']) == (5, 2), 'nome repetido: cada linha c
 ms = [dict(t=10.0, a='A1', v='M1', ta='adv', tv='meu'), dict(t=11.0, a='X', v='A1', ta=el['time']['X'], tv='adv')]
 cl = trocas.classifica(ms)
 ok(cl[1]['tipo'] == 'desconhecido' and not cl[0]['trade_death'], 'sem equipe: tipo desconhecido, sem troca estatística', [m['tipo'] for m in cl])
+# consumidores: economia por time não põe o jogador sem equipe na média do adversário
+from app.estat import economia  # noqa: E402
+ej = [dict(partida=1, r=2, nome='A0', eq_fim=4000, saldo=0), dict(partida=1, r=2, nome='X', eq_fim=0, saldo=0)]
+pt = economia.por_time([], ej, pl, 1, 24)
+ok(pt[(2, 'adv')]['eq'] == 4000 and pt[(2, 'adv')]['n'] == 1, 'economia: equipe desconhecida fora da média do adversário', pt.get((2, 'adv')))
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)

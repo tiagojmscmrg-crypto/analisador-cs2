@@ -41,9 +41,10 @@ def por_time(economia, eco_jog, placar, k, n_rounds, lim=None):
     OBSERVADO). Sem ele, 0,5 s depois do fim do freeze (tabela economia, OBSERVADO), quando parte do time ainda pode
     estar comprando. `incerta` = as duas leituras existem e dão classes diferentes, ou faltam jogadores no fim da compra.
     """
-    from .ids import norm
+    from .ids import equipe, norm
     pist = pistolas(n_rounds)
-    tm = {norm(x.get('nome')): ('meu' if x.get('time') == 'meu' else 'adv') for x in placar if int(x.get('partida', k)) == int(k)}
+    # equipe desconhecida (rótulo vazio ou fora do padrão) fica fora das duas médias, nunca entra como adversário
+    tm = {norm(x.get('nome')): equipe(x.get('time')) for x in placar if int(x.get('partida', k)) == int(k)}
     cedo = {}
     for e in economia or []:
         if int(e.get('partida', k)) != int(k):

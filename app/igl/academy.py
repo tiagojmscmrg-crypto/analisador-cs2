@@ -407,7 +407,7 @@ def _detalhe_pos_corte(pasta, k, m, rd, t, rotulos):
                     nota='Deslocamento em linha reta entre o corte e 10 s depois (ou a morte/fim do round). Zonas e regiões vêm do cadastro de regiões.')
     # tabela comparativa: instante da decisão × fim de cada janela (fatos e valores calculados; nada causal)
     GRAN = ('smoke', 'flash', 'he', 'molotov', 'incendiary', 'decoy', 'Smoke', 'Flash', 'High Explosive', 'Molotov', 'Incendiary', 'Decoy')
-    vistos_ate = lambda tt: sorted({rot.get(n, n) for n, p in pidx.items() if el.get(n) != 'meu' and any(a < tt for a, b in neb.get((rd['r'], n), []))})  # noqa: E731
+    vistos_ate = lambda tt: sorted({rot.get(n, n) for n, p in pidx.items() if el.get(n) == 'adv' and any(a < tt for a, b in neb.get((rd['r'], n), []))})  # noqa: E731 — equipe desconhecida não é inimiga
 
     def foto(tt):
         tt = min(tt, fim)
