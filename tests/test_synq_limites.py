@@ -62,9 +62,10 @@ class Limites(unittest.TestCase):
         self.troca(0.0)
         e = self.ev(self.central(), 3, 'morte')
         self.assertEqual((e['troca_estado'], e['troca_estatistica'], e['troca_motivos']), ('incerto', 'trocada', ['ordem não comprovada']))
-        t = e['troca']
-        self.assertEqual((t['dt'], t['ordem_comprovada']), (0.0, False))
-        self.assertIn('sem tick', t['ordem'])
+        # 3.2: a Central mostra as relações da camada verificável (nenhuma aqui); a histórica fica em troca_historica
+        self.assertIsNone(e['troca'])
+        self.assertEqual(e['troca_historica']['estado'], 'trocada')
+        self.assertIsNotNone(e['troca_historica']['vingada_por'])
 
     def test_troca_5s_com_decimais(self):   # 12,1 → 17,1 dá 5,000000000000002 em ponto flutuante
         self.kill(4, 12.1, 'Rival 1', 'Você')

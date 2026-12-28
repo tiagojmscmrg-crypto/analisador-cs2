@@ -361,9 +361,13 @@ def rounds_do_jogador(T, js, sid, partida=None):
                     motivos = ['evento duplicado']
                 eventos.append(dict(t=t, tipo='morte', outro=a_ or 'desconhecido', autor=a_, vitima=v_,
                                     primeira_do_round=None if sem_t else k is primeira,
-                                    troca=_troca_canonica(k['vingada_por'], por_id) if k.get('trocado') and k.get('vingada_por') else None,
+                                    # relações da camada VERIFICÁVEL, coerentes com o estado mostrado; as históricas
+                                    # (ordem da lista) ficam à parte em troca_historica
+                                    troca=_troca_canonica(k['vingada_por_verificavel'], por_id)
+                                    if estado == 'houve' and k.get('vingada_por_verificavel') else None,
                                     troca_estado=estado, troca_motivos=motivos, troca_estatistica=_estatistica(k),
-                                    troca_sem_par=_sem_par(kr, a_) if k.get('vingada_sem_par') else None, id_evento=k['id_evento']))
+                                    troca_sem_par=_sem_par(k.get('vingada_sem_par_verificavel'), por_id) if estado == 'vingada_sem_par' else None,
+                                    troca_historica=_historica(k), id_evento=k['id_evento']))
         if morte is not None and morte_sem_tempo:
             # duas mortes do jogador no round, uma sem tempo: não dá para saber qual veio antes
             for e in eventos:
@@ -419,17 +423,24 @@ def _troca_canonica(rel, por_id):
     """A troca da morte, como o contrato canônico a registrou (`vingada_por`)."""
     x = por_id.get(rel.get('evento')) or {}
     ordem = (rel.get('proveniencia') or {}).get('ordem')
-    return dict(t=_num(x.get('t')), por=x.get('a'), dt=rel.get('dt'), evento=rel.get('evento'), autoria=_autoria(rel),
+    return dict(t=tempo(x), por=_quem(x.get('a')), dt=rel.get('dt'), evento=rel.get('evento'), autoria=_autoria(rel),
                 postumo=rel.get('postumo'), motivos=list(rel.get('postumo_incerto') or []), ordem=ordem,
-                ordem_comprovada=ordem == 'tempo')
+                ordem_comprovada=bool(rel.get('ordem_comprovada', ordem == 'tempo')))
 
 
-def _sem_par(kr, a_):
-    """Vingada sem par: quem abateu o assassino e qual morte levou o par (contrato canônico, relação `vinga`)."""
-    x = next((x for x in kr if x.get('troca') and x.get('vinga') and (x.get('v') or '') == a_), None)
-    if not x:
+def _sem_par(rel, por_id):
+    """Vingada sem par comprovada: quem abateu o assassino e qual morte levou o par (relação verificável; pareada_com
+    None quando a fonte não comprova qual)."""
+    if not rel:
         return None
-    return dict(t=_num(x.get('t')), por=x.get('a'), evento=x['id_evento'], pareada_com=x['vinga'].get('evento'))
+    x = por_id.get(rel.get('evento')) or {}
+    return dict(t=tempo(x), por=_quem(x.get('a')), evento=rel.get('evento'), pareada_com=rel.get('pareada_com'))
+
+
+def _historica(x):
+    """Relações da camada estatística histórica (ordem da lista), preservadas por compatibilidade: não provam nada."""
+    vp = x.get('vingada_por') or {}
+    return dict(estado=_estatistica(x), vingada_por=vp.get('evento'), vinga=(x.get('vinga') or {}).get('evento'))
 
 
 def _quem(v):

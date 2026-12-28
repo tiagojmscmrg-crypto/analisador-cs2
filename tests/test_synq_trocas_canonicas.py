@@ -38,12 +38,6 @@ class Categorias(unittest.TestCase):
         self.mudar(lambda d: d['kills_all']['v'].extend([[1 if c == 'partida' else dict(r=r, t=t, a=a, v=v, valida=True)[c] for c in d['kills_all']['c']]
                                                         for r, t, a, v in ks]))
 
-    def morte(self, c, r=4):
-        return next(e for e in next(a for a in c['rounds'] if a['r'] == r)['eventos'] if e['tipo'] == 'morte')
-
-    def caso(self, c):
-        return next(x for x in c['casos'] if x['id'] == 'morte_sem_troca')
-
     def kills_ext(self, *ks):
         """Eliminações com colunas extras (tick, seq, pos_round, valida ausente): dicts completos."""
         def ed(d):
@@ -56,6 +50,29 @@ class Categorias(unittest.TestCase):
                             v.append(None)
             K['v'].extend([[1 if c == 'partida' else kw.get(c) for c in K['c']] for kw in ks])
         self.mudar(ed)
+
+    # --- P2 etapa 3.2: relações verificáveis, ordem por tick, identidade ausente e eventos pós-round ---
+    def test_relacoes_verificaveis_quando_o_tick_decide_contra_a_lista(self):
+        self.kills_ext(dict(r=4, t=10.0, a='Rival 1', v='Você', valida=True, tick=100), dict(r=4, t=10.0, a='Rival 1', v='Aliado 3', valida=True, tick=99),
+                       dict(r=4, t=12.0, a='Aliado 2', v='Rival 1', valida=True, tick=101))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca']['por'], e['troca']['evento'], e['troca']['autoria'], e['troca']['ordem_comprovada']),
+                         ('houve', 'Aliado 2', '1:4:3', 'colega_vivo', True))
+        self.assertIsNone(e['troca_sem_par'])
+        self.assertEqual((e['troca_historica']['estado'], e['troca_historica']['vingada_por']), ('vingada_sem_par', None))
+
+    def test_vingada_sem_par_verificavel_com_par_comprovado(self):
+        self.kills_ext(dict(r=4, t=10.0, a='Rival 1', v='Você', valida=True, tick=99), dict(r=4, t=10.0, a='Rival 1', v='Aliado 3', valida=True, tick=100),
+                       dict(r=4, t=12.0, a='Aliado 2', v='Rival 1', valida=True, tick=101))
+        e = self.morte(self.central())
+        self.assertEqual((e['troca_estado'], e['troca']), ('vingada_sem_par', None))
+        self.assertEqual(e['troca_sem_par'], dict(t=12.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2'))
+        self.assertEqual(e['troca_historica']['estado'], 'vingada_sem_par')   # aqui a lista concorda com o tick
+
+    def test_mesmo_tick_com_sequencia_comprova_a_ordem(self):
+        self.kills_ext(dict(r=4, t=10.0, a='Rival 1', v='Você', valida=True, tick=100, seq=1), dict(r=4, t=10.0, a='Aliado 2', v='Rival 1', valida=True, tick=100, seq=2))
+        t = self.morte(self.central())['troca']
+        self.assertEqual((t['dt'], t['ordem'], t['ordem_comprovada']), (0.0, 'tick e sequência', True))
 
     def test_vitima_nan_pode_ser_o_assassino(self):
         self.kills_ext(dict(r=4, t=20.0, a='Rival 1', v='Você', valida=True), dict(r=4, t=22.0, a='Aliado 2', v=float('nan'), valida=True))
@@ -96,7 +113,8 @@ class Categorias(unittest.TestCase):
         c = self.central()
         e = self.morte(c)
         self.assertEqual((e['troca_estado'], e['troca_estatistica'], e['troca_motivos']), ('incerto', 'trocada', ['ordem não comprovada']))
-        self.assertEqual((e['troca']['autoria'], e['troca']['postumo'], e['troca']['ordem_comprovada']), ('incerta', None, False))
+        self.assertIsNone(e['troca'])   # 3.2: sem relação verificável; a histórica fica em troca_historica
+        self.assertEqual(e['troca_historica']['estado'], 'trocada')
         self.assertNotIn(4, self.caso(c)['rounds'])
 
     def test_abate_postumo_de_colega(self):
