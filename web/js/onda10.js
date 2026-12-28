@@ -178,8 +178,9 @@
       const lst = ev.map((e) => `${n1(e.t, 2)} s ${e.tipo === 'kill' ? `${e.a} eliminou ${e.v} (${arma(e.x)})` : `${e.a} acertou ${e.v} (${Math.round(+e.x)} de dano)`}`);
       linha(b3, 'fato', 'Sequência:', lst.join(' · ') + '.');
       if (l.t_tiro1 != null && l.t_dano1 != null) linha(b3, 'fato', 'Tempo até o 1º dano:', `${Math.round(1000 * (l.t_dano1 - l.t_tiro1))} ms entre o 1º tiro registrado e o 1º dano registrado (resolução dos registros: cerca de 16 ms).`);
-      if (l.t_troca != null) linha(b3, 'fato', 'Troca:', `${l.quem_troca} trocou ${n1(l.t_troca - l.t_elim, 1)} s depois.`);
-      else if (l.resultado === 'morreu') linha(b3, 'fato', 'Troca:', 'ninguém matou o seu matador em até 5 s.');
+      // fato canônico servido (lances.troca_fato), nunca o intervalo gravado pelo motor
+      const ft = window.csTroca && window.csTroca.fraseLance(l, window.csTroca.euDe(l.partida));
+      if (ft) linha(b3, 'fato', 'Troca:', ft);
     }
     if (l.depois) linha(b3, 'fato', 'Kills seguintes no round:', fmtKills(l.depois, l) + '.');
     if (d != null) linha(b3, 'est', 'Chance do time:', `${n1(100 * l.prob_antes, 0)}% → ${n1(100 * l.prob_depois, 0)}% = ${pp(d)}; é a estimativa do modelo do painel a partir de vivos, equipamento, tempo e bomba; não é um registro da demo.`);

@@ -83,7 +83,7 @@
     let lances = [];
     if (prState.modo === 'causa' && C.status === 'ok') {
       lances = C.data.filter((r) => r.causa === prState.sel).map((r) => ({ k: r.partida, r: +r.round, t: +r.t, custo: +r.custo, tit: r.texto, fix: r.dica, lugar: r.lugar,
-        antes: r.antes === '' ? null : +r.antes, depois: r.depois === '' ? null : +r.depois, quem: r.assassino, arma: r.arma, sozinho: bool(r.sozinho), trocado: bool(r.trocado) }));
+        antes: r.antes === '' ? null : +r.antes, depois: r.depois === '' ? null : +r.depois, quem: r.assassino, arma: r.arma, sozinho: bool(r.sozinho), trocado: bool(r.trocado), troca_estado: r.troca_estado, troca_autoria: r.troca_autoria }));
     } else if (Mo.status === 'ok') {
       lances = Mo.data.filter((r) => r.tipo === 'erro' && r.cat === prState.sel && +r.delta < 0)
         .map((r) => ({ k: r.partida, r: +r.r, t: +r.t, custo: -r.delta, tit: `${r.titulo}: ${r.texto}`, fix: r.corrigir }));
@@ -109,7 +109,7 @@
       c.append(el('div', 'pr-lt', x.tit));
       const fatos = [];
       if (x.quem) fatos.push(`por ${x.quem}${x.arma ? ' (' + armaNome(x.arma) + ')' : ''}`);
-      if (x.sozinho != null && prState.modo === 'causa') fatos.push(x.trocado ? 'sua morte foi trocada' : x.sozinho ? 'sem colega perto para trocar' : 'colega perto, mas não trocou');
+      if (x.sozinho != null && prState.modo === 'causa') fatos.push(window.csTroca && x.troca_estado !== undefined ? window.csTroca.textoCausa(x) : x.trocado ? 'sua morte foi trocada' : x.sozinho ? 'sem colega perto para trocar' : 'colega perto, mas não trocou');
       if (fatos.length) c.append(el('div', 'pr-s', fatos.join(' · ')));
       if (x.fix && fixes.length !== 1) { const f = el('div', 'pr-lf'); f.append(el('b', null, 'Como corrigir: '), document.createTextNode(x.fix)); c.append(f); }
       const ver = el('button', 'db-mc-ver', '▸ Ver lance'); ver.title = 'Abre o replay pausado 3 s antes'; ver.onclick = () => irReplay(x.r, Math.max(0, x.t - 3), x.k, true);
@@ -136,7 +136,7 @@
       const k = String(p.partida);
       const eu = mira_jogadores.find((j) => String(j.partida) === k && String(j.eu).toLowerCase() === 'true');
       const ms = mortes_causa.filter((m) => String(m.partida) === k);
-      const st = ms.filter((m) => String(m.sozinho).toLowerCase() === 'true' && String(m.trocado).toLowerCase() !== 'true').length;
+      const st = ms.filter((m) => String(m.sozinho).toLowerCase() === 'true' && (window.csTroca && m.troca_estado !== undefined ? window.csTroca.semTroca(m) : String(m.trocado).toLowerCase() !== 'true')).length;
       return { partida: +k, mapa: p.mapa, parado_pct: eu ? +eu.parado_pct : null, primeira_bala_pct: eu ? +eu.primeira_bala_pct : null,
         sem_troca_pct: ms.length ? +(100 * st / ms.length).toFixed(1) : null };
     }).sort((a, b) => a.partida - b.partida),

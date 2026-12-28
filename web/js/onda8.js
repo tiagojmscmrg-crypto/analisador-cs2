@@ -110,7 +110,7 @@
   function mede(m, k) {
     const MC = dash.data('mortes_causa'), P = dash.data('partidas'), M = dash.data('all_momentos');
     const da = (rows) => rows.filter((x) => String(x.partida) === String(k));
-    if (m.cat === 'sozinho') { const ms = da(MC.data || []); return { num: ms.filter((x) => bool(x.sozinho) && !bool(x.trocado)).length, den: ms.length, uni: 'mortes' }; }
+    if (m.cat === 'sozinho') { const ms = da(MC.data || []); return { num: ms.filter((x) => bool(x.sozinho) && (window.csTroca ? window.csTroca.semTroca(x) : !bool(x.trocado))).length, den: ms.length, uni: 'mortes' }; }
     if (m.cat === 'abertura') { const p = da(P.data || [])[0]; return p ? { num: +p.entry_k, den: +p.entry_k + +p.entry_d, uni: 'aberturas' } : null; }
     if (CAUSAS.has(m.cat)) { const ms = da(MC.data || []); return { num: ms.filter((x) => x.causa === m.cat).length, den: ms.length, uni: 'mortes' }; }
     const p = da(P.data || [])[0]; if (!p) return null;

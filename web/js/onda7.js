@@ -84,7 +84,7 @@
     for (const c of C.data) {
       if (String(c.partida) !== String(k)) continue;
       out.push({ fonte: 'C', tipo: 'erro', cat: c.causa, r: +c.round, t: +c.t, custo: +c.custo, delta: -c.custo, titulo: NOMES[c.causa] || c.causa, texto: c.texto, corrigir: c.dica,
-        antes: c.antes === '' ? null : +c.antes, depois: c.depois === '' ? null : +c.depois, quem: c.assassino, arma: c.arma, sozinho: bool(c.sozinho), trocado: bool(c.trocado), lugar: c.lugar });
+        antes: c.antes === '' ? null : +c.antes, depois: c.depois === '' ? null : +c.depois, quem: c.assassino, arma: c.arma, sozinho: bool(c.sozinho), trocado: bool(c.trocado), troca_estado: c.troca_estado, troca_autoria: c.troca_autoria, lugar: c.lugar });
     }
     // descarta tempos fora do round (dado suspeito)
     return out.filter((x) => x.t >= 0 && x.t <= 160);
@@ -119,7 +119,7 @@
     const ok = [...oks].sort((a, b) => b.custo - a.custo)[0];
     if (ok) itens.push({ ...ok, papel: 'acerto' });
     return itens.map((x) => ({ papel: x.papel, fonte: x.fonte, tipo: x.tipo, cat: x.cat, r: x.r, t: +(+x.t).toFixed(2), custo: x.custo, delta: x.delta, titulo: x.titulo, texto: x.texto,
-      corrigir: x.corrigir, antes: x.antes ?? null, depois: x.depois ?? null, quem: x.quem || '', arma: x.arma || '', sozinho: x.sozinho, trocado: x.trocado, lugar: x.lugar || '', hist: x.hist || 0, nesta: x.nesta || 0 }));
+      corrigir: x.corrigir, antes: x.antes ?? null, depois: x.depois ?? null, quem: x.quem || '', arma: x.arma || '', sozinho: x.sozinho, trocado: x.trocado, troca_estado: x.troca_estado, troca_autoria: x.troca_autoria, lugar: x.lugar || '', hist: x.hist || 0, nesta: x.nesta || 0 }));
   }
   const PAPEL = { padrao: 'Padrão recorrente', impacto: 'Decisão de maior impacto', acerto: 'Acerto que vale repetir' };
 
@@ -131,8 +131,8 @@
     const pct = (a, b) => (b ? Math.round(100 * a / b) : null);
     const cat = item.cat;
     if (cat === 'sozinho') {
-      const ms = MC.data.filter(ate), n = ms.filter((m) => bool(m.sozinho) && !bool(m.trocado)).length;
-      const esta = MC.data.filter((m) => String(m.partida) === String(k)); const ne = esta.filter((m) => bool(m.sozinho) && !bool(m.trocado)).length;
+      const ms = MC.data.filter(ate), n = ms.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;
+      const esta = MC.data.filter((m) => String(m.partida) === String(k)); const ne = esta.filter((m) => bool(m.sozinho) && (window.csTroca ? window.csTroca.semTroca(m) : !bool(m.trocado))).length;
       return { cat: 'sozinho', texto: 'Nas próximas 5 partidas, acompanhar quantas das suas mortes aconteceram com o colega vivo mais perto a mais de 15 m e sem troca.',
         def: 'mortes longe do time e sem troca ÷ suas mortes', base: pct(n, ms.length), num: n, den: ms.length, nesta: `${ne} de ${esta.length} nesta partida`, menor: true };
     }
@@ -285,7 +285,7 @@
     if (it.antes != null && it.depois != null) fatos.push(`Chance do seu time: ${n1(it.antes)}% → ${n1(it.depois)}%.`);
     else if (it.delta != null && it.delta !== 0 && !/chance/i.test(it.texto || '')) fatos.push(`Variação estimada da chance: ${it.delta > 0 ? '+' : '−'}${n1(Math.abs(it.delta))} p.p.`);
     if (it.quem) fatos.push(`Quem te matou: ${it.quem}${it.arma ? ' (' + (ARMA[it.arma] || it.arma) + ')' : ''}.`);
-    if (it.fonte === 'C') fatos.push(it.trocado ? 'Sua morte foi trocada.' : it.sozinho ? 'Não havia colega perto para trocar.' : 'Havia colega perto, mas não trocou.');
+    if (it.fonte === 'C') { const tc = window.csTroca && it.troca_estado !== undefined ? window.csTroca.textoCausa(it) : null; fatos.push(tc ? tc.charAt(0).toUpperCase() + tc.slice(1) + '.' : it.trocado ? 'Sua morte foi trocada.' : it.sozinho ? 'Não havia colega perto para trocar.' : 'Havia colega perto, mas não trocou.'); }
     linha('1. O que aconteceu:', fatos.join(' '));
     // 2) interpretação do Coach
     const interp = it.tipo === 'ok'

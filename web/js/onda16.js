@@ -408,7 +408,7 @@
   // ---- caderno de padrões ----
   const TEMAS = [
     ['abertura', 'Minhas aberturas (1º duelo do round)', (l) => !l.antes],
-    ['morte_sem', 'Minhas mortes sem troca', (l) => l.resultado === 'morreu' && !l.t_troca],
+    ['morte_sem', 'Minhas mortes sem troca', (l) => l.resultado === 'morreu' && (window.csTroca ? window.csTroca.semTroca(l) : !l.t_troca)],   // só falta de troca comprovada
     ['com_flash', 'Duelos com flash do time até 2,5 s antes', (l) => flashAntes(l) != null],
     ['segundo', 'Quando fui o segundo (um colega morreu até 5 s antes)', (l) => colegaMorreuAntes(l) != null],
   ];
@@ -449,7 +449,7 @@
     li(cmp('Com flash do time até 2,5 s antes × sem', S.filter((l) => flashAntes(l) != null), S.filter((l) => flashAntes(l) == null)));
     li(cmp('Com colega a até 10 m × sem', S.filter((l) => l.colega_m !== '' && +l.colega_m <= 10), S.filter((l) => !(l.colega_m !== '' && +l.colega_m <= 10))));
     const mortes = S.filter((l) => l.resultado === 'morreu');
-    if (mortes.length) { const tr = mortes.filter((l) => l.t_troca).length, pc = mortes.filter((l) => l.colega_m !== '' && +l.colega_m <= 10); li(`Mortes trocadas: ${tr} de ${mortes.length}; com colega a até 10 m: ${pc.filter((l) => l.t_troca).length} de ${pc.length}.`); }
+    if (mortes.length) { const tr = mortes.filter((l) => l.t_troca).length, pc = mortes.filter((l) => l.colega_m !== '' && +l.colega_m <= 10); const fora = window.csTroca ? mortes.filter((l) => !window.csTroca.houve(l) && !window.csTroca.semTroca(l)).length : 0; li(`Mortes trocadas: ${tr} de ${mortes.length}; com colega a até 10 m: ${pc.filter((l) => l.t_troca).length} de ${pc.length}.${fora ? ` ${fora} sem troca comprovada nem falta de troca comprovada (vingada sem par, desconhecida ou fora da regra).` : ''}`); }
     box.append(ul);
     if (S.length && S.length < 6) box.append(el('p', 'rp15-nota', `Só ${S.length} exemplo(s): servem para estudo, não para uma conclusão sobre o seu estilo.`));
     // lista para abrir cada lance (começa 3 s antes da decisão)

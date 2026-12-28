@@ -493,6 +493,9 @@
   const BF = { grupo: '', mapa: '', lado: '', lugar: '', adv: '', arma: '', res: '', q: '', n: 30 };
   dash.draw('bl-biblioteca', (box) => {
     const ls = UI().lancesDe ? UI().lancesDe(null) : null; const RD = tabela('rounds_deb'); const K = tabela('kills_all');
+    // abates seus que trocam a morte de um colega, pelo fato canônico servido (vinga_fato); a marca histórica antiga
+    // (variável legada logo abaixo, sem uso desde a etapa 5 da P2) fica registrada como pendência de remoção
+    const trocasCanon = new Set((K || []).filter((k) => k.vinga_fato && k.vinga_fato.estado === 'houve' && window.csTroca && k.a === window.csTroca.euDe(k.partida)).map((k) => `${k.partida}|${k.r}|${(+k.t).toFixed(1)}`));
     if (!ls || !RD) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
     box.replaceChildren();
     const rd = new Map(RD.map((r) => [`${r.partida}|${r.r}`, r]));
@@ -503,7 +506,8 @@
       if (l.tipo === 'duelo' && l.resultado === 'venceu' && +r.eu_k === 2) g.push('2K');
       if (l.tipo === 'duelo' && l.resultado === 'venceu' && +r.eu_k >= 3) g.push('3K+');
       if (r.clutch) g.push('Clutch');
-      if (l.t_troca != null || (l.t_elim != null && trocasMinhas.has(`${l.partida}|${l.r}|${(+l.t_elim).toFixed(1)}`))) g.push('Troca');
+      // troca pelo fato canônico servido: a morte do duelo trocada (t_troca) ou o seu abate que troca a morte de um colega (vinga_fato)
+      if (l.t_troca != null || (l.t_elim != null && trocasCanon.has(`${l.partida}|${l.r}|${(+l.t_elim).toFixed(1)}`))) g.push('Troca');
       if (l.coach_cat === 'flash_boa' || l.coach_cat === 'flash_kill') g.push('Flash útil');
       if (l.coach_tipo === 'ok' && l.tipo === 'momento' && l.coach_cat !== 'kill' && l.coach_cat !== 'flash_kill') g.push('Boa decisão sem eliminação');
       return g;
@@ -598,7 +602,7 @@
     t.append(tb); const tw = el('div', 'tw'); tw.append(t); h.append(tw);
     if (D0.t != null && B0.t != null) h.append(el('p', 'note', `Diferença: ${pp(D0.t - B0.t)} (${D0.t < B0.t ? 'melhorou' : D0.t > B0.t ? 'piorou' : 'igual'}). Amostra posterior: ${D0.o} oportunidades em ${dep.length} partida${dep.length === 1 ? '' : 's'}${D0.o < 30 ? '; ainda pequena para concluir' : ''}.`));
     else h.append(el('p', 'note', 'Ainda não há partidas depois da partida da meta: a evolução aparece quando entrar uma demo nova.'));
-    if (meta.cat === 'sozinho') { const mortes = ls.filter((l) => l.tipo === 'duelo' && l.resultado === 'morreu'); const tr = mortes.filter((l) => l.t_troca != null); h.append(el('p', 'note', `Troca concretizada (à parte): ${tr.length} de ${mortes.length} mortes suas em duelo foram trocadas em até 5 s (${n1(100 * tr.length / Math.max(1, mortes.length), 1)}%).`)); }
+    if (meta.cat === 'sozinho') { const mortes = ls.filter((l) => l.tipo === 'duelo' && l.resultado === 'morreu'); const tr = mortes.filter((l) => l.t_troca != null); const fora = window.csTroca ? mortes.filter((l) => !window.csTroca.houve(l) && !window.csTroca.semTroca(l)).length : 0; h.append(el('p', 'note', `Troca concretizada (à parte): ${tr.length} de ${mortes.length} mortes suas em duelo foram trocadas em até 5 s (${n1(100 * tr.length / Math.max(1, mortes.length), 1)}%)${fora ? `; ${fora} vingada(s) sem par, desconhecida(s) ou fora da regra` : ''}.`)); }
     // dois lances comparáveis: um da linha de base e um posterior
     const exB = base.flatMap((r) => r.oc).sort((a, b) => (UI().delta(a) || 0) - (UI().delta(b) || 0))[0];
     const exD = dep.flatMap((r) => r.oc).slice(-1)[0] || ls.filter((l) => dep.some((r) => r.k === l.partida) && l.tipo === 'duelo' && exB && l.lugar === exB.lugar).slice(-1)[0];

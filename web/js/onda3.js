@@ -456,7 +456,7 @@
       { k: 'parado', t: 'Parado ao atirar', u: '%', melhor: 1, f: (k) => { const r = M.data.find((x) => +x.partida === k && bool(x.eu)); return r ? +r.parado_pct : null; } },
       { k: 'bala', t: 'Precisão da 1ª bala', u: '%', melhor: 1, f: (k) => { const r = M.data.find((x) => +x.partida === k && bool(x.eu)); return r ? +r.primeira_bala_pct : null; } },
       { k: 'cabeca', t: 'Acertos na cabeça', u: '%', melhor: 1, f: (k) => { const r = M.data.find((x) => +x.partida === k && bool(x.eu)); return r ? +r.cabeca_pct : null; } },
-      { k: 'troca', t: 'Mortes longe do time, sem troca', u: '%', melhor: -1, f: (k) => { const m = C.data.filter((x) => +x.partida === k); return m.length ? 100 * m.filter((x) => bool(x.sozinho) && !bool(x.trocado)).length / m.length : null; } },
+      { k: 'troca', t: 'Mortes longe do time, sem troca', u: '%', melhor: -1, f: (k) => { const m = C.data.filter((x) => +x.partida === k); return m.length ? 100 * m.filter((x) => bool(x.sozinho) && (window.csTroca ? window.csTroca.semTroca(x) : !bool(x.trocado))).length / m.length : null; } },
       { k: 'abert', t: 'Aberturas vencidas', u: '%', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k); const a = +r.entry_k, b = +r.entry_d; return a + b ? 100 * a / (a + b) : null; } },
       { k: 'flash', t: 'Aliados cegados por partida', u: '', melhor: -1, f: (k) => { const r = P.data.find((x) => +x.partida === k); return r ? +r.flash_aliados : null; } },
       { k: 'adr', t: 'ADR', u: '', melhor: 1, f: (k) => { const r = P.data.find((x) => +x.partida === k); return r ? +r.adr : null; } },

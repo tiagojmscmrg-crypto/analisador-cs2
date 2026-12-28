@@ -1772,7 +1772,7 @@
       f.append(rv); box.append(f);
     } else {
       const res = el('div', 'rv-res ' + (a.resultado === 'venceu' ? 'v' : a.resultado === 'morreu' ? 'd' : ''));
-      res.append(el('b', null, `Desfecho: ${a.resultado}`), el('span', null, ` contra ${a.adv || '?'} (${a.adv_arma}) em ${String(a.lugar_adv || '').replace(/^no /, '')} · ${fmt(+a.dist_m, 0)} m · você deu ${a.dano_eu} e levou ${a.dano_adv} de dano${a.quem_troca ? ` · ${a.resultado === 'morreu' ? 'trocado' : 'troca'} por ${a.quem_troca}` : ''}`));
+      res.append(el('b', null, `Desfecho: ${a.resultado}`), el('span', null, ` contra ${a.adv || '?'} (${a.adv_arma}) em ${String(a.lugar_adv || '').replace(/^no /, '')} · ${fmt(+a.dist_m, 0)} m · você deu ${a.dano_eu} e levou ${a.dano_adv} de dano${window.csTroca ? window.csTroca.resumoLance(a) : ''}`));
       box.append(res);
       if (RV.resp.sei || RV.resp.faco) box.append(el('div', 'ai-dica', `Sua leitura (${RV.conf || 'sem confiança marcada'}): ${[RV.resp.sei, RV.resp.faco && 'plano: ' + RV.resp.faco, RV.resp.muda && 'mudaria se: ' + RV.resp.muda].filter(Boolean).join(' · ')}`));
       // por que ficou difícil
@@ -2133,7 +2133,7 @@
       ir('1º dano', l.t_dano1);
       if (!vz(l.util_col) || !vz(l.util_minha)) { const m = String(l.util_minha || l.util_col).match(/estourou ([\d,]+) s (antes|depois)/); if (m) ir('granada estourou', +l.t0 + (m[2] === 'antes' ? -1 : 1) * parseFloat(m[1].replace(',', '.'))); }
       ir(l.resultado === 'morreu' ? 'sua morte' : 'eliminação', l.t_elim);
-      if (l.t_troca !== '') ir(`troca por ${l.quem_troca}`, l.t_troca);
+      if (l.t_troca !== '' && l.t_troca != null) ir(`${l.troca_autoria && l.troca_autoria !== 'colega_vivo' && window.csTroca ? window.csTroca.rotulo(l.troca_fato) : 'troca'} por ${l.quem_troca}`, l.t_troca);
       const rv = el('button', 'ch-a ch-rv', 'Rever esta decisão ›'); rv.type = 'button'; rv.onclick = () => { RV.modo = 'escolher'; RV.id = l.id; RV.fase = 'ler'; RV.resp = {}; RV.conf = ''; RV.aval = {}; RV.ajuste = ''; window.abMostrar('comparar'); setTimeout(() => { const s_ = document.getElementById('parecidos'); if (s_) s_.scrollIntoView({ behavior: 'smooth' }); }, 300); };
       f.append(rv);
     }
