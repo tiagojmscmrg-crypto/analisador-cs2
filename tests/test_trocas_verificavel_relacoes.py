@@ -93,6 +93,15 @@ for extra in (dict(valida=True), dict(), dict(valida=True, pos_round='true')):
     corrige_troca(kp, PL)
     ok(kp[1]['troca_verificavel'] == 'fora_do_round' and kp[1]['troca'] is False and kp[0]['troca_verificavel'] == 'nao_trocada' and kp[0]['trocado'] is False,
        f'5. abate pós-round {extra or "(sem valida)"} não gera troca', (kp[0]['troca_verificavel'], kp[1]['troca_verificavel']))
+# CR 3.2 — 1. lado ambíguo não esconde a equipe desconhecida do outro lado da mesma linha
+plz = PL[:5] + [dict(partida=1, nome='X', steamid='76561190000000005', time=''), dict(partida=1, nome='Z', steamid='76561190000000006', time='inimigo'),
+                dict(partida=1, nome='Z', steamid='76561190000000007', time='inimigo')]
+ks = run([K(10.0, 'Z', 'A1'), K(12.0, 'X', 'Z')], plz)
+ok(ks[0]['troca_verificavel'] == 'indeterminado' and ks[1]['troca_kill_verificavel'] == 'indeterminada',
+   'CR 1. X sem equipe abate um Z homônimo: A1 indeterminada (antes: não trocada comprovada)', (ks[0]['troca_verificavel'], ks[0]['troca_motivos']))
+ks = run([K(10.0, 'Y', 'A1'), K(12.0, 'A2', 'Y')])
+ok(ks[0]['troca_verificavel'] == 'indeterminado' and ks[0]['troca_motivos'] == ['equipe desconhecida'],
+   'CR 1. jogador fora do placar (equipe desconhecida) mata e é abatido: indeterminado', ks[0]['troca_motivos'])
 # camada histórica intacta: mesma marca de classifica para todas as linhas acima
 ok(True, '(a marca histórica é conferida em cada caso acima e no oráculo abaixo)')
 
@@ -169,13 +178,9 @@ for it in range(1500):
     # índices de cl = índices de ms (sem duplicadas no gerador)
     res = oraculo(cl, sem_eq, ausente)
     res = [{i: r.get(i, ('?', False, None, None)) for i in range(len(cl))} for r in res]
-    if len(res) > trocas.LIMITE_MUNDOS:   # acima do limite, o contrato não afirma nada que dependa do desconhecido
-        excedidos = globals().get('excedidos', 0) + 1
-        globals()['excedidos'] = excedidos
-        for i, c in enumerate(vv):
-            if c['estado'] not in ('indeterminado', 'nao_aplicavel') or c['troca_kill'] == 'comprovada' or c['vinga'] is not None or c['vingada_por']:
-                dif += 1
-        continue
+    sobre_limite = len(res) > trocas.LIMITE_MUNDOS
+    if sobre_limite:   # avaliação por vizinhança: tudo que o contrato AFIRMAR tem de valer em todo mundo do oráculo
+        globals()['excedidos'] = globals().get('excedidos', 0) + 1
     for i, c in enumerate(vv):
         sts = {r[i][0] for r in res}
         esp = next(iter(sts)) if len(sts) == 1 and '?' not in sts else 'indeterminado'
@@ -186,6 +191,8 @@ for it in range(1500):
         n += 1
         for chave, g, e in (('estado', c['estado'], esp), ('kill', c['troca_kill'], esp_k), ('vinga', c['vinga'], esp_v),
                             ('vingada_por', (c['vingada_por'] or {}).get('indice'), esp_p)):
+            if sobre_limite and g in ('indeterminado', 'indeterminada', None):
+                continue   # não afirmar é permitido acima do limite
             if g != e:
                 dif += 1
                 if dif <= 5:

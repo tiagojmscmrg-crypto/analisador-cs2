@@ -172,6 +172,9 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             x['troca_verificavel'], x['troca_motivos'], x['troca_kill_verificavel'] = 'fora_do_round', [], None
             for c in ('vinga_verificavel', 'vingada_por_verificavel', 'vingada_sem_par_verificavel'):
                 x[c] = None
+            # leitura única da fonte para as duas camadas: exclusão canônica (decisão de produto: o abate depois do
+            # encerramento não gera troca, nem estatística) e identidade ausente/NaN/booleano como ausente. Só muda a
+            # marca histórica em entradas que a fonte não sustenta (ver docs/P2_TROCAS_CONFIABILIDADE.md)
             if fora_do_round(x):
                 x['troca'] = x['trocado'] = False
                 continue
@@ -179,6 +182,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
             ms.append(dict(id=x['id_evento'], t=_chave_t(x), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
+                           amb_a=a in el['ambiguos'], amb_v=v in el['ambiguos'],
                            tempo_invalido=tempo(x) is None, mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
         vistos = set()
         cl = trocas.classifica(ms, janela)

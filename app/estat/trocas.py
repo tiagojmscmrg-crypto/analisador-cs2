@@ -297,17 +297,19 @@ def _grupos_mesmo_tempo(ms, tx):
 
 
 def _dimensoes(base, contexto, janela):
-    """O que a fonte não registra neste round, como dimensões de mundos: [(motivo, opções, aplica(linhas, opção))]."""
+    """O que a fonte não registra neste round, como dimensões de mundos:
+    [(motivo, opções, aplica(linhas, opção), índices das linhas envolvidas)].
+    A ambiguidade é por lado da linha (`amb_a`/`amb_v`): o outro lado continua conhecido."""
     ctx = contexto or {}
     equipes = dict(ctx.get('equipes') or {})
     for m in base:   # sem contexto (uso direto da regra): equipes vistas nas próprias linhas
         for q, tq in (('a', 'ta'), ('v', 'tv')):
-            if not _vazia(m.get(q)) and not m.get('ambigua') and not _vazia(m.get(tq)):
+            if not _vazia(m.get(q)) and not m[f'amb_{q}'] and not _vazia(m.get(tq)):
                 equipes.setdefault(m[q], m[tq])
     rotulos = sorted({e for e in equipes.values() if not _vazia(e)} | set(ctx.get('rotulos') or ()))
     while len(rotulos) < 2:
         rotulos.append(f'\x00equipe{len(rotulos)}')
-    cand = list(ctx.get('candidatos') or sorted({m[q] for m in base for q in ('a', 'v') if not _vazia(m.get(q)) and not m.get('ambigua')}))
+    cand = list(ctx.get('candidatos') or sorted({m[q] for m in base for q in ('a', 'v') if not _vazia(m.get(q)) and not m[f'amb_{q}']}))
     # uma identidade ausente também pode ser alguém fora do placar: um "outro" de cada equipe, distinto de todos
     for r in rotulos:
         equipes[f'\x00outro:{r}'] = r
@@ -322,32 +324,32 @@ def _dimensoes(base, contexto, janela):
             out += [(sid, e)] if not _vazia(e) else [(sid, r) for r in rotulos]
         return out
 
-    # equipe desconhecida de identidade conhecida
-    sem_eq = sorted({m[q] for m in base for q, tq in (('a', 'ta'), ('v', 'tv'))
-                     if not _vazia(m.get(q)) and not m.get('ambigua') and _vazia(m.get(tq)) and _vazia(equipes.get(m[q]))})
+    # equipe desconhecida de identidade conhecida (em qualquer linha, inclusive com o outro lado ambíguo)
+    sem_eq = sorted({m[q] for m in base for q, tq in (('a', 'ta'), ('v', 'tv')) if not m.get('_so_autoria')
+                     and not _vazia(m.get(q)) and not m[f'amb_{q}'] and _vazia(m.get(tq)) and _vazia(equipes.get(m[q]))})
     for sid in sem_eq:
         def ap(ms, eq, sid=sid):
             for m in ms:
-                if m.get('a') == sid and not m.get('ambigua'):
+                if m.get('a') == sid and not m['amb_a']:
                     m['ta'] = eq
-                if m.get('v') == sid and not m.get('ambigua'):
+                if m.get('v') == sid and not m['amb_v']:
                     m['tv'] = eq
-        dims.append(('equipe desconhecida', list(rotulos), ap))
+        dims.append(('equipe desconhecida', list(rotulos), ap, {m['_i'] for m in base if sid in (m.get('a'), m.get('v'))}))
     # identidade ausente ou ambígua
-    for i, m in enumerate(base):
-        amb = m.get('ambigua')
+    for m in base:
+        i = m['_i']
+        if m.get('_so_autoria'):
+            continue
         for q, tq, mot in (('a', 'ta', 'matador ausente'), ('v', 'tv', 'vítima ausente')):
             if q == 'a' and m.get('mundo') is True:
                 continue
-            if amb and not _vazia(m.get(q)) and m.get(q) in homon:
+            if m[f'amb_{q}'] and not _vazia(m.get(q)) and m.get(q) in homon:
                 opc, motivo = opcoes_id(homon[m[q]]), 'identidade ambígua'
-            elif amb and contexto is None and not _vazia(m.get(q)):
-                opc, motivo = opcoes_id(cand), 'identidade ambígua'   # sem contexto: não se sabe qual lado é o ambíguo
+            elif m[f'amb_{q}']:
+                opc, motivo = opcoes_id(cand), 'identidade ambígua'   # homônimos desconhecidos: qualquer candidato
             elif _vazia(m.get(q)):
                 opc, motivo = opcoes_id(cand) + ([(_MUNDO, None)] if q == 'a' else []), mot
             else:
-                continue
-            if not opc:
                 continue
 
             def ap(ms, o, i=i, q=q, tq=tq):
@@ -356,22 +358,21 @@ def _dimensoes(base, contexto, janela):
                     x['a'], x['mundo'] = '', True
                 else:
                     x[q], x[tq] = o
-                x['ambigua'] = False
-            dims.append((motivo, opc, ap))
-        if amb and contexto is not None and not any(not _vazia(m.get(q)) and m.get(q) in homon for q in ('a', 'v')):
-            dims.append(('identidade ambígua', [None], lambda ms, o: None))   # sem candidatos: fica desconhecido em todo mundo
+                x[f'amb_{q}'] = False
+                x['ambigua'] = x['amb_a'] or x['amb_v']
+            dims.append((motivo, opc, ap, {i}))
     # tempo inválido: posições equivalentes em relação aos tempos válidos e às fronteiras da janela
     validos = sorted({_exato(m.get('t')) for m in base if not m.get('tempo_invalido') and _exato(m.get('t')) is not None})
     jan = _exato(janela)
     pontos = sorted(set(validos) | {t + jan for t in validos} | {t - jan for t in validos}) or [Decimal(0)]
     meios = [(x + y) / 2 for x, y in zip(pontos, pontos[1:])]
     cands = sorted(set(pontos) | set(meios) | {pontos[0] - 1, pontos[-1] + 1})
-    for i, m in enumerate(base):
+    for m in base:
         if m.get('tempo_invalido') or _exato(m.get('t')) is None:
-            def ap(ms, t, i=i):
+            def ap(ms, t, i=m['_i']):
                 x = next(x for x in ms if x['_i'] == i)
                 x['t'], x['tempo_invalido'] = float(t), False
-            dims.append(('tempo inválido', cands, ap))
+            dims.append(('tempo inválido', cands, ap, {m['_i']}))
     return dims
 
 
@@ -380,15 +381,15 @@ def _mundos(base, janela, dims):
     por índice original, empates só entre tempos registrados)], com a atribuição = índice da opção de cada dimensão."""
     import itertools
     total = 1
-    for _m, opc, _a in dims:
+    for _m, opc, _a, _l in dims:
         total *= max(1, len(opc))
         if total > LIMITE_MUNDOS:
             return [], False
     res, runs = [], 0
     inval = {m['_i']: bool(m.get('tempo_invalido') or _exato(m.get('t')) is None) for m in base}
-    for atr in itertools.product(*[range(len(opc)) for _m, opc, _a in dims]):
+    for atr in itertools.product(*[range(len(opc)) for _m, opc, _a, _l in dims]):
         ms = [dict(m) for m in base]
-        for (_m, opc, ap), k in zip(dims, atr):
+        for (_m, opc, ap, _l), k in zip(dims, atr):
             ap(ms, opc[k])
         ms.sort(key=lambda m: (_exato(m.get('t')) if _exato(m.get('t')) is not None else Decimal(0)))
         tx = [_exato(m.get('t')) for m in ms]
@@ -439,56 +440,84 @@ def verificavel(cl, janela=JANELA_PADRAO, contexto=None):
                     dict(indice, autor_relacao, postumo); postumo None quando não é o mesmo em todo mundo;
       sem_par — se a morte é comprovadamente vingada sem par: dict(indice do abate de resposta, pareada_com) quando únicos.
     `contexto` (opcional, montado por correcoes.corrige_troca): equipes por identidade, rótulos, candidatos a uma
-    identidade ausente e homônimos de cada nome ambíguo. Sem ele, usa o que as próprias linhas mostram."""
-    base = [dict({k: v for k, v in m.items() if k not in _CAMPOS_CLASSIFICA}, _i=i) for i, m in enumerate(cl)]
+    identidade ausente e homônimos de cada nome ambíguo. Sem ele, usa o que as próprias linhas mostram.
+
+    Se o round inteiro passa de LIMITE_MUNDOS, cada eliminação é avaliada só com a vizinhança que a regra pode
+    alcançar (eventos a até uma janela dela, com as mortes dos autores e os de tempo inválido); se nem assim cabe, só
+    ela fica indeterminada."""
+    base = []
+    for i, m in enumerate(cl):
+        x = dict({k: v for k, v in m.items() if k not in _CAMPOS_CLASSIFICA}, _i=i)
+        if 'amb_a' not in x or 'amb_v' not in x:   # sem a indicação do lado: os dois lados são ambíguos
+            x['amb_a'] = x['amb_v'] = bool(x.get('ambigua'))
+        x['ambigua'] = bool(x['amb_a'] or x['amb_v'])
+        base.append(x)
     dims = _dimensoes(base, contexto, janela)
     res, completo = _mundos(base, janela, dims)
-    mortes_de = {}
-    for i, m in enumerate(cl):
-        if not _vazia(m.get('v')) and not m.get('ambigua'):
-            mortes_de.setdefault(m['v'], []).append(i)
+    if completo:
+        return [_resultado(i, cl, res, dims) for i in range(len(cl))]
     out = []
     for i, d in enumerate(cl):
-        est = _estado_estatistico(d)
-        r = dict(estado=None, estatistico=est, motivos=[], troca_kill=None, vinga=None, vingada_por=None, sem_par=None)
-        if not completo:
-            mot = sorted({mo for mo, _o, _a in dims} | ({'ordem não comprovada'} if _grupos_mesmo_tempo(cl, [_exato(m.get('t')) for m in cl]) else set()))
-            r.update(estado='nao_aplicavel' if d['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'indeterminado', motivos=mot,
-                     troca_kill='indeterminada' if d['tipo'] in ('inimigo', 'desconhecido') else None)
-            out.append(r)
-            continue
-        vs = [p[i] for _a, _o, p, _pu in res]
-        ests = {v['estado'] for v in vs}
-        estado = _unico(ests)
-        if estado == 'desconhecido':
-            estado = None
-        mot = set()
-        K = d.get('a')
-        if d['tipo'] == 'inimigo' and (len(mortes_de.get(K, ())) > 1 or len(mortes_de.get(d['v'], ())) > 1):
-            mot.add('morte duplicada')
-        if estado is None or mot:
-            mot |= _motivos(i, res, dims, d)
-            estado = 'indeterminado'
-        r.update(estado=estado, motivos=sorted(mot))
-        tks = {v['trade_kill'] for v in vs}
-        r['troca_kill'] = 'comprovada' if tks == {True} else ('indeterminada' if True in tks else None)
-        if r['troca_kill'] == 'comprovada':
-            r['vinga'] = _unico(v['vinga'] for v in vs)
-        if estado == 'trocada':
-            tk = _unico(v['vingada_por'] for v in vs)
-            if tk is not None:
-                pos = {v['postumo'] for v in vs}
-                r['vingada_por'] = dict(indice=tk, autor_relacao=_unico(v['autor_relacao'] for v in vs),
-                                        postumo=_unico(pos) if None not in pos else None)
-        elif estado == 'vingada_sem_par':
-            ab = _unico(v['abate_do_matador'] for v in vs)
-            if ab is not None:
-                r['sem_par'] = dict(indice=ab, pareada_com=_unico(p[ab]['vinga'] for _a, _o, p, _pu in res))
-        out.append(r)
+        mot = sorted({mo for mo, _o, _a, _l in dims} | ({'ordem não comprovada'} if _grupos_mesmo_tempo(cl, [_exato(m.get('t')) for m in cl]) else set()))
+        out.append(dict(estado='nao_aplicavel' if d['tipo'] in ('team_kill', 'suicidio', 'mundo') else 'indeterminado', estatistico=_estado_estatistico(d),
+                        motivos=mot, troca_kill='indeterminada' if d['tipo'] in ('inimigo', 'desconhecido') else None, vinga=None, vingada_por=None, sem_par=None))
     return out
 
 
-def _motivos(i, res, dims, cl_i):
+def _vizinhanca(base, i, janela):
+    """Eventos que a regra pode ligar à eliminação i: tempo válido a até uma janela dela (trocas, disputas pelo par),
+    tempo inválido (podem estar em qualquer lugar) e as mortes dos autores desses eventos (autoria póstuma)."""
+    jan = _exato(janela)
+    ti = _exato(base[i].get('t'))
+    inval = lambda m: m.get('tempo_invalido') or _exato(m.get('t')) is None   # noqa: E731
+    if inval(base[i]):
+        sub = list(base)
+    else:
+        sub = [m for m in base if inval(m) or abs(_exato(m.get('t')) - ti) <= 2 * jan]
+    autores = {m.get('a') for m in sub}
+    ids_ = {m['_i'] for m in sub}
+    # mortes dos autores fora da vizinhança: só servem à autoria póstuma (importa o tempo, não quem matou)
+    sub += [dict(m, _so_autoria=True) for m in base if m['_i'] not in ids_ and m.get('v') in autores]
+    return sorted(sub, key=lambda m: m['_i'])
+
+
+def _resultado(i, cl, res, dims):
+    d = cl[i]
+    est = _estado_estatistico(d)
+    r = dict(estado=None, estatistico=est, motivos=[], troca_kill=None, vinga=None, vingada_por=None, sem_par=None)
+    vs = [p[i] for _a, _o, p, _pu in res]
+    estado = _unico(v['estado'] for v in vs)
+    if estado == 'desconhecido':
+        estado = None
+    mot = set()
+    mortes = {}
+    for m in cl:
+        if not _vazia(m.get('v')) and not m.get('ambigua'):
+            mortes[m['v']] = mortes.get(m['v'], 0) + 1
+    if d['tipo'] == 'inimigo' and (mortes.get(d.get('a'), 0) > 1 or mortes.get(d['v'], 0) > 1):
+        mot.add('morte duplicada')
+    if estado is None or mot:
+        mot |= _motivos(i, res, dims, d, cl)
+        estado = 'indeterminado'
+    r.update(estado=estado, motivos=sorted(mot))
+    tks = {v['trade_kill'] for v in vs}
+    r['troca_kill'] = 'comprovada' if tks == {True} else ('indeterminada' if True in tks else None)
+    if r['troca_kill'] == 'comprovada':
+        r['vinga'] = _unico(v['vinga'] for v in vs)
+    if estado == 'trocada':
+        tk = _unico(v['vingada_por'] for v in vs)
+        if tk is not None:
+            pos = {v['postumo'] for v in vs}
+            r['vingada_por'] = dict(indice=tk, autor_relacao=_unico(v['autor_relacao'] for v in vs),
+                                    postumo=_unico(pos) if None not in pos else None)
+    elif estado == 'vingada_sem_par':
+        ab = _unico(v['abate_do_matador'] for v in vs)
+        if ab is not None:
+            r['sem_par'] = dict(indice=ab, pareada_com=_unico(p[ab]['vinga'] for _a, _o, p, _pu in res))
+    return r
+
+
+def _motivos(i, res, dims, d, cl):
     """Que parte do desconhecido muda o estado da morte i: comparando mundos que diferem só nessa parte."""
     mot = set()
     por_atr = {}
@@ -497,7 +526,7 @@ def _motivos(i, res, dims, cl_i):
             por_atr.setdefault(atr, set()).add(p[i]['estado'])
     if any(len(v) > 1 for v in por_atr.values()):
         mot.add('ordem não comprovada')
-    for k, (motivo, _o, _a) in enumerate(dims):
+    for k, (motivo, _o, _a, _l) in enumerate(dims):
         grupos = {}
         for atr, oi, p, _pu in res:
             if oi == 0:   # mesma ordem de referência: só esta dimensão muda
@@ -505,9 +534,13 @@ def _motivos(i, res, dims, cl_i):
         if any(len(v) > 1 for v in grupos.values()):
             mot.add(motivo)
     if not mot and all(p[i]['estado'] == 'desconhecido' for _a, _o, p, _pu in res):
-        mot.add(_motivo_desconhecido(cl_i))   # desconhecida em todo mundo: o motivo é a própria linha
+        mot.add(_motivo_desconhecido(d))   # desconhecida em todo mundo: o motivo é a própria linha
     if not mot:
-        mot |= {motivo for motivo, _o, _a in dims} | ({'ordem não comprovada'} if len({oi for _a, oi, _p, _pu in res}) > 1 else set())
+        # só a combinação muda o resultado: os motivos das linhas que a regra pode ligar a esta
+        perto = {m['_i'] for m in _vizinhanca([dict(x, _i=n) for n, x in enumerate(cl)], i, JANELA_PADRAO)}
+        mot |= {motivo for motivo, _o, _a, lin in dims if lin & perto} or {motivo for motivo, _o, _a, _l in dims}
+        if len({oi for _a, oi, _p, _pu in res}) > 1:
+            mot.add('ordem não comprovada')
     return mot
 
 
