@@ -142,6 +142,27 @@ for nome, tk, sq, esp in (('tick anterior', (318, 320), (None, None), True), ('m
     r, iguais = pos(ms)
     v = r[2]['vinga']
     ok(iguais and v['postumo'] is esp, f'autoria no mesmo tempo: {nome} → postumo={esp}', v)
+# morte do autor com o mesmo tempo registrado, nas duas ordens da lista (caso real 9:13:2 / 9:13:3, 27,77 s)
+def autor_morto(ordem_morte_primeiro, tick=None, seq=None):
+    morte = M(27.77, 'X', 'A1', 'b', 'a', tick=tick[0] if tick else None, seq=seq[0] if seq else None)
+    troca = M(27.77, 'A1', 'B', 'a', 'b', tick=tick[1] if tick else None, seq=seq[1] if seq else None)
+    ms = [M(25.0, 'B', 'A2', 'b', 'a')] + ([morte, troca] if ordem_morte_primeiro else [troca, morte])
+    r, iguais = pos(ms)
+    return next(x for x in r if x['a'] == 'A1')['vinga'], iguais
+
+
+for primeiro in (True, False):
+    lado = 'morte antes da troca na lista' if primeiro else 'morte depois da troca na lista'
+    v, iguais = autor_morto(primeiro)
+    ok(iguais and v['postumo'] is None and v['apoio_colega'] is None and v['postumo_incerto'] == ['ordem não comprovada'],
+       f'mesmo tempo, sem tick, {lado}: autoria incerta (não é colega vivo comprovado)', v)
+    for nome, tk, sq, esp in (('tick da morte anterior', (100, 101), None, True), ('tick da morte posterior', (102, 101), None, False),
+                              ('mesmo tick, sequência da morte anterior', (101, 101), (3, 4), True),
+                              ('mesmo tick, sequência da morte posterior', (101, 101), (5, 4), False),
+                              ('mesmo tick, sem sequência', (101, 101), None, None)):
+        v, iguais = autor_morto(primeiro, tk, sq)
+        ok(iguais and v['postumo'] is esp and v['apoio_colega'] is ({True: False, False: True, None: None}[esp]),
+           f'mesmo tempo, {nome}, {lado} → postumo={esp}', v)
 # auto-vingança no mesmo tempo sem tick: autoria própria pela identidade, mas "já morto" não comprovado
 r, iguais = pos([M(10.0, 'B', 'A', 'b', 'a'), M(10.0, 'A', 'B', 'a', 'b')])
 v = r[1]['vinga']
@@ -178,7 +199,7 @@ for n in range(20000):
         if y['vinga']:
             # autoria conferida de forma independente: o autor já tinha morrido antes no round? (sem tick no gerador:
             # morte anterior com tempo menor = comprovado; só com o mesmo tempo = não comprovado)
-            ant = [r2[o]['t'] for o in range(i) if r2[o]['v'] == y['a']]
+            ant = [r2[o]['t'] for o in range(len(r2)) if o != i and r2[o]['v'] == y['a'] and r2[o]['t'] <= y['t']]
             morto_antes = True if any(t0 < y['t'] for t0 in ant) else (None if ant else False)
             esp = 'propria_vitima' if y['a'] == r2[y['vinga']['indice']]['v'] else ('colega_ja_morto' if morto_antes else 'colega')
             apoio = (None if morto_antes is None else morto_antes is False) if esp == 'colega' else False

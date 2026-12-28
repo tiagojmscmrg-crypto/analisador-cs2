@@ -113,17 +113,31 @@ def _ordem(q, x, d):
     return 'mesmo tempo registrado, ordem dos eventos sem tick'
 
 
+def _ordem_fonte(x, q):
+    """Ordem entre dois eventos com o mesmo tempo registrado, só se a fonte a sustentar: 'antes' / 'depois' (x em relação
+    a q) pelo tick e, no mesmo tick, pela sequência; None quando não há tick (ou sequência, no mesmo tick)."""
+    to, ti = x.get('tick'), q.get('tick')
+    if to is None or ti is None:
+        return None
+    if to != ti:
+        return 'antes' if to < ti else 'depois'
+    so, si = x.get('seq'), q.get('seq')
+    if so is None or si is None or so == si:
+        return None
+    return 'antes' if so < si else 'depois'
+
+
 def _morto_antes(ms, tx, i):
-    """O autor da eliminação i já estava morto? True só com uma morte anterior dele comprovada (identidade não ambígua,
-    tempo válido e anterior, ou o mesmo tempo com ordem sustentada por tick e sequência da fonte; `tempo_invalido` marca
-    um tempo que o chamador substituiu para manter o pareamento); None quando a única
-    evidência é incerta (identidade ambígua, tempo inválido ou ordem não comprovada); False sem morte anterior.
-    Devolve (valor, motivos da incerteza)."""
+    """O autor da eliminação i já estava morto? True só com uma morte dele comprovadamente anterior (identidade não
+    ambígua, tempo válido e menor, ou o mesmo tempo com a ordem sustentada pela fonte: tick e, no mesmo tick,
+    sequência). None quando há uma morte dele que pode ter sido anterior sem prova: identidade ambígua, tempo inválido
+    (`tempo_invalido` marca um tempo que o chamador substituiu para manter o pareamento) ou o mesmo tempo registrado
+    sem ordem comprovada — em qualquer posição da lista, antes ou depois da troca, porque a ordem da lista não é prova.
+    False quando não há morte dele que possa ter sido anterior. Devolve (valor, motivos da incerteza)."""
     q = ms[i]
     ok, incertos = False, []
-    for o in range(i):
-        x = ms[o]
-        if _vazia(x.get('v')) or x['v'] != q['a']:
+    for o, x in enumerate(ms):
+        if o == i or _vazia(x.get('v')) or x['v'] != q['a']:
             continue
         if x.get('ambigua'):
             incertos.append('identidade ambígua')
@@ -132,14 +146,13 @@ def _morto_antes(ms, tx, i):
         elif tx[o] < tx[i]:
             ok = True
         elif tx[o] == tx[i]:
-            to, ti = x.get('tick'), q.get('tick')
-            so, si = x.get('seq'), q.get('seq')
-            if to is not None and ti is not None and (to < ti or (to == ti and so is not None and si is not None and so < si)):
+            ordem = _ordem_fonte(x, q)
+            if ordem == 'antes':
                 ok = True
-            else:
+            elif ordem is None:
                 incertos.append('ordem não comprovada')
-        else:
-            incertos.append('ordem não comprovada')
+        elif o < i:
+            incertos.append('ordem não comprovada')  # na lista antes da troca, mas com tempo maior: fonte inconsistente
     if ok:
         return True, []
     return (None, sorted(set(incertos))) if incertos else (False, [])
