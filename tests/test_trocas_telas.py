@@ -116,6 +116,14 @@ class Lances(Base):
         self.assertEqual((L[0]['troca_estado'], L[0]['t_troca'], L[0]['quem_troca'], L[0]['t_troca_gravado']), ('incerto', '', '', 34.0))
         self.assertIn(fato_troca.NAO_LOCALIZADA, L[0]['troca_fato']['motivos'])
 
+    def test_linha_sem_fato_fica_desconhecida(self):
+        K = copy.deepcopy(servidor._dados('kills_all'))
+        for x in K:
+            x.pop('troca_fato', None)
+        M = [dict(partida=1, round=11, t=20.0, assassino='Rival 1', trocado=False)]
+        fato_troca.corrige_mortes_causa(M, K, servidor._dados('placar'))
+        self.assertEqual((M[0]['trocado'], M[0]['troca_estado']), (None, 'incerto'))
+
     def test_lance_sem_partida_recebe_a_do_arquivo(self):
         import json
         p = os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json')

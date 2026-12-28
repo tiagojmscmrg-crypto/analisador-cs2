@@ -839,7 +839,9 @@
       depois.push(m.res === 'morreu' ? trocaTxt(m) : m.res === 'venceu' ? 'Você venceu o duelo.' : 'O duelo terminou sem eliminação.');
     } else if (m.cat === 'guardar') depois.push(m.res === 'guardou' ? 'Você saiu vivo com a arma.' : m.res === 'venceu o round' ? 'O time virou o round.' : 'Você perdeu a arma.');
     else depois.push(`Efeito: ${m.res}.`);
-    depois.push(m.desfecho_bom === null && m.troca_estado !== undefined ? 'Desfecho desconhecido: depende de a sua morte ter sido trocada, e a troca não pôde ser comprovada.'
+    depois.push(m.desfecho_bom === null && m.troca_estado !== undefined ? (m.troca_estado === 'vingada_sem_par' || m.troca_estado === 'nao_aplicavel'
+      ? 'Desfecho sem classificação: a sua morte não foi trocada pela regra, mas também não ficou sem resposta comprovada.'
+      : 'Desfecho desconhecido: depende de a sua morte ter sido trocada, e a troca não pôde ser comprovada.')
       : m.desfecho_bom && bool(m.desfecho_bom) ? 'Desfecho favorável — o que não prova que a decisão era a melhor.' : 'Desfecho desfavorável — o que não prova que a decisão era ruim.');
     for (const t of depois) { const i = el('li'); i.textContent = t; ul2.append(i); }
     b.append(ul2); col.append(a, b); rv.append(col);

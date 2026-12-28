@@ -84,7 +84,8 @@
     box.replaceChildren();
     const ms = M.data.filter((m) => String(m.partida) === csAba.partida && m.delta !== '' && m.delta != null && !isNaN(+m.delta));
     const radar = radarDe(partidaInfo());
-    const neg = ms.filter((m) => +m.delta < 0).sort((a, b) => +a.delta - +b.delta).slice(0, 5);
+    const neg = ms.filter((m) => +m.delta < 0 && !(m.tipo === 'neutro' && m.tipo_gravado === 'erro'))   // erro rebaixado pelo fato de troca ("Longe do time") não é erro
+      .sort((a, b) => +a.delta - +b.delta).slice(0, 5);
     const pos = ms.filter((m) => +m.delta > 0 && m.tipo !== 'neutro').sort((a, b) => +b.delta - +a.delta).slice(0, 5);
     const col = (tit, arr, vazio) => { const c = el('div', 'db-col'); c.append(el('h3', 'db-h3', tit)); if (!arr.length) c.append(el('p', 'note', vazio)); arr.forEach((m) => c.append(cartaoMomento(m, radar))); return c; };
     const wrap = el('div', 'db-cols');

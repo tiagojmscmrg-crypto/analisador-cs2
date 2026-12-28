@@ -194,7 +194,7 @@ def _grava(x, campos):
 
 def _fato_da_linha(x):
     f = x.get('troca_fato') if x is not None else None
-    return f if isinstance(f, dict) else (_nao_localizada() if x is None else None)
+    return f if isinstance(f, dict) else _nao_localizada()   # linha sem o fato (nunca depois de anota): desconhecida
 
 
 def corrige_lances(lances, kills, placar):

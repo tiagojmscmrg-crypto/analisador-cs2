@@ -150,7 +150,8 @@
     const x = S && S.get(chaveM(m.r, m.t, m.titulo));
     if (x) return Object.assign({}, m, { tipo: x.tipo, cat: x.cat, titulo: x.titulo, texto: x.texto, rotulo: x.rotulo, troca_estado: x.troca_estado, troca_autoria: x.troca_autoria });
     if (m.cat === 'sozinho') {   // "ninguém trocou" só com a falta de troca comprovada pelo servidor
-      return Object.assign({}, m, { tipo: 'neutro', troca_estado: S === null ? 'conferindo' : 'incerto',
+      const tit = String(m.titulo).startsWith('Sozinho') ? 'Longe do time' + String(m.titulo).slice(7) : m.titulo;
+      return Object.assign({}, m, { tipo: 'neutro', titulo: tit, rotulo: tit, troca_estado: S === null ? 'conferindo' : 'incerto',
         texto: String(m.texto).replace(' e ninguém trocou: ', S === null ? ' (conferindo a troca no registro de eliminações): ' : ' (a troca não pôde ser conferida no registro de eliminações): ') });
     }
     const col = String(m.titulo).startsWith('Trade do ') ? String(m.titulo).slice(9) : 'colega';
