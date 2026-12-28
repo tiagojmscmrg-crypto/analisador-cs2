@@ -174,7 +174,14 @@ def _deb(nome):
                 v = d.get(n, [])
                 if isinstance(v, dict) and isinstance(v.get('c'), list):   # tabela compacta {c, v}: vira linhas como as demais
                     v = [dict(zip(v['c'], x)) for x in v.get('v') or [] if isinstance(x, list)]
-                tudo[n].extend(v if isinstance(v, list) else [])
+                v = v if isinstance(v, list) else []
+                if n in ('kills_all', 'placar'):
+                    # partida antiga sem o campo: a linha recebe o número do arquivo. Sem isso, o contrato de troca
+                    # juntava todas essas partidas na partida 0 (rounds de jogos diferentes misturados, id_evento 0:r:o)
+                    for x in v:
+                        if isinstance(x, dict) and x.get('partida') in (None, ''):
+                            x['partida'] = k
+                tudo[n].extend(v)
         try:
             _agrupa_lineups(tudo['lineups'])
         except Exception:

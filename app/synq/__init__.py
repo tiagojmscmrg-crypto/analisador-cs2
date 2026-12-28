@@ -280,7 +280,7 @@ def motivo_sem_cobertura(T, j):
     return None
 
 
-def rounds_do_jogador(T, js, sid):
+def rounds_do_jogador(T, js, sid, k=None):
     """Linhas por round na perspectiva do jogador `sid` (SteamID). Mantém a precisão original dos tempos.
     Lado, resultado e plant vêm do round e são preservados mesmo quando os eventos do jogador não podem ser atribuídos;
     nesse caso `cobertura` traz o motivo e abates/morreu ficam None (indisponível, não zero)."""
@@ -292,7 +292,7 @@ def rounds_do_jogador(T, js, sid):
     nomes_rep = {p['nome'] for p in js if p['ambiguo']}
     nome = j['nome']
     rds = _tab(T.get('rounds_deb'))
-    canon = _canonico(T)
+    canon = _canonico(T, k)
     por_id = {k['id_evento']: k for k in canon}
     modelo_ok = _mesma_divisao(eqn, _ids.elenco(_tab(T.get('placar')))['time'], nomes_rep)
     # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
@@ -351,22 +351,24 @@ def rounds_do_jogador(T, js, sid):
     return out
 
 
-def _canonico(T):
-    """Cópia de kills_all da partida com as relações do contrato canônico (correcoes.corrige_troca, janela estatística).
-    Nunca altera T (o conteúdo do deb_<k>.json é compartilhado pelo cache). Linhas com round ilegível ficam fora: não
-    pertencem a round nenhum. A tabela é de uma só partida: todas as linhas recebem o mesmo número, o da própria tabela
-    quando ela traz um único (assim `id_evento` é o mesmo k:r:o servido em kills_all), senão 0."""
+def _canonico(T, k=None):
+    """Cópia de kills_all da partida com as relações e a confiabilidade do contrato canônico (correcoes.corrige_troca,
+    janela estatística). Nunca altera T (o conteúdo do deb_<k>.json é compartilhado pelo cache). Linhas com round
+    ilegível ficam fora: não pertencem a round nenhum. A partida de cada linha é a mesma que o servidor usa no
+    kills_all servido (servidor._deb): o campo da linha e, quando falta, o número do arquivo `k` — assim `id_evento`
+    é o mesmo k:r:o servido, inclusive em partidas antigas sem o campo."""
     rows = _tab(T.get('kills_all'))
-    ps = {_int(x.get('partida')) for x in rows}
-    k = next(iter(ps)) if len(ps) == 1 and None not in ps else 0
+    k0 = k if k is not None else 0
     ks = []
     for x in rows:
         r = _int(x.get('r'))
         if r is None:
             continue
         n = _num(x.get('t'))
-        ks.append(dict(x, partida=k, r=r, t=n if n is not None else None))
-    corrige_troca(ks, [dict(p, partida=k) for p in _tab(T.get('placar'))], JANELA_ESTATISTICA)
+        p = x.get('partida')
+        ks.append(dict(x, partida=k0 if p in (None, '') else p, r=r, t=n if n is not None else None))
+    pl = [dict(p, partida=k0 if p.get('partida') in (None, '') else p.get('partida')) for p in _tab(T.get('placar'))]
+    corrige_troca(ks, pl, JANELA_ESTATISTICA)
     return ks
 
 
@@ -688,7 +690,7 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
     pedido = next((p for p in validos if sid and p['id'] == str(sid)), None)
     jsel = pedido or eu or (validos[0] if validos else None)
     sel = jsel['id'] if jsel else None
-    rows = (rounds_do_jogador(T, js, sel) or []) if sel else []
+    rows = (rounds_do_jogador(T, js, sel, alvo['id']) or []) if sel else []
     ir = info_replay(pasta, alvo['id'])
     tem_replay = posicoes_eventos(pasta, alvo['id'], rows, js) and ir['ok']
     for a in rows:
@@ -767,7 +769,7 @@ def resumo_partida(pasta, k, linha):
                 out[j['id']] = dict(rounds=None, abates=None, mortes=None, rounds_com_abate=None, rounds_com_abate_den=None,
                                     indisponivel=SEM_COBERTURA[j['id_problema']])
                 continue
-            rows = rounds_do_jogador(T, js, j['id']) or []
+            rows = rounds_do_jogador(T, js, j['id'], k) or []
             if not rows:
                 continue
             e = estatisticas(rows)
