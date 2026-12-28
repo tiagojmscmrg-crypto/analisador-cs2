@@ -178,6 +178,27 @@ class Categorias(unittest.TestCase):
         self.assertEqual((e['troca_estado'], e['troca_estatistica'], e['troca_motivos']), ('incerto', 'nao_trocada', ['ordem não comprovada']))
         self.assertNotIn(4, self.caso(c)['rounds'])
 
+    def test_morte_com_tempo_invalido_nao_vira_round_sem_morte(self):
+        # CR 3.1 (2ª rodada): NaN/inf é tempo inválido, mas a morte existe: o round tem morte, a troca é desconhecida e a
+        # primeira morte do round também (antes o round virava "sem morte" e entrava na base)
+        for t in (float('nan'), float('inf'), 'inf'):
+            with self.subTest(t=t):
+                self.setUp()
+                self.kills((4, t, 'Rival 1', 'Você'))
+                c = self.central()
+                rd = next(a for a in c['rounds'] if a['r'] == 4)
+                self.assertEqual((rd['morreu'], rd['morte_sem_tempo'], rd['ordem_incerta']), (True, True, True))
+                self.assertFalse([e for e in rd['eventos'] if e['tipo'] == 'morte'])
+                self.assertNotIn(4, self.caso(c)['rounds'])
+                pm = next(x for x in c['casos'] if x['id'] == 'primeira_morte')
+                self.assertNotIn(4, pm['rounds'])
+                self.assertEqual(self.caso(c)['sem_cobertura'], 1)
+
+    def test_abate_com_tempo_invalido_conta(self):
+        self.kills((4, float('nan'), 'Você', 'Rival 2'))
+        rd = next(a for a in self.central()['rounds'] if a['r'] == 4)
+        self.assertEqual((rd['abates'], rd['ordem_incerta']), (1, True))
+
     def test_nao_aplicavel_preservado(self):
         self.kills((4, 20.0, 'Aliado 2', 'Você'), (4, 21.0, 'Rival 1', 'Aliado 2'))
         c = self.central()

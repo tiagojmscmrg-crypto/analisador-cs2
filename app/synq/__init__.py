@@ -300,7 +300,9 @@ def rounds_do_jogador(T, js, sid, partida=None):
     por_id = {x['id_evento']: x for x in canon}
     # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
     # tempo e round pela mesma leitura do contrato (correcoes.tempo/rodada): mesma ordem e mesmo id_evento do servidor
-    ks = [k for k in canon if k.get('id_evento') and _bool(k.get('valida')) is not False and tempo(k) is not None]
+    # linha de tempo inválido fica fora da lista de eventos (sem instante), mas CONTA: abate dela entra no total e
+    # morte dela faz o round ter morte (com troca desconhecida); a ordem do round passa a ser incerta
+    ks = [k for k in canon if k.get('id_evento') and _bool(k.get('valida')) is not False]
     out = []
     for rd in sorted((x for x in rds if _int(x.get('r')) is not None), key=lambda x: _int(x['r'])):
         r = _int(rd['r'])
@@ -320,9 +322,19 @@ def rounds_do_jogador(T, js, sid, partida=None):
         if cob:
             out.append(dict(base, abates=None, abates_incertos=None, morreu=None, eventos=[]))
             continue
-        kr = sorted((k for k in ks if rodada(k) == r), key=tempo)
+        kr = sorted((k for k in ks if rodada(k) == r and tempo(k) is not None), key=tempo)
+        sem_t = [k for k in ks if rodada(k) == r and tempo(k) is None]
         eventos, abates, incertos, morte = [], 0, 0, None
-        primeira = kr[0] if kr else None
+        primeira = kr[0] if kr and not sem_t else None   # com tempo inválido no round, a primeira eliminação é desconhecida
+        morte_sem_tempo = any((k.get('v') or '') == nome for k in sem_t)
+        for k in sem_t:
+            a_, v_ = k.get('a') or '', k.get('v') or ''
+            if a_ == nome and v_ != nome:
+                eq_v = eqn.get(v_)
+                if eq_v is not None and j['equipe'] is not None and eq_v != j['equipe']:
+                    abates += 1
+                elif eq_v is None or j['equipe'] is None:
+                    incertos += 1
         for k in kr:
             t = tempo(k)
             a_, v_ = k.get('a') or '', k.get('v') or ''
@@ -333,7 +345,8 @@ def rounds_do_jogador(T, js, sid, partida=None):
                     abates += 1
                 elif tipo == 'abate_incerto':
                     incertos += 1   # a equipe da vítima não pode ser determinada: não conta como abate nem como aliado
-                eventos.append(dict(t=t, tipo=tipo, outro=v_, autor=a_, vitima=v_, abertura=(k is primeira) if tipo == 'abate' else False))
+                eventos.append(dict(t=t, tipo=tipo, outro=v_, autor=a_, vitima=v_,
+                                    abertura=(None if sem_t else k is primeira) if tipo == 'abate' else False))
             if v_ == nome and morte is None:
                 morte = k
                 # o estado vem do contrato compartilhado (correcoes.corrige_troca → estat.trocas.verificavel): a Central
@@ -344,11 +357,19 @@ def rounds_do_jogador(T, js, sid, partida=None):
                     motivos = ['evento depois do fim do round']
                 elif k.get('troca_verificavel') == 'duplicada':
                     motivos = ['evento duplicado']
-                eventos.append(dict(t=t, tipo='morte', outro=a_ or 'desconhecido', autor=a_, vitima=v_, primeira_do_round=k is primeira,
+                eventos.append(dict(t=t, tipo='morte', outro=a_ or 'desconhecido', autor=a_, vitima=v_,
+                                    primeira_do_round=None if sem_t else k is primeira,
                                     troca=_troca_canonica(k['vingada_por'], por_id) if k.get('trocado') and k.get('vingada_por') else None,
                                     troca_estado=estado, troca_motivos=motivos, troca_estatistica=_estatistica(k),
                                     troca_sem_par=_sem_par(kr, a_) if k.get('vingada_sem_par') else None, id_evento=k['id_evento']))
-        out.append(dict(base, abates=abates, abates_incertos=incertos, morreu=morte is not None, eventos=sorted(eventos, key=lambda e: e['t'])))
+        if morte is not None and morte_sem_tempo:
+            # duas mortes do jogador no round, uma sem tempo: não dá para saber qual veio antes
+            for e in eventos:
+                if e['tipo'] == 'morte':
+                    e.update(troca_estado='incerto', troca_motivos=sorted(set(e['troca_motivos']) | {'tempo inválido'}))
+        out.append(dict(base, abates=abates, abates_incertos=incertos, morreu=morte is not None or morte_sem_tempo,
+                        morte_sem_tempo=morte is None and morte_sem_tempo, ordem_incerta=bool(sem_t),
+                        eventos=sorted(eventos, key=lambda e: e['t'])))
     return out
 
 
@@ -438,8 +459,8 @@ def _morte_sem_troca_por_morte(rows):
 
 
 def _caso_primeira_morte(a):
-    if a['cobertura'] or a['morreu'] is None:
-        return None
+    if a['cobertura'] or a['morreu'] is None or a.get('ordem_incerta'):
+        return None   # com tempo inválido no round, não dá para saber de quem foi a primeira morte
     return any(e.get('primeira_do_round') for e in a['eventos'] if e['tipo'] == 'morte')
 
 
