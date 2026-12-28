@@ -51,15 +51,18 @@ class Limites(unittest.TestCase):
         return self.ev(self.central(), 3, 'morte')['troca_estado']
 
     def test_janela_de_troca(self):
-        # Δ = 0: a regra oficial (P1) inclui o mesmo instante; a ordem das mortes não está registrada (sem tick)
-        for delta, esperado in ((0.0, 'houve'), (4.999, 'houve'), (5.0, 'houve'), (5.001, 'nao_houve')):
+        # Δ = 0: a estatística (P1) inclui o mesmo instante, mas sem tick a ordem não está comprovada: o estado
+        # verificável fica desconhecido (3.1) e a marca histórica 'trocada' vai em troca_estatistica
+        for delta, esperado in ((0.0, 'incerto'), (4.999, 'houve'), (5.0, 'houve'), (5.001, 'nao_houve')):
             with self.subTest(delta=delta):
                 self.setUp()
                 self.assertEqual(self.troca(delta), esperado)
 
     def test_mesmo_instante_nao_comprova_ordem(self):
         self.troca(0.0)
-        t = self.ev(self.central(), 3, 'morte')['troca']
+        e = self.ev(self.central(), 3, 'morte')
+        self.assertEqual((e['troca_estado'], e['troca_estatistica'], e['troca_motivos']), ('incerto', 'trocada', ['ordem não comprovada']))
+        t = e['troca']
         self.assertEqual((t['dt'], t['ordem_comprovada']), (0.0, False))
         self.assertIn('sem tick', t['ordem'])
 
@@ -92,8 +95,10 @@ class Limites(unittest.TestCase):
         self.assertTrue(all(a['lado'] is None for a in c['rounds']))
 
     def test_mundo_suicidio_e_aliado_nao_se_aplicam(self):
+        # matador ausente sem evidência de mundo: desconhecido, não "não aplicável" (3.1, caso real 13:10:0)
         self.kill(4, 10.0, '', 'Você')
-        self.assertEqual(self.ev(self.central(), 4, 'morte')['troca_estado'], 'nao_aplicavel')
+        e = self.ev(self.central(), 4, 'morte')
+        self.assertEqual((e['troca_estado'], e['troca_motivos']), ('incerto', ['matador ausente']))
         self.setUp()
         self.kill(4, 10.0, 'Você', 'Você')
         self.assertEqual(self.ev(self.central(), 4, 'morte')['troca_estado'], 'nao_aplicavel')

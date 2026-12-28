@@ -12,15 +12,15 @@ Identificadores estáveis
 - Cobertura: quando os eventos não podem ser atribuídos ao SteamID (nome repetido, SteamID vazio/repetido, tabela
   kills_all ausente), lado/resultado/plant são mantidos, mas abates/mortes ficam None com o motivo em `cobertura`;
   os indicadores trazem `indisponivel` e esses rounds não entram em denominadores, casos nem médias.
-- Troca: a Central não tem regra própria. Ela lê o contrato canônico (correcoes.corrige_troca → estat.trocas.classifica,
-  janela estatística fixa de 5 s, intervalo [0, 5] exato, uma troca por morte, pareada com a morte mais recente) sobre
-  uma cópia da tabela kills_all da partida. Estados da morte (`troca_estado`):
-  `houve` (trocada pela regra), `vingada_sem_par` (o assassino foi abatido na janela, mas a troca foi contada para
-  outra morte), `nao_houve`, `nao_aplicavel` (morte por aliado, mundo ou suicídio) e `incerto` (equipe ou identidade
-  desconhecida não permite verificar). Em `houve`, `troca.autoria` separa quem vingou: `colega_vivo`,
-  `auto_vinganca_postuma` (a própria vítima, depois de morta), `colega_ja_morto` (abate póstumo de colega) e
-  `incerta` (a ordem das mortes não está registrada); `troca.ordem_comprovada` diz se a ordem morte → troca vem do
-  tempo (False no mesmo tempo registrado: a relação estatística existe, a ordem não está provada).
+- Troca: a Central não tem regra própria nem de confiabilidade. Ela lê o contrato compartilhado (correcoes.corrige_troca
+  → estat.trocas.classifica e estat.trocas.verificavel, janela estatística fixa de 5 s) sobre uma cópia da tabela
+  kills_all da partida e só traduz `troca_verificavel` em `troca_estado`: `houve` (trocada, comprovado),
+  `vingada_sem_par` (o assassino foi abatido na janela, mas a troca foi contada para outra morte: não é sinal de falta
+  de apoio), `nao_houve` (comprovadamente não trocada), `nao_aplicavel` (team kill, suicídio, mundo com evidência
+  explícita ou evento pós-round) e `incerto` (depende do que a fonte não registra: ordem, identidade, equipe ou tempo;
+  motivos em `troca_motivos`). A marca estatística histórica (placar, totais) fica em `troca_estatistica`. Em `houve`,
+  `troca.autoria` separa quem vingou: `colega_vivo`, `auto_vinganca_postuma` (a própria vítima, depois de morta),
+  `colega_ja_morto` (abate póstumo de colega) e `incerta` (não dá para afirmar se o autor já estava morto).
 - round: número `r` da demo. Lado por round: o lado do time do dono (`rounds_deb.lado`), invertido para o adversário.
 
 Precisão e relógio
@@ -36,8 +36,7 @@ import re
 from math import isclose
 
 from ..correcoes import corrige_troca
-from ..estat import ids as _ids
-from ..estat.trocas import JANELA_ESTATISTICA, _exato
+from ..estat.trocas import JANELA_ESTATISTICA
 
 ORIGEM = dict(
     placar='tabela placar da partida (SteamID, nome, equipe)',
@@ -280,7 +279,7 @@ def motivo_sem_cobertura(T, j):
     return None
 
 
-def rounds_do_jogador(T, js, sid, k=None):
+def rounds_do_jogador(T, js, sid, partida=None):
     """Linhas por round na perspectiva do jogador `sid` (SteamID). Mantém a precisão original dos tempos.
     Lado, resultado e plant vêm do round e são preservados mesmo quando os eventos do jogador não podem ser atribuídos;
     nesse caso `cobertura` traz o motivo e abates/morreu ficam None (indisponível, não zero)."""
@@ -289,12 +288,10 @@ def rounds_do_jogador(T, js, sid, k=None):
         return None
     cob = motivo_sem_cobertura(T, j)
     eqn = _equipes_por_nome(js)
-    nomes_rep = {p['nome'] for p in js if p['ambiguo']}
     nome = j['nome']
     rds = _tab(T.get('rounds_deb'))
-    canon = _canonico(T, k)
-    por_id = {k['id_evento']: k for k in canon}
-    modelo_ok = _mesma_divisao(eqn, _ids.elenco(_tab(T.get('placar')))['time'], nomes_rep)
+    canon = _canonico(T, partida)
+    por_id = {x['id_evento']: x for x in canon}
     # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
     ks = [k for k in canon if _bool(k.get('valida')) is not False and _num(k.get('t')) is not None]
     out = []
@@ -332,21 +329,18 @@ def rounds_do_jogador(T, js, sid, k=None):
                 eventos.append(dict(t=t, tipo=tipo, outro=v_, autor=a_, vitima=v_, abertura=(k is primeira) if tipo == 'abate' else False))
             if v_ == nome and morte is None:
                 morte = k
-                troca, sem_par, estado, mesmo_tempo = None, None, None, None
-                if not a_ or a_ == nome or (eqn.get(a_) is not None and eqn.get(a_) == j['equipe']):
-                    estado = 'nao_aplicavel'            # mundo/queda/suicídio/aliado: não há adversário a trocar
-                elif eqn.get(a_) is None or j['equipe'] is None or a_ in nomes_rep:
-                    estado = 'incerto'                  # equipe ou identidade do assassino desconhecida: não verificável
-                elif not modelo_ok or _par_nao_verificavel(k, kr, a_, eqn, nomes_rep):
-                    estado = 'incerto'                  # quem disputa a troca tem equipe/identidade desconhecida
-                elif k.get('trocado') and k.get('vingada_por'):
-                    estado, troca = 'houve', _troca_canonica(k['vingada_por'], por_id)
-                elif k.get('vingada_sem_par'):
-                    estado, sem_par = 'vingada_sem_par', _sem_par(kr, a_)
-                else:
-                    estado, mesmo_tempo = 'nao_houve', _mesmo_tempo_antes(k, kr, a_, nome, eqn, j['equipe'])
-                eventos.append(dict(t=t, tipo='morte', outro=a_ or 'mundo', autor=a_, vitima=v_, primeira_do_round=k is primeira, troca=troca,
-                                    troca_estado=estado, troca_sem_par=sem_par, troca_mesmo_tempo=mesmo_tempo, id_evento=k['id_evento']))
+                # o estado vem do contrato compartilhado (correcoes.corrige_troca → estat.trocas.verificavel): a Central
+                # só traduz; a marca estatística histórica vai à parte, em troca_estatistica
+                estado = ESTADO_CENTRAL.get(k.get('troca_verificavel'), 'incerto')
+                motivos = list(k.get('troca_motivos') or [])
+                if k.get('troca_verificavel') == 'fora_do_round':
+                    motivos = ['evento depois do fim do round']
+                elif k.get('troca_verificavel') == 'duplicada':
+                    motivos = ['evento duplicado']
+                eventos.append(dict(t=t, tipo='morte', outro=a_ or 'desconhecido', autor=a_, vitima=v_, primeira_do_round=k is primeira,
+                                    troca=_troca_canonica(k['vingada_por'], por_id) if k.get('trocado') and k.get('vingada_por') else None,
+                                    troca_estado=estado, troca_motivos=motivos, troca_estatistica=_estatistica(k),
+                                    troca_sem_par=_sem_par(kr, a_) if k.get('vingada_sem_par') else None, id_evento=k['id_evento']))
         out.append(dict(base, abates=abates, abates_incertos=incertos, morreu=morte is not None, eventos=sorted(eventos, key=lambda e: e['t'])))
     return out
 
@@ -372,6 +366,18 @@ def _canonico(T, k=None):
     return ks
 
 
+# contrato (troca_verificavel) → estado da morte na Central
+ESTADO_CENTRAL = {'trocada': 'houve', 'vingada_sem_par': 'vingada_sem_par', 'nao_trocada': 'nao_houve', 'indeterminado': 'incerto',
+                  'nao_aplicavel': 'nao_aplicavel', 'fora_do_round': 'nao_aplicavel', 'duplicada': 'incerto'}
+
+
+def _estatistica(x):
+    """Marca estatística histórica da morte (placar, totais, P1), preservada por compatibilidade: não prova a ordem."""
+    if _bool(x.get('valida')) is False or x.get('troca_verificavel') in ('fora_do_round', 'duplicada'):
+        return None
+    return 'trocada' if x.get('trocado') else ('vingada_sem_par' if x.get('vingada_sem_par') else 'nao_trocada')
+
+
 def _autoria(rel):
     if rel['autor_relacao'] == 'colega':
         return 'colega_vivo' if rel.get('apoio_colega') is True else 'incerta'
@@ -395,56 +401,6 @@ def _sem_par(kr, a_):
     if not x:
         return None
     return dict(t=_num(x.get('t')), por=x.get('a'), evento=x['id_evento'], pareada_com=x['vinga'].get('evento'))
-
-
-def _mesma_divisao(eqn, tempo_canonico, nomes_rep=()):
-    """A Central e o contrato canônico separam os jogadores nas mesmas duas equipes? A Central lê a equipe relativa ao
-    dono (`meu`/`adversario`, inclusive com rótulos de time fora do padrão); o canônico (estat.ids.elenco) só reconhece
-    `meu` e põe todo o resto em `adv`. Se as divisões não coincidem, a troca canônica não pode ser lida pela Central.
-    Nomes repetidos ficam de fora (o canônico os marca como ambíguos): são tratados morte a morte."""
-    par = {}
-    for n, e in eqn.items():
-        if n in nomes_rep:
-            continue
-        c = tempo_canonico.get(_ids.norm(n))
-        if c is None or par.setdefault(e, c) != c:
-            return False
-    return len(set(par.values())) == len(par)
-
-
-def _par_nao_verificavel(k, kr, a_, eqn, nomes_rep):
-    """A troca depende de alguém de equipe ou identidade desconhecida, e a regra canônica não consegue decidir:
-    - o assassino foi abatido na janela estatística por esse alguém (o abate não entra no pareamento); ou
-    - o assassino matou esse alguém perto da sua morte (essa morte disputaria o mesmo abate: a mais recente leva o par).
-    Nesses casos a troca fica desconhecida, nunca positiva nem negativa."""
-    t0, jan = _exato(k.get('t')), _exato(JANELA_ESTATISTICA)
-    if t0 is None:
-        return True
-    desc = lambda n: eqn.get(n) is None or n in nomes_rep   # noqa: E731
-    for x in kr:
-        if x is k:
-            continue
-        tx = _exato(x.get('t'))
-        if tx is None:
-            continue
-        a, v = x.get('a') or '', x.get('v') or ''
-        if v == a_ and a not in ('', a_) and 0 <= tx - t0 <= jan and desc(a):
-            return True
-        if a == a_ and v and v != a_ and abs(tx - t0) <= jan and desc(v):
-            return True
-    return False
-
-
-def _mesmo_tempo_antes(k, kr, a_, nome, eqn, equipe):
-    """Não trocada pela regra, mas o assassino foi abatido por alguém do seu time (ou por você) no MESMO tempo registrado,
-    numa linha anterior à da sua morte: sem tick, a ordem não está comprovada e o resultado depende da ordem da lista."""
-    t0 = _exato(k.get('t'))
-    i = next(n for n, x in enumerate(kr) if x is k)
-    for x in kr[:i]:
-        a = x.get('a') or ''
-        if (x.get('v') or '') == a_ and a not in ('', a_) and (a == nome or eqn.get(a) == equipe) and _exato(x.get('t')) == t0:
-            return dict(t=_num(x.get('t')), por=a, evento=x['id_evento'])
-    return None
 
 
 def _caso_morte_sem_troca(a):

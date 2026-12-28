@@ -198,38 +198,37 @@
   window.SYNQ = { abrirReplay, irDestino, recarregar: carrega, relogio, estado: S, arrumaRounds };
 
   const nomeEv = (e) => ({ morte: `morte para ${e.outro}`, abate: `abate em ${e.outro}`, abate_aliado: `abate em aliado (${e.outro}); não conta`, abate_incerto: `abate em ${e.outro} (equipe incerta; não conta)` })[e.tipo] || e.tipo;
-  /** Troca da morte, como o contrato canônico a classificou (estat.trocas.classifica, janela estatística de 5 s):
-   *  rótulo curto para a lista e explicação completa para o título. A relação estatística não prova a ordem das mortes:
-   *  sem tick, o mesmo tempo registrado fica como ordem não comprovada. Desconhecida nunca vira "não trocada". */
+  /** Troca da morte pelo contrato compartilhado (estat.trocas.classifica + verificavel, janela estatística de 5 s):
+   *  rótulo curto para a lista e explicação completa para o título. O estado mostrado é o que a fonte COMPROVA; a marca
+   *  estatística histórica só aparece como nota quando o estado é desconhecido. Desconhecida nunca vira "não trocada";
+   *  vingada sem par nunca é apresentada como falta de resposta. */
   const AUTORIA = {
     colega_vivo: ['trocada', 'por um colega vivo'],
     auto_vinganca_postuma: ['trocada por você, depois de morto', 'por você mesmo, depois de morto (granada ou fogo); é troca na estatística, não apoio de colega'],
     colega_ja_morto: ['trocada por colega já morto', 'por um colega que já estava morto (abate póstumo); é troca na estatística, não apoio de colega'],
-    incerta: ['trocada; autoria incerta', 'pela regra, mas não dá para afirmar se quem abateu já estava morto'],
+    incerta: ['trocada; autoria incerta', 'mas não dá para afirmar se quem abateu já estava morto'],
   };
+  const ESTAT = { trocada: 'trocada', vingada_sem_par: 'assassino abatido, troca contada em outra morte', nao_trocada: 'não trocada' };
   function trocaTxt(e) {
     if (!e || e.tipo !== 'morte') return null;
-    const t = e.troca, s = e.troca_sem_par;
+    const t = e.troca, s = e.troca_sem_par, mot = (e.troca_motivos || []).join(', ');
     if (e.troca_estado === 'houve' && t) {
       const [curto, quem] = AUTORIA[t.autoria] || AUTORIA.incerta;
-      const mot = t.motivos && t.motivos.length ? ` (${t.motivos.join(', ')})` : '';
-      const semTick = !/mesmo tick/.test(t.ordem || '');
-      const quando = t.ordem_comprovada ? `${t.dt == null ? '' : num(t.dt, 2) + ' s '}depois da sua morte`
-        : `no mesmo ${semTick ? 'tempo registrado' : 'tick'} da sua morte; ${semTick ? 'sem tick' : 'dentro do tick'}, a ordem das mortes não está comprovada`;
-      return { curto: curto + (t.ordem_comprovada ? '' : '; ordem não comprovada'), longo: `Trocada ${quem}${mot}: ${t.por || '?'} abateu ${e.outro} ${quando}.` };
+      const mt = t.motivos && t.motivos.length ? ` (${t.motivos.join(', ')})` : '';
+      return { curto, longo: `Trocada ${quem}${mt}: ${t.por || '?'} abateu ${e.outro} ${t.dt == null ? '' : num(t.dt, 2) + ' s '}depois da sua morte.` };
     }
     if (e.troca_estado === 'vingada_sem_par') {
       return { curto: 'assassino abatido; troca contada em outra morte',
-        longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: esta morte não conta como trocada.` };
-    }
-    if (e.troca_estado === 'nao_houve' && e.troca_mesmo_tempo) {
-      const m = e.troca_mesmo_tempo;
-      return { curto: 'não trocada pela regra; ordem não comprovada',
-        longo: `${m.por || 'Alguém do seu time'} abateu ${e.outro} no mesmo tempo registrado da sua morte, numa linha anterior à dela; sem tick, a ordem não está comprovada e a regra não conta essa troca.` };
+        longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: na estatística esta morte não é trocada, mas houve resposta.` };
     }
     if (e.troca_estado === 'nao_houve') return { curto: null, longo: `Não trocada: ninguém do seu time abateu ${e.outro} em até ${(S.dado && S.dado.janela_troca_s) || 5} s.` };
-    if (e.troca_estado === 'nao_aplicavel') return { curto: null, longo: 'Troca não se aplica: morte por aliado, mundo ou suicídio.' };
-    return { curto: 'troca desconhecida', longo: 'Troca desconhecida: a equipe ou a identidade de quem participou não pôde ser verificada; esta morte fica fora da base.' };
+    if (e.troca_estado === 'nao_aplicavel') {
+      return { curto: null, longo: mot ? `Troca não se aplica: ${mot}.` : 'Troca não se aplica: morte por aliado, suicídio ou pelo mundo (registrado na fonte).' };
+    }
+    const est = ESTAT[e.troca_estatistica];
+    const nota = est ? ` Na estatística histórica (placar e totais), esta morte conta como ${est}; a fonte não comprova isso.` : '';
+    return { curto: 'troca desconhecida' + (mot ? `: ${mot}` : ''),
+      longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca; esta morte fica fora da base.${nota}` };
   }
   /** instante a rever num round: a sua morte, senão o primeiro evento seu; null = sem lance atribuível */
   const instante = (a) => { const e = a && (a.eventos.find((x) => x.tipo === 'morte') || a.eventos[0]); return e ? e.t : null; };
@@ -363,7 +362,7 @@
           const tx = trocaTxt(e);
           const b = botaoRever('synq-lnk synq-b-rv', `${relogio(e.t, alvo).txt} · ${nomeEv(e)}${tx && tx.curto ? ` (${tx.curto})` : ''}`, alvo.r, e.t);
           if (!b.disabled) b.title = `${trecho(e.t).titulo} ${num(e.t, 3)} s desde o fim do freeze time${e.pos ? '' : '; sem posição confiável no radar'}.`;
-          if (tx) { b.title = (b.title ? b.title + ' ' : '') + tx.longo; b.dataset.troca = e.troca_estado + (e.troca ? ':' + e.troca.autoria : ''); }
+          if (tx) { b.title = (b.title ? b.title + ' ' : '') + tx.longo; b.dataset.troca = e.troca_estado + (e.troca_estado === 'houve' && e.troca ? ':' + e.troca.autoria : ''); }
           li.append(b); ul.append(li);
         });
         c1e.append(ul);
@@ -471,7 +470,7 @@
     item('jogador', 'identificado pelo SteamID; os eventos guardam nomes, por isso um nome repetido na partida torna os eventos indisponíveis (nunca zero).');
     if (cobertura) item('cobertura', cobertura.cobertura);
     if (D.relogio) item('relógio', D.relogio.origem + ' O relógio só é arredondado (para cima) na tela, com a mesma função do Replay.');
-    item('troca', `regra oficial do aplicativo, a mesma do Placar e do IGL: a morte é trocada quando alguém do seu time abate quem te matou em até ${D.janela_troca_s} s (inclusive o mesmo instante), uma troca por abate; se o assassino matou mais de um, a troca vai para a morte mais recente e as outras ficam como "assassino abatido; troca contada em outra morte" (não trocadas na estatística). Quem trocou aparece separado: colega vivo, você mesmo depois de morto ou colega já morto (abates póstumos são troca na estatística, nunca apoio de colega). Sem tick na exportação, mortes no mesmo tempo registrado não têm ordem comprovada: a troca estatística continua valendo e a ordem ou a autoria ficam marcadas como não comprovadas. Morte por aliado, mundo ou suicídio não se aplica; equipe ou identidade desconhecida deixa a troca desconhecida e fora da base. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
+    item('troca', `regra oficial do aplicativo, a mesma do Placar e do IGL: a morte é trocada quando alguém do seu time abate quem te matou em até ${D.janela_troca_s} s (inclusive o mesmo instante), uma troca por abate; se o assassino matou mais de um, a troca vai para a morte mais recente e as outras ficam como "assassino abatido; troca contada em outra morte" (não trocadas na estatística, mas houve resposta). Quem trocou aparece separado: colega vivo, você mesmo depois de morto ou colega já morto (abates póstumos são troca na estatística, nunca apoio de colega). A Central mostra o que a fonte comprova: quando o resultado depende do que a exportação não registra (a ordem de mortes no mesmo tempo registrado, sem tick; tempo inválido; identidade ambígua; equipe desconhecida; matador ausente), a troca fica desconhecida, qualquer que seja a ordem da lista, e a marca da estatística histórica aparece só como nota. Morte por aliado, suicídio ou pelo mundo registrado na fonte não se aplica; matador ausente não prova mundo. Desconhecidas e não aplicáveis ficam fora da base, nunca como resultado negativo. A coincidência de tempo não prova oportunidade, intenção ou culpa.`);
     item('situações', 'as ocorrências não comprovam erro individual; rounds que não podem ser avaliados ficam fora do denominador.');
     item('radar', 'um ponto só é desenhado quando um único evento do Replay tem o mesmo round, autor, vítima e instante (±0,05 s).');
     item('Replay', `abre ${RECUO} s antes do lance, uma única vez; lance antes de ${RECUO} s ou sem lance seu: início do round. Só rounds com quadros no Replay podem ser revistos${D.tem_replay ? '' : ` (${motivoSemRp()})`}.`);

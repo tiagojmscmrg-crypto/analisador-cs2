@@ -3,7 +3,8 @@ reconstruída: com e sem o campo `partida` nas tabelas (partidas antigas). Perfi
 apontando para uma CÓPIA dos dados, as partidas reais também.
 
 Para cada morte de cada jogador selecionável, o `id_evento` e o estado de troca da Central são comparados com os da
-linha servida (mesma partida, round, tempo e vítima): `trocado`, `vingada_sem_par` e `troca_verificavel`."""
+linha servida (mesma partida, round, tempo e vítima): `troca_verificavel` (estado) e `trocado`/`vingada_sem_par`
+(marca estatística)."""
 import json
 import os
 import sys
@@ -15,6 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import synq_fixture as F  # noqa: E402
 from app import servidor, synq  # noqa: E402
+
+MAPA = synq.ESTADO_CENTRAL
+
 
 def servido(pasta, ks):
     """kills_all como o servidor o entrega, para os arquivos deb_<k> da pasta."""
@@ -52,6 +56,9 @@ def compara(tc, pasta, ix, meu, ks):
                     tc.assertEqual(len(xs), 1, (k, rd['r'], e['t']))
                     x = xs[0]
                     tc.assertEqual(e['id_evento'], x['id_evento'], (k, rd['r'], e['t']))
+                    tc.assertEqual(e['troca_estado'], MAPA[x['troca_verificavel']], (x['id_evento'], x['troca_verificavel']))
+                    est = 'trocada' if x['trocado'] else 'vingada_sem_par' if x['vingada_sem_par'] else 'nao_trocada'
+                    tc.assertEqual(e['troca_estatistica'], est, x['id_evento'])
                     n += 1
     return n
 

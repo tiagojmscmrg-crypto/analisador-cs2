@@ -28,16 +28,17 @@ CASOS = [
      'trocada; autoria incerta', ['não dá para afirmar se quem abateu já estava morto', 'ordem não comprovada'], False),
     ('autoria incerta (morte do autor antes na lista)', [M, (4, 22.0, 'Rival 2', 'Aliado 2'), (4, 22.0, 'Aliado 2', 'Rival 1')], 'houve:incerta',
      'trocada; autoria incerta', ['não dá para afirmar se quem abateu já estava morto'], False),
-    ('mesmo instante sem tick', [M, (4, 20.0, 'Aliado 2', 'Rival 1')], 'houve:colega_vivo', 'trocada; ordem não comprovada',
-     ['no mesmo tempo registrado da sua morte; sem tick, a ordem das mortes não está comprovada'], False),
+    ('mesmo instante sem tick', [M, (4, 20.0, 'Aliado 2', 'Rival 1')], 'incerto', 'troca desconhecida: ordem não comprovada',
+     ['a fonte não registra o suficiente', 'Na estatística histórica (placar e totais), esta morte conta como trocada; a fonte não comprova isso'], False),
     ('vingada sem par', [(4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1')], 'vingada_sem_par',
-     'assassino abatido; troca contada em outra morte', ['deu à morte mais recente', 'não conta como trocada'], True),
+     'assassino abatido; troca contada em outra morte', ['deu à morte mais recente', 'não é trocada, mas houve resposta'], True),
     ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Não trocada: ninguém do seu time abateu Rival 1 em até 5 s'], True),
-    ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'nao_houve', 'não trocada pela regra; ordem não comprovada',
-     ['no mesmo tempo registrado da sua morte, numa linha anterior', 'a regra não conta essa troca'], True),
+    ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'incerto', 'troca desconhecida: ordem não comprovada',
+     ['Na estatística histórica (placar e totais), esta morte conta como não trocada; a fonte não comprova isso'], False),
+    ('matador ausente (caso real 13:10:0)', [(4, 20.0, '', 'Você')], 'incerto', 'troca desconhecida: matador ausente', ['fica fora da base'], False),
     ('não aplicável', [(4, 20.0, 'Aliado 2', 'Você')], 'nao_aplicavel', None, ['não se aplica'], False),
 ]
-DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida', ['fica fora da base'], False)
+DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida: equipe desconhecida', ['fica fora da base'], False)
 
 
 _ORIG = {}
@@ -61,7 +62,8 @@ def grava_r4(pasta, kills, sem_equipe_aliado3=False):
 LE = """()=>{const ul=document.querySelector('#synq .synq-evs'); if(!ul) return null;
   const b=[...ul.querySelectorAll('button')].find(x=>/morte para/.test(x.textContent)); if(!b) return null;
   const caso=(SYNQ.estado.dado.casos||[]).find(c=>c.id==='morte_sem_troca');
-  return {txt:b.textContent, title:b.title||'', troca:b.dataset.troca||'', caso:caso?caso.rounds.includes(4):null,
+  const nota=document.querySelector('#synq .synq-caso-nota[data-caso="morte_sem_troca"]');
+  return {txt:b.textContent, title:b.title||'', troca:b.dataset.troca||'', caso:caso?caso.rounds.includes(4):null, nota:nota?nota.textContent:'',
           orig:[...document.querySelectorAll('#synq .synq-orig p')].map(p=>p.textContent).find(t=>t.startsWith('troca:'))||''}}"""
 
 
@@ -109,7 +111,8 @@ def main():
                         falhas.append(f'{nome}: abate póstumo descrito como apoio')
                     if troca.startswith('houve') and 'ordem não comprovada' in (curto or '') and ' s depois da sua morte' in v['title']:
                         falhas.append(f'{nome}: ordem não registrada apresentada como "depois da sua morte"')
-                    for tr in ('regra oficial do aplicativo', 'inclusive o mesmo instante', 'troca contada em outra morte', 'nunca apoio de colega', 'não têm ordem comprovada'):
+                    for tr in ('regra oficial do aplicativo', 'inclusive o mesmo instante', 'troca contada em outra morte', 'nunca apoio de colega',
+                               'qualquer que seja a ordem da lista', 'matador ausente não prova mundo'):
                         if tr not in v['orig']:
                             falhas.append(f'{nome}: origem dos dados sem {tr!r}')
                 # navegação: com a autoria incerta (caso 9:13), Rever pela morte abre o R4 no instante certo e volta

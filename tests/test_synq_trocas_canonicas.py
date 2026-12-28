@@ -59,11 +59,13 @@ class Categorias(unittest.TestCase):
         e = self.morte(self.central())
         self.assertEqual((e['troca_estado'], e['troca']['autoria'], e['troca']['postumo']), ('houve', 'auto_vinganca_postuma', True))
 
-    def test_auto_vinganca_no_mesmo_tempo_sem_tick_e_incerta(self):
+    def test_auto_vinganca_no_mesmo_tempo_sem_tick_e_desconhecida(self):
         self.kills((4, 20.0, 'Rival 1', 'Você'), (4, 20.0, 'Você', 'Rival 1'))
-        e = self.morte(self.central())
-        self.assertEqual((e['troca_estado'], e['troca']['autoria'], e['troca']['postumo'], e['troca']['ordem_comprovada']),
-                         ('houve', 'incerta', None, False))
+        c = self.central()
+        e = self.morte(c)
+        self.assertEqual((e['troca_estado'], e['troca_estatistica'], e['troca_motivos']), ('incerto', 'trocada', ['ordem não comprovada']))
+        self.assertEqual((e['troca']['autoria'], e['troca']['postumo'], e['troca']['ordem_comprovada']), ('incerta', None, False))
+        self.assertNotIn(4, self.caso(c)['rounds'])
 
     def test_abate_postumo_de_colega(self):
         self.kills((4, 17.0, 'Rival 1', 'Aliado 2'), (4, 20.0, 'Rival 1', 'Você'), (4, 21.0, 'Aliado 2', 'Rival 1'))
@@ -72,7 +74,8 @@ class Categorias(unittest.TestCase):
                          ('houve', 'colega_ja_morto', True, 'Aliado 2'))
 
     def test_autoria_incerta_morte_do_autor_no_mesmo_tempo_nas_duas_ordens(self):
-        # caso real 9:13:2 / 9:13:3: o autor da troca morre no mesmo tempo registrado, sem tick
+        # caso real 9:13:1 / 9:13:2 / 9:13:3: o autor da troca morre no mesmo tempo registrado, sem tick; a troca tem
+        # dt comprovado (2 s), só a autoria fica incerta
         for ordem in ((4, 22.0, 'Aliado 2', 'Rival 1'), (4, 22.0, 'Rival 2', 'Aliado 2')), ((4, 22.0, 'Rival 2', 'Aliado 2'), (4, 22.0, 'Aliado 2', 'Rival 1')):
             with self.subTest(ordem=[x[2] for x in ordem]):
                 self.setUp()
@@ -87,7 +90,7 @@ class Categorias(unittest.TestCase):
         self.kills((4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1'))
         c = self.central()
         e = self.morte(c)
-        self.assertEqual((e['troca_estado'], e['troca']), ('vingada_sem_par', None))
+        self.assertEqual((e['troca_estado'], e['troca'], e['troca_estatistica']), ('vingada_sem_par', None, 'vingada_sem_par'))
         self.assertEqual(e['troca_sem_par'], dict(t=21.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2'))
         self.assertIn(4, self.caso(c)['rounds'])   # paridade: a regra oficial não a conta como trocada
 
@@ -107,6 +110,7 @@ class Categorias(unittest.TestCase):
         self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
         self.assertNotIn(4, self.caso(c)['rounds'])
         self.assertEqual(self.caso(c)['sem_cobertura'], 1)
+        self.assertEqual(self.morte(c)['troca_motivos'], ['equipe desconhecida'])
 
     def sem_equipe(self, linha):
         def ed(d):
@@ -155,9 +159,9 @@ class Categorias(unittest.TestCase):
         self.kills((4, 20.0, 'Aliado 2', 'Rival 1'), (4, 20.0, 'Rival 1', 'Você'))
         c = self.central()
         e = self.morte(c)
-        self.assertEqual(e['troca_estado'], 'nao_houve')
-        self.assertEqual(e['troca_mesmo_tempo'], dict(t=20.0, por='Aliado 2', evento='1:4:1'))
-        self.assertIn(4, self.caso(c)['rounds'])   # paridade com a regra oficial
+        # 3.1: a classificação depende da ordem: desconhecida, qualquer que seja a ordem da lista
+        self.assertEqual((e['troca_estado'], e['troca_estatistica'], e['troca_motivos']), ('incerto', 'nao_trocada', ['ordem não comprovada']))
+        self.assertNotIn(4, self.caso(c)['rounds'])
 
     def test_nao_aplicavel_preservado(self):
         self.kills((4, 20.0, 'Aliado 2', 'Você'), (4, 21.0, 'Rival 1', 'Aliado 2'))
@@ -169,6 +173,8 @@ class Categorias(unittest.TestCase):
         src = Path(synq.__file__).read_text(encoding='utf8')
         self.assertIn('corrige_troca(', src)
         self.assertNotIn('_ate(float(x', src)          # o filtro antigo (0, 5] s da Central
+        for antigo in ('_par_nao_verificavel', '_mesma_divisao', '_mesmo_tempo_antes'):   # 3.1: regras de confiabilidade só no contrato
+            self.assertNotIn(antigo, src)
         self.assertEqual(synq.JANELA_TROCA, 5.0)
 
 
@@ -209,10 +215,10 @@ class Paridade(unittest.TestCase):
                     if e['tipo'] != 'morte':
                         continue
                     x = ofi[(rd['r'], e['t'], e['vitima'])]
-                    if e['troca_estado'] == 'nao_aplicavel':
-                        esperado = 'nao_aplicavel'
-                    else:
-                        esperado = 'houve' if x['trocado'] else ('vingada_sem_par' if x['vingada_sem_par'] else 'nao_houve')
+                    esperado = synq.ESTADO_CENTRAL[x['troca_verificavel']]
+                    est = 'trocada' if x['trocado'] else ('vingada_sem_par' if x['vingada_sem_par'] else 'nao_trocada')
+                    if e['troca_estatistica'] != est:
+                        dif.append((rd['r'], e['t'], 'estatística', e['troca_estatistica'], est))
                     n += 1
                     cat[e['troca_estado']] = cat.get(e['troca_estado'], 0) + 1
                     if e['troca_estado'] != esperado:
@@ -220,7 +226,7 @@ class Paridade(unittest.TestCase):
                     elif esperado == 'houve' and (e['troca']['evento'] != x['vingada_por']['evento'] or e['troca']['dt'] != x['vingada_por']['dt']):
                         dif.append((rd['r'], e['t'], 'relação', e['troca'], x['vingada_por']))
         self.assertEqual(dif, [])
-        self.assertTrue(n > 150 and all(cat.get(k) for k in ('houve', 'vingada_sem_par', 'nao_houve', 'nao_aplicavel')), (n, cat))
+        self.assertTrue(n > 150 and all(cat.get(k) for k in ('houve', 'vingada_sem_par', 'nao_houve', 'nao_aplicavel', 'incerto')), (n, cat))
         self.assertEqual(T, antes, 'a Central não altera a tabela compartilhada pelo cache')
 
 
