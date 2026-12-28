@@ -66,7 +66,7 @@ class Categorias(unittest.TestCase):
                        dict(r=4, t=12.0, a='Aliado 2', v='Rival 1', valida=True, tick=101))
         e = self.morte(self.central())
         self.assertEqual((e['troca_estado'], e['troca']), ('vingada_sem_par', None))
-        self.assertEqual(e['troca_sem_par'], dict(t=12.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2'))
+        self.assertEqual(e['troca_sem_par'], dict(t=12.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2', motivos=[]))
         self.assertEqual(e['troca_historica']['estado'], 'vingada_sem_par')   # aqui a lista concorda com o tick
 
     def test_mesmo_tick_com_sequencia_comprova_a_ordem(self):
@@ -157,7 +157,7 @@ class Categorias(unittest.TestCase):
         c = self.central()
         e = self.morte(c)
         self.assertEqual((e['troca_estado'], e['troca'], e['troca_estatistica']), ('vingada_sem_par', None, 'vingada_sem_par'))
-        self.assertEqual(e['troca_sem_par'], dict(t=21.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2'))
+        self.assertEqual(e['troca_sem_par'], dict(t=21.0, por='Aliado 2', evento='1:4:3', pareada_com='1:4:2', motivos=[]))
         # 3.1: estatisticamente não trocada, mas não é evidência de falta de apoio: fora da base, em categoria própria
         cs = self.caso(c)
         self.assertNotIn(4, cs['rounds'])

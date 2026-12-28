@@ -369,15 +369,14 @@ def rounds_do_jogador(T, js, sid, partida=None):
                 # o estado vem do contrato compartilhado (correcoes.corrige_troca → estat.trocas.verificavel): a Central
                 # só traduz; a marca estatística histórica vai à parte, em troca_estatistica
                 estado, motivos = _ft.estado(k), _ft.motivos(k)
+                fk = _ft.fato(k, por_id)   # as mesmas relações do fato compartilhado (inclusive com lacuna no round)
                 eventos.append(dict(t=t, tipo='morte', outro=a_ or 'desconhecido', autor=a_, vitima=v_,
                                     primeira_do_round=None if sem_t else k is primeira,
                                     # relações da camada VERIFICÁVEL, coerentes com o estado mostrado; as históricas
                                     # (ordem da lista) ficam à parte em troca_historica
-                                    troca=_troca_canonica(k['vingada_por_verificavel'], por_id)
-                                    if estado == 'houve' and k.get('vingada_por_verificavel') else None,
+                                    troca=fk['troca'],
                                     troca_estado=estado, troca_motivos=motivos, troca_estatistica=_estatistica(k),
-                                    troca_sem_par=_sem_par(k.get('vingada_sem_par_verificavel'), por_id) if estado == 'vingada_sem_par' else None,
-                                    troca_resposta=_ft.fato(k, por_id)['resposta'],
+                                    troca_sem_par=fk['sem_par'], troca_resposta=fk['resposta'],
                                     troca_historica=_historica(k), id_evento=k['id_evento']))
         if morte is not None and morte_sem_tempo:
             # duas mortes do jogador no round, uma sem tempo: não dá para saber qual veio antes

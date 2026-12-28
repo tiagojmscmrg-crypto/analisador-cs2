@@ -65,7 +65,7 @@ def sem_par(rel, por_id):
     if not rel:
         return None
     x = por_id.get(rel.get('evento')) or {}
-    return dict(t=tempo(x), por=quem(x.get('a')), evento=rel.get('evento'), pareada_com=rel.get('pareada_com'))
+    return dict(t=tempo(x), por=quem(x.get('a')), evento=rel.get('evento'), pareada_com=rel.get('pareada_com'), motivos=[])
 
 
 def historica(x):
@@ -105,17 +105,34 @@ def motivos(x):
     return ms
 
 
+def _na_lacuna(rel, x):
+    """Relação (troca, resposta ou sem par) num round com eliminações ausentes: preserva o que os eventos registrados
+    comprovam (quem abateu o assassino, o intervalo, a autoria póstuma provada pela morte registrada do autor) e tira o
+    que uma eliminação ausente poderia mudar — o pareamento (`pareada_com`) e o apoio de colega VIVO (a morte ausente
+    pode ser a do próprio autor, antes do abate)."""
+    if rel is None or not _lacuna(x):
+        return rel
+    mot = x.get('cobertura_motivo') or LACUNA
+    rel = dict(rel, motivos=list(rel.get('motivos') or []) + [mot])
+    if 'pareada_com' in rel:
+        rel['pareada_com'] = None
+    if rel.get('autoria') == 'colega_vivo':
+        rel.update(autoria='incerta', postumo=None)
+    return rel
+
+
 def fato(x, por_id):
     """Fato de troca da MORTE da linha x (kills_all corrigido). Quando a lacuna do round tira a certeza de uma troca
     registrada, o que ela comprova continua em `resposta`: o assassino foi abatido por alguém do time da vítima na
-    janela (o par é que pode ser de outra morte ausente do registro)."""
+    janela (o par é que pode ser de outra morte ausente do registro). Com lacuna, `resposta` e `sem_par` não afirmam o
+    pareamento nem o apoio de colega vivo (_na_lacuna)."""
     e = estado(x)
     vp = x.get('vingada_por_verificavel')
     resposta = troca(vp, por_id) if vp and e == 'incerto' and x.get('troca_verificavel') == 'trocada' else None
     return dict(estado=e, motivos=motivos(x), evento=x.get('id_evento'), estatistica=estatistica(x),
-                troca=troca(vp, por_id) if e == 'houve' and vp else None,
-                sem_par=sem_par(x.get('vingada_sem_par_verificavel'), por_id) if e == 'vingada_sem_par' else None,
-                resposta=resposta)
+                troca=_na_lacuna(troca(vp, por_id), x) if e == 'houve' and vp else None,
+                sem_par=_na_lacuna(sem_par(x.get('vingada_sem_par_verificavel'), por_id), x) if e == 'vingada_sem_par' else None,
+                resposta=_na_lacuna(resposta, x))
 
 
 def fato_abate(x, por_id):
