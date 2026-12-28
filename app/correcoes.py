@@ -75,7 +75,7 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
                 continue
             a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
             # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
-            ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=el['sid'].get(v) or 'nome:' + v,
+            ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
                            tempo_invalido=not _finito(x.get('t')), mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
         vistos = set()

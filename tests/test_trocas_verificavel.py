@@ -117,6 +117,11 @@ corrige_troca(kc, pl)
 ok([x['troca_verificavel'] for x in kc] == ['trocada', 'trocada', 'trocada', 'nao_trocada'] and
    [x['troca_kill_verificavel'] for x in kc] == [None, 'comprovada', 'comprovada', 'comprovada'],
    'cadeia: trade kill comprovada pela morte que ela vinga', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kc])
+# CR 3.1: vítima ausente pode ser a morte do assassino
+kv = [dict(partida=1, r=8, t=10.0, a='B1', v='A1', valida=True), dict(partida=1, r=8, t=11.0, a='A2', v='', valida=True)]
+corrige_troca(kv, pl)
+ok((kv[0]['troca_verificavel'], kv[1]['troca_motivos']) == ('indeterminado', ['vítima ausente']) and kv[0]['trocado'] is False,
+   'abate com vítima ausente na janela: morte do assassino possível → indeterminado', (kv[0]['troca_verificavel'], kv[1]['troca_motivos']))
 
 # 11. oráculo por força bruta: o estado verificável é o estatístico quando ele é o mesmo em todas as ordens dos empates
 def oraculo(ms):
