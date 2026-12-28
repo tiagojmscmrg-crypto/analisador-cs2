@@ -269,26 +269,41 @@ def _assists_nota(n):
 
 
 def contadores_assist_replay(tabelas):
-    """Subidas do contador de assistências do placar no replay (replay_estado), por round e jogador:
-    {(round, nome): [(t_antes, t_depois), ...]} — entre duas amostras seguidas em que o contador aumentou. É o contador
-    do jogo, não o evento: serve como estimativa (corrige_kast só aceita a subida que acompanha um abate do round)."""
+    """Amostras do contador de assistências do placar no replay (replay_estado), por round e jogador:
+    {(round, nome): [(t, contador), ...]} em ordem de tempo (t ≥ 0). É o contador do jogo, não o evento: serve como
+    estimativa (ver _assist_pelo_contador). Nome repetido no replay (homônimos) fica de fora: o contador não seria de um
+    jogador só."""
     def tab(t):
         return [dict(zip(t['c'], v)) for v in t.get('v') or []] if isinstance(t, dict) and isinstance(t.get('c'), list) else (t or [])
-    js = tab(tabelas.get('replay_jogadores'))
+    js = [j for j in tab(tabelas.get('replay_jogadores')) if isinstance(j, dict)]
     nomes = [ids.norm(j.get('nome')) for j in js]
-    # nome repetido no replay: o contador não é de um jogador só (homônimos) — fica sem estimativa
     jog = {numero(j.get('p')): ids.norm(j.get('nome')) for j in js if nomes.count(ids.norm(j.get('nome'))) == 1}
     amostras = {}
     for e in tab(tabelas.get('replay_estado')):
+        if not isinstance(e, dict):
+            continue
         r, t, a, p = rodada(e), tempo(e), numero(e.get('a')), numero(e.get('p'))
         if r is None or t is None or a is None or p not in jog or t < 0:
             continue
         amostras.setdefault((r, jog[p]), []).append((t, a))
-    out = {}
-    for ch, xs in amostras.items():
-        xs.sort()
-        out[ch] = [(t0, t1) for (t0, a0), (t1, a1) in zip(xs, xs[1:]) if a1 > a0]
-    return out
+    return {ch: sorted(xs) for ch, xs in amostras.items()}
+
+
+def _assist_pelo_contador(amostras, alvos):
+    """Estimativa da assistência pelo contador do placar. `alvos`: tempos dos abates de dentro do round que o jogador
+    pode ter assistido (None = sem tempo). Verdadeira se o contador sobe logo depois de um deles; falsa só se TODOS os
+    alvos ficam entre duas amostras sem subida (ausência de subida observada não basta: sem amostras que cubram um
+    abate, não dá para dizer que não houve). Devolve dict(valor, fonte, motivo)."""
+    if not amostras:
+        return dict(valor=None, motivo='sem o contador do replay')
+    pares = list(zip(amostras, amostras[1:]))
+    if any(t is not None and t0 - 0.02 <= t <= t1 for (t0, a0), (t1, a1) in pares if a1 > a0 for t in alvos):
+        return dict(valor=True, fonte='replay')
+    if any(t is None for t in alvos):
+        return dict(valor=None, motivo='abate sem tempo no round: o contador não cobre')
+    if all(any(t0 <= t < t1 and a1 == a0 for (t0, a0), (t1, a1) in pares) for t in alvos):
+        return dict(valor=False, fonte='replay')
+    return dict(valor=None, motivo='contador do replay sem amostras que cubram os abates do round')
 
 
 def _partida(x):
@@ -296,114 +311,190 @@ def _partida(x):
     return ids.partida(x, 0)
 
 
-def corrige_kast(kills, nota_rounds, placar, assist_replay=None):
+def _ident_nota(n):
+    """Identidade do jogador numa nota: o SteamID64; sem ele, o nome normalizado."""
+    sid = ids.steamid64(n.get('steamid'))
+    return sid or 'nome:' + identidade(n.get('nome'))
+
+
+def _sem_kast(motivo, **extra):
+    return dict(dict(kast=None, kast_pct=None, kast_v=None, kast_estado='sem_dados', kast_verificados=None, kast_estimados=None,
+                     kast_indeterminados=None, kast_pct_max=None, kast_rounds_presente=0, kast_base=None, kast_rounds_cobertos=0,
+                     kast_lacunas=None, kast_presenca=None, kast_motivo=motivo), **extra)
+
+
+def corrige_kast(kills, nota_rounds, placar, assist_replay=None, cobertura=None, exclusoes=None):
     """KAST pela definição única (estat.kast, versão 2), calculado na leitura a partir do contrato de trocas
     (kills_all depois de corrige_troca) e da presença e das assistências de nota_rounds. Não precisa de reanálise.
 
-    Em cada linha do placar: kast / kast_pct recalculados (rounds que contam, verificados ou estimados), com o valor
-    gravado preservado em kast_gravado / kast_pct_gravado; kast_v (2), kast_estado ('verificado' | 'estimado' |
-    'indeterminado'), kast_verificados, kast_estimados, kast_indeterminados e kast_pct_max. Partida sem nota_rounds:
-    kast / kast_pct ficam None (nunca a versão gravada misturada com a recalculada), kast_estado 'sem_dados'.
+    Em cada linha do placar: kast / kast_pct recalculados (rounds que contam, verificados ou estimados) sobre a BASE
+    única (kast_base: rounds presentes), com o valor gravado preservado em kast_gravado / kast_pct_gravado; kast_v (2),
+    kast_estado ('verificado' | 'estimado' | 'indeterminado' | 'sem_dados'), kast_verificados, kast_estimados,
+    kast_indeterminados (inclui as lacunas), kast_pct_max, kast_rounds_cobertos, kast_lacunas, kast_presenca e
+    kast_motivo. Sem dados para o cálculo, kast / kast_pct ficam None — nunca a versão gravada misturada com a nova.
+
+    Presença: um jogador-round por (partida, round, identidade) nas notas; notas repetidas iguais contam uma vez, e
+    as conflitantes também contam uma vez, sem a assistência. A base é a presença gravada no placar (`rounds`, que já
+    descarta desconexão e substituição); round da base sem nota é LACUNA (indeterminado), nunca round sem KAST. Placar
+    sem `rounds` legível: a base são as notas (kast_presenca 'so_notas'); mais notas do que o placar: as notas
+    ('divergente').
+
+    `cobertura`: {partida: dict(kills='ok' | 'ausente' | 'invalida', parcial=motivo ou None)} — o que o arquivo trouxe
+    (servidor). Sem ela, a lista recebida vale como a tabela completa. Fora da cobertura completa, a fonte não prova
+    ausência de abate, de morte ou de troca (ver estat.kast). Um round também fica com cobertura parcial quando a nota
+    registra uma morte ou um abate do jogador que a tabela não tem, ou quando o contrato não leu o round.
     `assist_replay(partida)`: opcional, devolve contadores_assist_replay da partida (só é chamado quando a nota não
-    decide a assistência). Devolve as linhas por jogador-round (tabela kast_rounds)."""
-    por_k = {}
-    for x in nota_rounds or []:   # linha sem round ou partida legível: fora (não pertence a round nenhum)
-        if rodada(dict(r=x.get('round'))) is None or _partida(x) is None:
+    decide a assistência). `exclusoes`: lista opcional que recebe o que ficou fora, com o motivo.
+    Uma partida que falha não derruba as outras. Devolve as linhas por jogador-round (tabela kast_rounds)."""
+    exc = exclusoes if exclusoes is not None else []
+    por_k, eventos = {}, {}
+    for x in nota_rounds or []:   # nota sem round ou partida legível: fora (não pertence a round nenhum)
+        if not isinstance(x, dict) or rodada(dict(r=x.get('round'))) is None or _partida(x) is None:
+            exc.append(dict(tabela='nota_rounds', partida=_partida(x) if isinstance(x, dict) else None, motivo='nota sem round ou partida legível'))
             continue
         por_k.setdefault(_partida(x), []).append(x)
-    eventos = {}
-    for x in kills:
-        r = rodada(x)
-        if r is not None and _partida(x) is not None:
-            eventos.setdefault((_partida(x), r), []).append(x)
+    for x in kills or []:
+        if isinstance(x, dict) and rodada(x) is not None and _partida(x) is not None:
+            eventos.setdefault((_partida(x), rodada(x)), []).append(x)
+    pl_ok = [p for p in placar if isinstance(p, dict)]
     linhas, novos = [], []
-    sem = dict(kast=None, kast_pct=None, kast_v=None, kast_estado='sem_dados', kast_verificados=None, kast_estimados=None,
-               kast_indeterminados=None, kast_pct_max=None, kast_rounds_presente=0)
-    novos += [(p, dict(sem)) for p in placar if _partida(p) is None]   # linha sem partida legível: fora do cálculo, sem KAST
-    for k in sorted({_partida(p) for p in placar if _partida(p) is not None}):   # nota de partida sem placar: fora
-        pl = [p for p in placar if _partida(p) == k]
-        # sem o contrato de trocas nesta partida (corrige_troca não rodou), T não tem de onde ler: sem KAST
-        if any('troca_verificavel' not in x for (kk, _r), xs in eventos.items() if kk == k for x in xs):
-            novos += [(p, dict(sem)) for p in pl]
-            continue
-        el = ids.elenco(pl)
-        notas_k = por_k.get(k, [])
-
-        def chave(nome):
-            n = identidade(nome)
-            return (el['sid'].get(n) or 'nome:' + n) if n else ''
-
-        def ev(x):
-            a, v = identidade(x.get('a')), identidade(x.get('v'))
-            return dict(a=chave(x.get('a')), v=chave(x.get('v')), ta=el['time'].get(a), tv=el['time'].get(v),
-                        amb_a=a in el['ambiguos'], amb_v=v in el['ambiguos'], mundo=_mundo(x), troca=x.get('troca_verificavel'))
-        replay = None
-        por_jog = {}
-        for n in sorted(notas_k, key=lambda n: (rodada(dict(r=n.get('round'))), str(n.get('steamid')))):
-            r = rodada(dict(r=n.get('round')))
-            nm = identidade(n.get('nome'))
-            sid = ids.steamid64(n.get('steamid'))
-            amb = nm in el['ambiguos']
-            pj = next((p for p in pl if sid and ids.steamid64(p.get('steamid')) == sid), None) if amb else None
-            jog = dict(id=(sid or 'nome:' + nm) if amb else chave(n.get('nome')),
-                       equipe=ids.equipe(pj.get('time')) if pj else el['time'].get(nm),
-                       chave_ambigua='nome:' + nm if amb else None)
-            todos = eventos.get((k, r), [])
-            dentro = [ev(x) for x in todos if not fora_do_round(x) and x.get('troca_verificavel') != 'duplicada']
-            # assistência: a nota conta pelo round do jogo, que já avançou nos eventos pós-round do round anterior
-            # (gravados aqui com t < 0). Só prova assistência DENTRO do round se houver mais do que esses eventos explicam
-            na = _assists_nota(n)
-            fora = [ev(x) for x in todos if fora_do_round(x)]
-            pode = sum(1 for e in fora if e['a'] != jog['id'] and e['v'] != jog['id']
-                       and not (jog['equipe'] is not None and not e['amb_v'] and e['tv'] == jog['equipe']))
-            if na is None:
-                assist = dict(valor=None, motivo='nota do round sem o detalhe das assistências')
-            elif na == 0:
-                assist = dict(valor=False, fonte='demo')
-            elif na > pode:
-                assist = dict(valor=True, fonte='demo')
-            else:
-                assist = dict(valor=None, motivo='assistência da nota pode ser de evento pós-round do round anterior')
-            if assist['valor'] is None and assist_replay is not None and not amb:   # homônimos: o contador não é de um só jogador
-                if replay is None:
-                    try:
-                        replay = assist_replay(k) or {}
-                    except Exception:
-                        replay = {}
-                subidas = replay.get((r, nm))
-                if subidas is not None:
-                    # estimativa: o contador subiu logo depois de um abate de dentro do round que ele pode ter assistido (a
-                    # subida sem um abate desses por perto é do pós-round, que o contador do jogo também conta). Abate sem
-                    # tempo pode estar em qualquer lugar: com subida, não dá para dizer que não houve
-                    alvos = [tempo(x) for x, e in zip(todos, map(ev, todos)) if not fora_do_round(x) and x.get('troca_verificavel') != 'duplicada'
-                             and e['a'] != jog['id'] and e['v'] != jog['id']
-                             and not (jog['equipe'] is not None and not e['amb_v'] and e['tv'] == jog['equipe'])]
-                    if any(t is not None and t0 - 0.02 <= t <= t1 for t0, t1 in subidas for t in alvos):
-                        assist = dict(valor=True, fonte='replay')
-                    elif subidas and any(t is None for t in alvos):
-                        assist = dict(valor=None, motivo='contador subiu e há abate sem tempo no round')
-                    else:
-                        assist = dict(valor=False, fonte='replay')
-            res = kast_e.round_jogador(jog, dentro, assist)
-            lin = dict(partida=k, r=r, steamid=n.get('steamid'), nome=n.get('nome'), eu=n.get('eu'), kast_v=kast_e.VERSAO, **res)
-            linhas.append(lin)
-            por_jog.setdefault(str(n.get('steamid')), []).append(lin)
-        for p in pl:
-            ls = por_jog.get(str(p.get('steamid')))
-            if not ls:
-                novos.append((p, dict(kast=None, kast_pct=None, kast_v=kast_e.VERSAO, kast_estado='sem_dados', kast_verificados=None,
-                                      kast_estimados=None, kast_indeterminados=None, kast_pct_max=None, kast_rounds_presente=0)))
-                continue
-            rs = kast_e.resumo(ls)
-            novos.append((p, dict(kast=rs['kast'], kast_pct=rs['pct'], kast_v=kast_e.VERSAO, kast_estado=rs['estado'], kast_verificados=rs['verificados'],
-                                  kast_estimados=rs['estimados'], kast_indeterminados=rs['indeterminados'], kast_pct_max=rs['pct_max'],
-                                  kast_rounds_presente=rs['rounds'])))
+    novos += [(p, _sem_kast('partida ilegível')) for p in pl_ok if _partida(p) is None]
+    for k in sorted({_partida(p) for p in pl_ok if _partida(p) is not None} | set(por_k)):
+        pl = [p for p in pl_ok if _partida(p) == k]
+        try:
+            ls, nv = _kast_partida(k, pl, por_k.get(k, []), {r: xs for (kk, r), xs in eventos.items() if kk == k},
+                                   (cobertura or {}).get(k) if cobertura is not None else dict(kills='ok'), assist_replay, exc)
+        except Exception as e:   # falha numa partida não derruba as outras: ela fica sem KAST, com o motivo
+            exc.append(dict(tabela='kast', partida=k, motivo=f'falha no cálculo ({type(e).__name__})'))
+            ls, nv = [], [(p, _sem_kast(f'falha no cálculo ({type(e).__name__})')) for p in pl]
+        linhas += ls
+        novos += nv
     # aplica só depois de calcular tudo: nunca fica parte do placar numa versão e parte na outra
     for p, v in novos:
         if 'kast_gravado' not in p:
             p['kast_gravado'], p['kast_pct_gravado'] = p.get('kast'), p.get('kast_pct')
         p.update(v)
     return linhas
+
+
+def _kast_partida(k, pl, notas_k, ev_k, cob, assist_replay, exc):
+    """KAST de uma partida: (linhas por jogador-round, [(linha do placar, campos novos)])."""
+    cob = cob or dict(kills='ausente')
+    if not pl:
+        if notas_k:
+            exc.append(dict(tabela='nota_rounds', partida=k, motivo='notas de partida sem placar', n=len(notas_k)))
+        return [], []
+    # sem o contrato de trocas nesta partida (corrige_troca não rodou), T não tem de onde ler: sem KAST
+    if any('troca_verificavel' not in x for xs in ev_k.values() for x in xs):
+        return [], [(p, _sem_kast('sem o contrato de trocas')) for p in pl]
+    el = ids.elenco(pl)
+    # identidade do placar: SteamID64, ou o nome; repetida = conflito (nenhuma das linhas recebe KAST)
+    idp = {}
+    for p in pl:
+        idp.setdefault(_ident_nota(p), []).append(p)
+    novos = [(p, _sem_kast('jogador repetido no placar')) for i, ps in idp.items() if len(ps) > 1 for p in ps]
+    idp = {i: ps[0] for i, ps in idp.items() if len(ps) == 1}
+
+    def chave(nome):
+        n = identidade(nome)
+        return (el['sid'].get(n) or 'nome:' + n) if n else ''
+
+    def ev(x):
+        a, v = identidade(x.get('a')), identidade(x.get('v'))
+        return dict(a=chave(x.get('a')), v=chave(x.get('v')), ta=el['time'].get(a), tv=el['time'].get(v),
+                    amb_a=a in el['ambiguos'], amb_v=v in el['ambiguos'], mundo=_mundo(x), troca=x.get('troca_verificavel'), t=tempo(x))
+    # um registro por (round, jogador): repetidas iguais contam uma vez; conflitantes, uma vez e sem a assistência
+    grupos = {}
+    for n in notas_k:
+        grupos.setdefault((rodada(dict(r=n.get('round'))), _ident_nota(n)), []).append(n)
+    replay = None
+    por_jog = {}
+    linhas = []
+    for (r, ident), ns in sorted(grupos.items(), key=lambda g: (g[0][0], g[0][1])):
+        if ident not in idp:
+            exc.append(dict(tabela='nota_rounds', partida=k, r=r, motivo='nota de jogador fora do placar' if ident not in {_ident_nota(p) for p in pl}
+                            else 'jogador repetido no placar'))
+            continue
+        n = ns[0]
+        conflito = any(m != n for m in ns[1:])
+        p_ = idp[ident]
+        nm = identidade(p_.get('nome'))
+        amb = nm in el['ambiguos']
+        sid = ids.steamid64(p_.get('steamid'))
+        jog = dict(id=(sid or 'nome:' + nm) if amb else chave(p_.get('nome')), equipe=ids.equipe(p_.get('time')) if amb else el['time'].get(nm),
+                   chave_ambigua='nome:' + nm if amb else None)
+        todos = [x for x in ev_k.get(r, []) if isinstance(x, dict)]
+        E = [(x, ev(x)) for x in todos]
+        dentro = [e for x, e in E if not fora_do_round(x) and x.get('troca_verificavel') not in ('duplicada', 'invalida')]
+        # cobertura do round: o que o arquivo trouxe, o que o contrato leu e o que a nota do round registra
+        if cob.get('kills') in ('ausente', 'invalida'):
+            c_r = 'sem_eventos'
+        elif cob.get('parcial') or any(x.get('troca_verificavel') == 'invalida' for x in todos):
+            c_r = 'parcial'
+        else:
+            c_r = 'completa'
+            for m in ns:
+                pode_v = any(e['v'] == jog['id'] or (not e['amb_v'] and e['v'] == '') or (e['amb_v'] and e['v'] == jog['chave_ambigua']) for _x, e in E)
+                pode_a = any(e['a'] == jog['id'] or (not e['amb_a'] and e['a'] == '') or (e['amb_a'] and e['a'] == jog['chave_ambigua']) for _x, e in E)
+                if (logico(m.get('morreu')) is True and not pode_v) or ((numero(m.get('kills')) or 0) > 0 and not pode_a):
+                    c_r = 'parcial'
+        # assistência: a nota conta pelo round do jogo, que já avançou nos eventos pós-round do round anterior
+        # (gravados aqui com t < 0). Só prova assistência DENTRO do round se houver mais do que esses eventos explicam
+        nas = {_assists_nota(m) for m in ns}
+        na = nas.pop() if len(nas) == 1 else None
+        fora = [e for x, e in E if fora_do_round(x)]
+        pode = sum(1 for e in fora if e['a'] != jog['id'] and e['v'] != jog['id']
+                   and not (jog['equipe'] is not None and not e['amb_v'] and e['tv'] == jog['equipe']))
+        if conflito and len({_assists_nota(m) for m in ns}) > 1:
+            assist = dict(valor=None, motivo='notas conflitantes do mesmo jogador-round')
+        elif na is None:
+            assist = dict(valor=None, motivo='nota do round sem o detalhe das assistências')
+        elif na == 0:
+            assist = dict(valor=False, fonte='demo')
+        elif c_r != 'completa':
+            assist = dict(valor=None, motivo='eliminações do round sem cobertura completa: a assistência da nota pode ser pós-round')
+        elif na > pode:
+            assist = dict(valor=True, fonte='demo')
+        else:
+            assist = dict(valor=None, motivo='assistência da nota pode ser de evento pós-round do round anterior')
+        if assist['valor'] is None and c_r == 'completa' and not conflito and not amb:
+            # quem ele pode ter assistido dentro do round: abate de adversário dele, por outro jogador
+            alvos = [e['t'] for e in dentro if e['a'] != jog['id'] and e['v'] != jog['id'] and not e['mundo']
+                     and not (jog['equipe'] is not None and not e['amb_v'] and e['tv'] == jog['equipe'])]
+            if not alvos:
+                assist = dict(valor=False, fonte='eventos')
+            elif assist_replay is not None:   # homônimos ficam de fora: o contador não é de um só jogador
+                if replay is None:
+                    try:
+                        replay = assist_replay(k) or {}
+                    except Exception:
+                        replay = {}
+                est = _assist_pelo_contador(replay.get((r, nm)), alvos)
+                assist = est if est['valor'] is not None else dict(assist, motivo=assist['motivo'] + '; ' + est['motivo'])
+        res = kast_e.round_jogador(jog, dentro, assist, c_r)
+        lin = dict(partida=k, r=r, steamid=p_.get('steamid'), nome=p_.get('nome'), eu=p_.get('eu'), kast_v=kast_e.VERSAO, cobertura=c_r,
+                   registros=len(ns), conflito=conflito, **res)
+        linhas.append(lin)
+        por_jog.setdefault(ident, []).append(lin)
+    for ident, p in idp.items():
+        ls = por_jog.get(ident, [])
+        pr = ids.inteiro(p.get('rounds'))
+        if pr is None or pr < 0:
+            base, pres = len(ls), 'so_notas'
+        elif pr >= len(ls):
+            base, pres = pr, ('lacuna' if pr > len(ls) else 'ok')
+        else:
+            base, pres = len(ls), 'divergente'
+        if not ls:   # nenhum round com nota: não há o que recalcular (nunca 0% nem a faixa 0–100%)
+            novos.append((p, _sem_kast('sem rounds presentes' if pr == 0 else 'sem nota do jogador', kast_v=kast_e.VERSAO, kast_base=base,
+                                       kast_presenca=pres)))
+            continue
+        rs = kast_e.resumo(ls, base)
+        novos.append((p, dict(kast=rs['kast'], kast_pct=rs['pct'], kast_v=kast_e.VERSAO, kast_estado=rs['estado'], kast_verificados=rs['verificados'],
+                              kast_estimados=rs['estimados'], kast_indeterminados=rs['indeterminados'], kast_pct_max=rs['pct_max'],
+                              kast_rounds_presente=rs['rounds'], kast_base=rs['rounds'], kast_rounds_cobertos=len(ls), kast_lacunas=rs['lacunas'],
+                              kast_presenca=pres, kast_motivo=None)))
+    return linhas, novos
 
 
 def corrige_compras(rounds_deb, economia, lim=None, eco_jog=None, placar=None):

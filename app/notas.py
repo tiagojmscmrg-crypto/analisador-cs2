@@ -77,8 +77,15 @@ ONDE = {'sozinho': lambda m: _b(m.get('sozinho')) and not _b(m.get('trocado')), 
         'cabeca': lambda m: m.get('causa') in ('reagiu_depois', 'sem_reagir')}
 
 
-def _kast_ok(x):   # só o KAST da versão 2 (estat.kast), sem rounds indeterminados
-    return _n(x.get('kast')) is not None and _n(x.get('kast_v')) == 2 and x.get('kast_estado') != 'indeterminado'
+def _kast_ok(x):
+    """Só o KAST da versão 2 (estat.kast) sobre a base única (kast_base), sem rounds indeterminados (o valor é só um
+    limite)."""
+    return (_n(x.get('kast')) is not None and _n(x.get('kast_v')) == 2 and x.get('kast_estado') != 'indeterminado'
+            and (_n(x.get('kast_base')) or 0) > 0)
+
+
+def _kast_pct(x):
+    return 100 * _n(x.get('kast')) / _n(x.get('kast_base'))
 
 
 def calcula(partidas, D):
@@ -141,8 +148,8 @@ def _calcula_partida(p, k, por):
             ('mortes', 'Mortes por round', pr(eu, 'deaths'), med(lambda x: pr(x, 'deaths')), 0.15, True, '', 'média dos outros 9'),
             # KAST v2 (estat.kast): sem o cálculo, ou com rounds indeterminados (o valor é só um limite), fica sem o
             # item — nunca 0 nem a versão gravada
-            ('kast', 'KAST', (100 * _n(eu.get('kast')) / rounds) if _kast_ok(eu) else None,
-             (lambda v: (sum(v) / len(v)) if v else None)([100 * pr(x, 'kast') for x in outros if _kast_ok(x)]),
+            ('kast', 'KAST', _kast_pct(eu) if _kast_ok(eu) else None,
+             (lambda v: (sum(v) / len(v)) if v else None)([_kast_pct(x) for x in outros if _kast_ok(x)]),
              12, False, '%', 'média dos outros 9'),
             ('costas', 'Mortes de lado ou pelas costas', (100 * sum(1 for m in mortes if ONDE['costas'](m)) / nm) if nm >= 3 else None,
              20.0, 20, True, '%', 'régua: 20%'),

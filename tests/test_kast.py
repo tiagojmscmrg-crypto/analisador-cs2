@@ -75,7 +75,7 @@ r = kast.round_jogador(EU, [E('b1', 'eu', 'adv', 'meu')], dict(valor=None, motiv
 ok(r['A'] is None and r['kast'] is None and 'A: x' in r['motivos'], '1. sem fonte de assistência: A desconhecida', r)
 rs = kast.resumo([dict(kast=True, qualidade='verificado'), dict(kast=True, qualidade='estimado'), dict(kast=None, qualidade='indeterminado'),
                   dict(kast=False, qualidade='verificado')])
-ok(rs == dict(rounds=4, kast=2, verificados=2, estimados=1, indeterminados=1, pct=50, pct_max=75, estado='indeterminado'),
+ok(rs == dict(rounds=4, kast=2, verificados=2, estimados=1, indeterminados=1, lacunas=0, pct=50, pct_max=75, estado='indeterminado'),
    '1. resumo: conta verificados e estimados; indeterminados à parte (faixa até pct_max)', rs)
 
 # ---------------------------------------------------------------- 2. leitura (corrige_kast sobre o contrato)
@@ -126,8 +126,9 @@ ok(L[(2, 'A2')]['A'] is None and L[(2, 'A2')]['kast'] is None and any('pós-roun
    '2. uma assistência e um evento pós-round que ela pode ter assistido: sem prova (indeterminado)', L[(2, 'A2')])
 ok(L[(2, 'B1')]['A'] is False and L[(2, 'B1')]['A_fonte'] == 'demo', '2. nota sem assistência: A falso verificado')
 # o abate pós-round que A2 poderia ter assistido é de A1 contra B2: o contador do replay decide como estimativa
-rep_dentro = {(2, 'A2'): [(14.5, 15.5)]}   # o abate de A3 em B3 (15 s), um adversário de A2
-rep_fora = {(2, 'A2'): [(19.5, 20.5)]}     # só o abate de B2 em A1 (aliado de A2) por perto
+# amostras do contador (t, valor): o abate de A3 em B3 (15 s) é o único que A2 pode ter assistido
+rep_dentro = {(2, 'A2'): [(0.0, 0), (14.5, 0), (15.5, 1), (30.0, 1)]}
+rep_fora = {(2, 'A2'): [(0.0, 0), (14.5, 0), (15.5, 0), (19.5, 0), (20.5, 1), (30.0, 1)]}   # subida só junto da morte de A1 (aliado)
 for nome, rep, esp in (('perto de um abate de adversário no round', rep_dentro, True), ('só perto da morte de um aliado', rep_fora, False)):
     L, P = roda([dict(x) for x in ks_a], ns_a, replay=lambda k, rep=rep: rep)
     ok(L[(2, 'A2')]['A'] is esp and L[(2, 'A2')]['A_fonte'] == 'replay', f'2. contador do replay com subida {nome}: A estimada {esp}', L[(2, 'A2')])
@@ -144,7 +145,11 @@ ok(all(p['kast'] is None and p['kast_pct'] is None and p['kast_estado'] == 'sem_
    '2. sem nota_rounds: kast None (sem_dados), gravado preservado', P['A1'])
 # presença: denominador = rounds em que a nota registra o jogador
 L, P = roda([dict(x) for x in ks], [N(1, 'A1'), N(1, 'A2'), N(2, 'A2'), N(1, 'B1'), N(2, 'B1'), N(1, 'B2'), N(2, 'B2')])
-ok(P['A1']['kast_rounds_presente'] == 1 and P['A1']['kast_pct'] == 100, '2. denominador: rounds presentes', P['A1'])
+ok((P['A1']['kast_base'], P['A1']['kast_lacunas'], P['A1']['kast_pct'], P['A1']['kast_pct_max'], P['A1']['kast_estado'], P['A1']['kast_presenca'])
+   == (2, 1, 50, 100, 'indeterminado', 'lacuna'), '2. denominador: presença do placar (2) com uma nota só: lacuna indeterminada, nunca 100%', P['A1'])
+pl_sr = [{c: v for c, v in p.items() if c != 'rounds'} for p in PL]
+L, P = roda([dict(x) for x in ks], [N(1, 'A1'), N(1, 'A2'), N(2, 'A2'), N(1, 'B1'), N(2, 'B1'), N(1, 'B2'), N(2, 'B2')], pl=pl_sr)
+ok((P['A1']['kast_base'], P['A1']['kast_pct'], P['A1']['kast_presenca']) == (1, 100, 'so_notas'), '2. placar sem rounds legível: a base são as notas', P['A1'])
 # matador ausente (sem evidência de mundo) num adversário: K desconhecido para quem pode ter matado
 L, P = roda([K(1, 5.0, '', 'B1', arma='worldent'), K(1, 9.0, 'B2', 'A1'), K(1, 30.0, 'B2', 'A2')], [N(1, n) for n in ('A1', 'A2', 'B1', 'B2')])
 ok(L[(1, 'A1')]['K'] is None and L[(1, 'A1')]['kast'] is None and L[(1, 'B2')]['K'] is True,
@@ -153,7 +158,8 @@ ok(P['A1']['kast_estado'] == 'indeterminado' and P['A1']['kast'] == 0 and P['A1'
 # contador do replay
 tab = dict(replay_jogadores=dict(c=['p', 'nome'], v=[[0, 'A2']]),
            replay_estado=dict(c=['r', 't', 'p', 'a'], v=[[2, 0, 0, 3], [2, 10.0, 0, 3], [2, 10.5, 0, 4], [2, -1, 0, 9], [2, 'x', 0, 9]]))
-ok(contadores_assist_replay(tab) == {(2, 'A2'): [(10.0, 10.5)]}, '2. contador do replay: subidas entre amostras do round (t ≥ 0)', contadores_assist_replay(tab))
+ok(contadores_assist_replay(tab) == {(2, 'A2'): [(0.0, 3.0), (10.0, 3.0), (10.5, 4.0)]}, '2. contador do replay: amostras do round em ordem (t ≥ 0)',
+   contadores_assist_replay(tab))
 
 # ---------------------------------------------------------------- CR da etapa 4
 # CR 1. homônimos: o contador do replay não é de um jogador só → sem estimativa
@@ -162,19 +168,21 @@ PLH = [dict(partida=1, nome=n, steamid=f'7656119000000{i:04d}', time=t, rounds=1
 ksh = [K(1, -2.0, 'B1', 'B2', valida=False), K(1, 10.0, 'Ana', 'B1'), K(1, 20.0, 'B2', 'nome:x')]
 nsh = [dict(partida=1, round=1, steamid=p['steamid'], nome=p['nome'], detalhe='+3 assistência') for p in PLH]
 chamou = []
-L = corrige_kast(corrige_troca([dict(x) for x in ksh], PLH) or ksh, nsh, [dict(p) for p in PLH], lambda k: chamou.append(k) or {(1, 'Ana'): [(9.5, 10.5)]})
+L = corrige_kast(corrige_troca([dict(x) for x in ksh], PLH) or ksh, nsh, [dict(p) for p in PLH], lambda k: chamou.append(k) or {(1, 'Ana'): [(0.0, 0), (9.5, 0), (10.5, 1)]})
 la = [x for x in L if x['nome'] == 'Ana']
 ok(all(x['A'] is None for x in la), 'CR 1. homônimos: a assistência não é estimada pelo contador do replay', [(x['A'], x['A_fonte']) for x in la])
 tabh = dict(replay_jogadores=dict(c=['p', 'nome'], v=[[0, 'Ana'], [1, 'Ana'], [2, 'B1']]),
             replay_estado=dict(c=['r', 't', 'p', 'a'], v=[[1, 0, 0, 0], [1, 0, 1, 1], [1, 11, 0, 0], [1, 11, 1, 1], [1, 0, 2, 0], [1, 5, 2, 1]]))
-ok(contadores_assist_replay(tabh) == {(1, 'B1'): [(0.0, 5.0)]}, '2. contador do replay: nome repetido no replay fica sem estimativa', contadores_assist_replay(tabh))
+ok(contadores_assist_replay(tabh) == {(1, 'B1'): [(0.0, 0.0), (5.0, 1.0)]}, '2. contador do replay: nome repetido no replay fica sem estimativa', contadores_assist_replay(tabh))
 # CR 2. abate sem tempo no round: com subida do contador, não dá para dizer que não houve assistência
 ks_t = ks + [K(2, None, 'A3', 'B3'), K(2, 25.0, 'B1', 'A2')]
-L, _ = roda([dict(x) for x in ks_t], ns_a, replay=lambda k: {(2, 'A2'): [(30.0, 30.5)]})
+L, _ = roda([dict(x) for x in ks_t], ns_a, replay=lambda k: {(2, 'A2'): [(0.0, 0), (30.0, 0), (30.5, 1)]})
 ok(L[(2, 'A2')]['A'] is None and L[(2, 'A2')]['kast'] is None and any('sem tempo' in m for m in L[(2, 'A2')]['motivos']),
    'CR 2. subida do contador e abate de adversário sem tempo: assistência desconhecida (não falsa)', L[(2, 'A2')])
-L, _ = roda([dict(x) for x in ks_t], ns_a, replay=lambda k: {(2, 'A2'): []})
-ok(L[(2, 'A2')]['A'] is False and L[(2, 'A2')]['A_fonte'] == 'replay', 'CR 2. sem subida do contador: assistência estimada falsa', L[(2, 'A2')])
+L, _ = roda([dict(x) for x in ks_t], ns_a, replay=lambda k: {(2, 'A2'): [(0.0, 0), (30.0, 0)]})
+ok(L[(2, 'A2')]['A'] is None, 'CR 2. sem subida, mas com abate sem tempo: o contador não cobre (desconhecida)', L[(2, 'A2')])
+L, _ = roda([dict(x) for x in ks_a], ns_a, replay=lambda k: {(2, 'A2'): [(0.0, 0), (30.0, 0)]})
+ok(L[(2, 'A2')]['A'] is False and L[(2, 'A2')]['A_fonte'] == 'replay', 'CR 2. sem subida e com amostras que cobrem o abate: estimada falsa', L[(2, 'A2')])
 # CR 3. rounds indeterminados: o valor é só um limite — fora das notas, do histórico e das médias
 from app import notas, servidor  # noqa: E402
 PLI = [dict(partida=1, nome=n, steamid=f'7656119000000{i:04d}', time=t, eu=n == 'Eu', rounds=2, ini_cegados=0, kast=2) for i, (n, t) in enumerate(

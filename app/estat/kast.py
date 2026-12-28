@@ -5,7 +5,8 @@ Cada componente é verdadeiro, falso ou desconhecido (None), e a falta de inform
   K  abate de adversário dentro do round (identidades e equipes conhecidas). Desconhecido se, sem um abate comprovado,
      algum abate pode ser dele contra um adversário (matador ausente ou homônimo, vítima sem equipe ou ausente).
   A  assistência em abate de adversário dentro do round, como a fonte informar: 'demo' (assistente do player_death,
-     verificada) ou 'replay' (contador do placar ao longo do round, estimada). Sem fonte que comprove: desconhecida.
+     verificada), 'eventos' (nenhum abate do round que ele pudesse ter assistido, verificada) ou 'replay' (contador do
+     placar ao longo do round, estimada). Sem fonte que comprove: desconhecida.
   S  não morreu no round. Desconhecido se uma morte de vítima ausente ou homônima pode ser a dele.
   T  a morte é trocada pelo contrato verificável (estat.trocas.verificavel: 'trocada'); não trocada, vingada sem par,
      team kill, suicídio ou queda = falso; indeterminada = desconhecido. Quem sobreviveu: não se aplica.
@@ -15,6 +16,10 @@ jogador que estava vivo no fim do round sobreviveu, e o abate pós-round não é
 Resultado do round: conta se algum componente é verdadeiro; não conta se todos são falsos; senão é indeterminado.
 Qualidade: 'verificado' quando o resultado não depende de estimativa; 'estimado' quando depende da assistência
 estimada; 'indeterminado' quando não dá para saber.
+
+Cobertura dos eventos do round ('completa', 'parcial' ou 'sem_eventos' — tabela de eliminações ausente ou inválida):
+fora da cobertura completa, a fonte não prova ausência. Só fica o que um evento gravado comprova (o abate de adversário,
+K verdadeiro; a própria morte, S falso); K falso, S verdadeiro e T viram desconhecidos.
 
 Este módulo não lê arquivos: recebe os eventos de um round já resolvidos (identidade, equipe, estado da troca) —
 correcoes.corrige_kast monta essa entrada a partir de kills_all (contrato de trocas) e de nota_rounds."""
@@ -30,14 +35,15 @@ def _vazia(x):
     return x is None or (isinstance(x, str) and not x.strip())
 
 
-def round_jogador(jog, eventos, assist=None):
+def round_jogador(jog, eventos, assist=None, cobertura='completa'):
     """Componentes e resultado do KAST de um jogador num round.
 
     jog: dict(id, equipe, chave_ambigua) — `id` é a identidade usada nos eventos (SteamID64 ou 'nome:…'); `equipe`
          'meu'/'adv' ou None; `chave_ambigua` a identidade do nome dele nos eventos quando o nome é de homônimos.
     eventos: eliminações DENTRO do round (sem pós-round nem repetição), cada uma dict(a, v, ta, tv, amb_a, amb_v,
          mundo, troca) — `troca` é o estado verificável da morte (contrato de trocas).
-    assist: dict(valor=True/False/None, fonte='demo'|'replay'|None, motivo=texto opcional).
+    assist: dict(valor=True/False/None, fonte='demo'|'eventos'|'replay'|None, motivo=texto opcional).
+    cobertura: 'completa' | 'parcial' | 'sem_eventos' (ver o topo do módulo).
     Devolve dict(K, A, S, T, A_fonte, kast, qualidade, motivos); T é 'n/a' quando sobreviveu."""
     me, eq, amb = jog['id'], jog.get('equipe'), jog.get('chave_ambigua')
     motivos = []
@@ -89,6 +95,18 @@ def round_jogador(jog, eventos, assist=None):
         motivos.append('S: morte de vítima ausente ou homônima pode ser a dele')
     else:
         S, T = True, 'n/a'
+    # fora da cobertura completa, a ausência de um evento não prova nada
+    if cobertura != 'completa':
+        texto = 'sem a tabela de eliminações' if cobertura == 'sem_eventos' else 'eliminações do round sem cobertura completa'
+        if K is False:
+            K = None
+            motivos.append(f'K: {texto}')
+        if S is True:
+            S, T = None, None
+            motivos.append(f'S: {texto}')
+        elif S is False and T is not None:
+            T = None
+            motivos.append(f'T: {texto}')
     # A
     assist = assist or {}
     A, fonte = assist.get('valor'), assist.get('fonte') if assist.get('valor') is not None else None
@@ -109,14 +127,17 @@ def round_jogador(jog, eventos, assist=None):
     return dict(K=K, A=A, S=S, T=T, A_fonte=fonte, kast=kast, qualidade=qual, motivos=motivos)
 
 
-def resumo(linhas):
-    """Totais de um jogador numa partida a partir dos seus rounds: rounds, kast (rounds que contam, verificados ou
-    estimados), verificados/estimados/indeterminados (pela qualidade do resultado), pct (sobre os rounds presentes),
-    pct_max (se todos os indeterminados contassem) e estado: 'verificado' | 'estimado' | 'indeterminado'."""
-    n = len(linhas)
+def resumo(linhas, base=None):
+    """Totais de um jogador numa partida a partir dos seus rounds: rounds (a base, denominador único), kast (rounds que
+    contam, verificados ou estimados), verificados/estimados/indeterminados (pela qualidade do resultado; os rounds da
+    base sem registro — lacunas — são indeterminados), pct (sobre a base), pct_max (se todos os indeterminados
+    contassem) e estado: 'verificado' | 'estimado' | 'indeterminado'. `base`: rounds presentes (≥ len(linhas))."""
+    n = max(len(linhas), base or 0)
+    lac = n - len(linhas)
     kast = sum(1 for x in linhas if x['kast'] is True)
     q = {k: sum(1 for x in linhas if x['qualidade'] == k) for k in QUALIDADES}
+    q['indeterminado'] += lac
     estado = 'indeterminado' if q['indeterminado'] else ('estimado' if q['estimado'] else 'verificado')
-    return dict(rounds=n, kast=kast, verificados=q['verificado'], estimados=q['estimado'], indeterminados=q['indeterminado'],
+    return dict(rounds=n, kast=kast, verificados=q['verificado'], estimados=q['estimado'], indeterminados=q['indeterminado'], lacunas=lac,
                 pct=round(100 * kast / n) if n else None, pct_max=round(100 * (kast + q['indeterminado']) / n) if n else None,
                 estado=estado if n else 'indeterminado')

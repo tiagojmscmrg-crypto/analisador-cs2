@@ -14,7 +14,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
 sys.path.insert(0, os.path.dirname(AQUI))
 import kast_fixture as F  # noqa: E402
-from app.correcoes import corrige_troca  # noqa: E402
+from app.correcoes import _assist_pelo_contador, corrige_troca  # noqa: E402
 from app.estat import ids  # noqa: E402
 
 falhas = 0
@@ -76,6 +76,104 @@ ok(all(item_kast(sn, k) is not None for k in (1, 2, 3)) and len(sh) == 3, '1. no
    [p['partida'] for p in sn['partidas']])
 b2 = next(p for p in sp if p['nome'] == 'B2' and p['partida'] == 3)
 ok(b2['partida'] == 3 and b2['kast_v'] == 2, '1. servidor: placar com partida True no arquivo deb_3 vale a partida 3', b2)
+
+# ---------------------------------------------------------------- 2. cobertura da tabela de eliminações
+pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=2)
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1, 2))))], 'placar', 'kast_rounds')
+e = eu(sp)
+ok(e['kast_estado'] == 'indeterminado' and e['kast'] == 0 and e['kast_pct_max'] == 100 and all(x['cobertura'] == 'sem_eventos' for x in kr),
+   '2. sem a tabela kills_all: nada de "100% verificado" — sobrevivência e ausência de abate não comprovadas', e)
+r1 = next(x for x in kr if x['eu'] and x['r'] == 1)
+ok((r1['K'], r1['S'], r1['T'], r1['A'], r1['kast']) == (None, None, None, False, None), '2. sem a tabela: K, S e T desconhecidos; A falso pela nota', r1)
+ns = F.notas(pl, (1, 2), detalhe='+3 assistência')
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all='quebrada'))], 'placar', 'kast_rounds')
+ok(all(x['cobertura'] == 'sem_eventos' and x['A'] is None for x in kr if x['eu']),
+   '2. tabela inválida: igual à ausente; a assistência da nota não prova que foi dentro do round', [(x['A'], x['motivos']) for x in kr if x['eu']])
+# um componente comprovado ainda decide: o abate gravado conta mesmo com a cobertura parcial
+ks = [K(1, 5.0, 'Eu', 'B1'), 'lixo', K(2, 5.0, 'B1', 'Eu')]
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1, 2)), kills_all=ks))], 'placar', 'kast_rounds')
+L = {x['r']: x for x in kr if x['eu']}
+ok(L[1]['cobertura'] == 'parcial' and L[1]['K'] is True and L[1]['kast'] is True and L[1]['qualidade'] == 'verificado',
+   '2. cobertura parcial: o abate gravado ainda decide o round (verificado)', L[1])
+ok(L[2]['S'] is False and L[2]['T'] is None and L[2]['K'] is None and L[2]['kast'] is None,
+   '2. cobertura parcial: a morte gravada vale (S falso), mas a troca e a ausência de abate ficam desconhecidas', L[2])
+# a nota registra uma morte que a tabela não tem: o round fica com cobertura parcial
+ns = F.notas(pl, (1, 2))
+for n in ns:
+    if n['nome'] == 'A2' and n['round'] == 1:
+        n['morreu'] = True
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all=[K(1, 5.0, 'Eu', 'B1'), K(2, 5.0, 'B1', 'Eu')]))], 'placar', 'kast_rounds')
+a2 = next(x for x in kr if x['nome'] == 'A2' and x['r'] == 1)
+ok(a2['cobertura'] == 'parcial' and a2['S'] is None, '2. nota com morte que a tabela não tem: cobertura parcial, S desconhecido', a2)
+ok(all(x['cobertura'] == 'completa' for x in kr if x['nome'] != 'A2' or x['r'] != 1), '2. os outros jogador-rounds seguem com a cobertura completa')
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1, 2)), kills_all=[]))], 'placar', 'kast_rounds')
+ok(eu(sp)['kast'] == 2 and eu(sp)['kast_estado'] == 'verificado' and all(x['cobertura'] == 'completa' for x in kr),
+   '2. tabela presente e vazia, sem contradição nas notas: ausência comprovada de eventos (sobreviveu)', eu(sp))
+
+# ---------------------------------------------------------------- 3. cobertura do contador do replay
+pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=1)
+ns = F.notas(pl, (1,))
+ns[0]['detalhe'] = None
+kills = [K(1, 10.0, 'B1', 'Eu'), K(1, 12.0, 'A2', 'B2')]
+
+
+def rp(amostras, nome='Eu'):
+    return dict(tabelas=dict(replay_jogadores=dict(c=['p', 'nome'], v=[[0, nome]]), replay_estado=dict(c=['r', 't', 'p', 'a'], v=[[1, t, 0, a] for t, a in amostras])))
+
+
+for am, esp, txt in (([(1.0, 0)], None, 'uma amostra em 1 s'), ([(1.0, 0), (2.0, 0)], None, 'amostras em 1 e 2 s'),
+                     ([(1.0, 0), (11.5, 0), (12.5, 0)], False, 'amostras cobrindo o abate de 12 s, sem subida'),
+                     ([(1.0, 0), (11.5, 0), (12.5, 1)], True, 'subida logo depois do abate de 12 s')):
+    sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all=kills), rp=rp(am))], 'placar', 'kast_rounds')
+    x = next(x for x in kr if x['eu'])
+    q = {None: 'indeterminado', False: 'estimado', True: 'estimado'}[esp]
+    ok(x['A'] is esp and x['qualidade'] == q and (esp is not None or x['A_fonte'] is None),
+       f'3. contador do replay com {txt}: assistência {esp} ({q})', (x['A'], x['A_fonte'], x['qualidade'], x['motivos']))
+ok(_assist_pelo_contador([(0.0, 0), (5.0, 0), (20.0, 0)], [4.0, 21.0])['valor'] is None,
+   '3. um dos abates depois da última amostra: não coberto (desconhecida)')
+ok(_assist_pelo_contador([(0.0, 0), (5.0, 0), (20.0, 0)], [4.0, 19.0]) == dict(valor=False, fonte='replay'), '3. todos os abates cobertos sem subida: falsa estimada')
+kills2 = [K(1, -1.0, 'A2', 'B2', valida=False), K(1, 10.0, 'B1', 'Eu')]
+ns2 = F.notas(pl, (1,), detalhe='+3 assistência')
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns2, kills_all=kills2))], 'kast_rounds')[0], None
+x = next(x for x in sp if x['eu'])
+ok(x['A'] is False and x['A_fonte'] == 'eventos' and x['qualidade'] == 'verificado',
+   '3. assistência da nota explicada pelo pós-round e nenhum abate do round que ele pudesse assistir: falsa (eventos)', x)
+
+# ---------------------------------------------------------------- 4. presença e denominador único
+pl = F.jogadores(['Eu', 'A2'], ['B1', 'B2'], rounds=2)
+kills = [K(1, 5.0, 'Eu', 'B1'), K(2, 5.0, 'B1', 'Eu')]
+sp, sh, sn = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=F.notas(pl, (1,)), kills_all=kills))], 'placar', 'partidas', 'notas')
+e, h = eu(sp), sh[0]
+ok((e['kast_base'], e['kast_rounds_cobertos'], e['kast_lacunas'], e['kast_pct'], e['kast_pct_max'], e['kast_estado']) == (2, 1, 1, 50, 100, 'indeterminado'),
+   '4. presença 2 no placar e 1 nota: base 2, lacuna indeterminada (50–100%), nunca 100%', e)
+ok(h['kast_base'] == 2 and h['kast_rounds'] is None and h['kast_rounds_min'] == 1 and h['kast_rounds_max'] == 2 and item_kast(sn, 1)['nota'] is None,
+   '4. histórico e notas com a mesma base: indeterminado fora das médias, faixa 1–2 de 2', (h, item_kast(sn, 1)))
+ns = F.notas(pl, (1, 2))
+ns.append(dict(ns[0]))
+sp, sh, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all=kills))], 'placar', 'partidas', 'kast_rounds')
+e = eu(sp)
+ok((e['kast'], e['kast_base'], e['kast_pct']) == (1, 2, 50) and sh[0]['kast_pct'] == 50.0 and sum(1 for x in kr if x['eu']) == 2,
+   '4. nota repetida igual conta uma vez (2 rounds, não 3)', (e, sh[0]))
+ns = F.notas(pl, (1, 2), detalhe='+3 assistência')
+ns.append(dict(ns[0], detalhe=''))
+sp, kr = servido([dict(k=1, deb=dict(placar=pl, nota_rounds=ns, kills_all=[K(1, 5.0, 'A2', 'B1'), K(1, 9.0, 'B2', 'Eu'), K(2, 5.0, 'Eu', 'B1')]))],
+                 'placar', 'kast_rounds')
+x = next(x for x in kr if x['eu'] and x['r'] == 1)
+ok(x['conflito'] and x['registros'] == 2 and x['A'] is None and x['kast'] is None and eu(sp)['kast_base'] == 2,
+   '4. notas conflitantes do mesmo jogador-round: um round, sem a assistência (indeterminado)', x)
+pl_d = [dict(p, rounds=1) if p['eu'] else p for p in pl]   # saiu no round 2 (desconexão): ausência legítima
+sp, sh, sn = servido([dict(k=1, deb=dict(placar=pl_d, nota_rounds=[n for n in F.notas(pl, (1, 2)) if not (n['eu'] and n['round'] == 2)],
+                                         kills_all=[K(1, 5.0, 'Eu', 'B1')]))], 'placar', 'partidas', 'notas')
+e = eu(sp)
+ok((e['kast_base'], e['kast_lacunas'], e['kast_pct'], e['kast_estado'], e['kast_presenca']) == (1, 0, 100, 'verificado', 'ok')
+   and sh[0]['kast_pct'] == 100.0 and item_kast(sn, 1)['v'] == 100.0,
+   '4. ausência legítima (presença 1 no placar, 1 nota): base 1, sem lacuna — a mesma no placar, no histórico e nas notas', (e, sh[0]))
+pl_s = [{c: v for c, v in p.items() if c != 'rounds'} for p in pl]
+sp, = servido([dict(k=1, deb=dict(placar=pl_s, nota_rounds=F.notas(pl, (1,)), kills_all=kills))], 'placar')
+ok((eu(sp)['kast_base'], eu(sp)['kast_presenca']) == (1, 'so_notas'), '4. placar sem presença legível: a base são as notas (marcado)', eu(sp))
+pl_m = [dict(p, rounds=1) for p in pl]
+sp, = servido([dict(k=1, deb=dict(placar=pl_m, nota_rounds=F.notas(pl, (1, 2)), kills_all=kills))], 'placar')
+ok((eu(sp)['kast_base'], eu(sp)['kast_presenca']) == (2, 'divergente'), '4. mais notas do que a presença do placar: base nas notas, marcada divergente', eu(sp))
 
 print(f'\n{falhas} falha(s)')
 sys.exit(1 if falhas else 0)

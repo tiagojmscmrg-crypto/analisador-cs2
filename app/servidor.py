@@ -250,7 +250,7 @@ def _deb(nome):
             def _assist_replay(k):
                 f = os.path.join(pd_, 'rp', f'rp_{k}.json')
                 return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
-            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay)
+            tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay, cobertura, exclusoes)
         except Exception:
             # sem o cálculo (ou sem o contrato de trocas), o placar fica sem KAST (o gravado preservado ao lado), nunca a
             # versão gravada sem marca
@@ -283,14 +283,16 @@ def _partidas_kast(P):
         if 'kast_rounds_gravado' not in r:
             r['kast_rounds_gravado'] = r.get('kast_rounds')
         if x is None or x.get('kast_v') is None:
-            r.update(kast_rounds=None, kast_pct=None, kast_v=None, kast_estado='sem_dados')
+            r.update(kast_rounds=None, kast_pct=None, kast_v=None, kast_estado='sem_dados', kast_base=None)
             continue
         # com rounds indeterminados o valor é só um limite: fica fora das médias e da evolução (faixa em min/max)
         ind = x.get('kast_estado') == 'indeterminado'
+        # denominador único: a base do placar (rounds presentes do jogador), a mesma do placar, da Evolução e das notas
+        base = x.get('kast_base')
         r.update(kast_rounds=None if ind else x.get('kast'), kast_v=x.get('kast_v'), kast_estado=x.get('kast_estado'),
-                 kast_indeterminados=x.get('kast_indeterminados'), kast_estimados=x.get('kast_estimados'),
+                 kast_indeterminados=x.get('kast_indeterminados'), kast_estimados=x.get('kast_estimados'), kast_base=base,
                  kast_rounds_min=x.get('kast'), kast_rounds_max=None if x.get('kast') is None else x['kast'] + (x.get('kast_indeterminados') or 0))
-        r['kast_pct'] = round(100 * r['kast_rounds'] / r['rounds'], 1) if r['kast_rounds'] is not None and r.get('rounds') else None
+        r['kast_pct'] = round(100 * r['kast_rounds'] / base, 1) if r['kast_rounds'] is not None and base else None
     return P
 
 
