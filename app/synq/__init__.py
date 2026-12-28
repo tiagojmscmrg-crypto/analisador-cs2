@@ -392,6 +392,9 @@ def _canonico(T, k=None):
         ks.append(dict(x, partida=k0 if p in (None, '') else p))   # round e tempo crus: o contrato os lê
     pl = [dict(p, partida=k0 if p.get('partida') in (None, '') else p.get('partida')) for p in _tab(T.get('placar'))]
     corrige_troca(ks, pl, JANELA_ESTATISTICA)
+    # cobertura do round pelas notas (a mesma regra do KAST e do servidor): lacuna comprovada tira a certeza da troca
+    notas = [dict(n, partida=k0 if n.get('partida') in (None, '') else n.get('partida')) for n in _tab(T.get('nota_rounds')) if isinstance(n, dict)]
+    _ft.prepara(ks, pl, notas)
     return ks
 
 

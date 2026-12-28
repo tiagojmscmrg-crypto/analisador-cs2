@@ -270,7 +270,7 @@ def _deb(nome):
             if not contrato:
                 raise RuntimeError('sem o contrato de trocas')
             from .fato_troca import corrige_telas
-            corrige_telas(tudo)
+            corrige_telas(tudo, cobertura)
         except Exception:
             from .fato_troca import sem_contrato
             sem_contrato(tudo)

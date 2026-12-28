@@ -21,7 +21,8 @@ a autoria), `incerto` (troca em algum mundo compatível, não em todos) ou `nao_
 """
 import re
 
-from .correcoes import fora_do_round, identidade, tempo
+from .correcoes import MOTIVO_LACUNA, fora_do_round, identidade, tempo
+from .estat import trocas
 
 # contrato (troca_verificavel) → estado do fato
 ESTADO = {'trocada': 'houve', 'vingada_sem_par': 'vingada_sem_par', 'nao_trocada': 'nao_houve', 'indeterminado': 'incerto',
@@ -73,8 +74,17 @@ def historica(x):
     return dict(estado=estatistica(x), vingada_por=vp.get('evento'), vinga=(x.get('vinga') or {}).get('evento'))
 
 
+LACUNA = MOTIVO_LACUNA
+
+
+def _lacuna(x):
+    """O round da linha tem eliminações ausentes comprovadas (correcoes.cobertura_rounds, a mesma regra do KAST)?"""
+    return x.get('cobertura_round') not in (None, 'completa')
+
+
 def estado(x):
-    return ESTADO.get(x.get('troca_verificavel'), 'incerto')
+    """Estado do fato pela camada verificável e pela cobertura do round (estat.trocas.na_cobertura)."""
+    return ESTADO.get(trocas.na_cobertura(x.get('troca_verificavel'), x.get('cobertura_round')), 'incerto')
 
 
 def motivos(x):
@@ -90,31 +100,46 @@ def motivos(x):
         from .correcoes import _mundo
         a, vv = identidade(x.get('a')), identidade(x.get('v'))
         ms = ['morte pelo mundo'] if _mundo(x) else (['suicídio'] if a and a == vv else ['eliminação por um colega (team kill)'])
+    if trocas.na_cobertura(v, x.get('cobertura_round')) != v:
+        ms.append(x.get('cobertura_motivo') or LACUNA)
     return ms
 
 
 def fato(x, por_id):
-    """Fato de troca da MORTE da linha x (kills_all corrigido)."""
+    """Fato de troca da MORTE da linha x (kills_all corrigido). Quando a lacuna do round tira a certeza de uma troca
+    registrada, o que ela comprova continua em `resposta`: o assassino foi abatido por alguém do time da vítima na
+    janela (o par é que pode ser de outra morte ausente do registro)."""
     e = estado(x)
     vp = x.get('vingada_por_verificavel')
+    resposta = troca(vp, por_id) if vp and e == 'incerto' and x.get('troca_verificavel') == 'trocada' else None
     return dict(estado=e, motivos=motivos(x), evento=x.get('id_evento'), estatistica=estatistica(x),
                 troca=troca(vp, por_id) if e == 'houve' and vp else None,
-                sem_par=sem_par(x.get('vingada_sem_par_verificavel'), por_id) if e == 'vingada_sem_par' else None)
+                sem_par=sem_par(x.get('vingada_sem_par_verificavel'), por_id) if e == 'vingada_sem_par' else None,
+                resposta=resposta)
 
 
 def fato_abate(x, por_id):
-    """Fato de troca do ABATE da linha x: a morte que ele troca, comprovada (camada verificável)."""
+    """Fato de troca do ABATE da linha x. A EXISTÊNCIA (o abate é trade kill: troca_kill_verificavel, com a cobertura do
+    round) fica separada da IDENTIFICAÇÃO da morte vingada e da autoria: um abate comprovadamente troca mesmo quando a
+    fonte não permite dizer qual morte ele vingou (duas mortes no mesmo instante) — `identificada` False, sem escolher
+    uma das vítimas. Com lacuna no round, a morte vingada e a autoria também deixam de ser identificáveis."""
+    tk = trocas.troca_kill_na_cobertura(x.get('troca_kill_verificavel'), x.get('cobertura_round'))
+    est = 'houve' if tk == 'comprovada' else ('incerto' if tk == 'indeterminada' else 'nao_houve')
+    base = dict(estado=est, identificada=False, morte=None, vitima=None, t_morte=None, dt=None, autoria=None,
+                estatistica=bool(x.get('troca')), motivos=[])
+    if est != 'houve':
+        if est == 'incerto':
+            base['motivos'] = list(x.get('troca_motivos') or []) + ([x.get('cobertura_motivo') or LACUNA] if _lacuna(x) else [])
+        return base
     vv = x.get('vinga_verificavel')
     d = por_id.get((vv or {}).get('evento'))
-    if d is not None:
-        f = fato(d, por_id)
-        if f['estado'] == 'houve' and f['troca'] and f['troca']['evento'] == x.get('id_evento'):
-            return dict(estado='houve', morte=d.get('id_evento'), vitima=quem(d.get('v')), t_morte=tempo(d),
-                        dt=f['troca']['dt'], autoria=f['troca']['autoria'], estatistica=bool(x.get('troca')))
-    tk = x.get('troca_kill_verificavel')
-    return dict(estado='incerto' if tk in ('indeterminada', 'comprovada') else 'nao_houve', morte=None, vitima=None,
-                t_morte=None, dt=None, autoria=None, estatistica=bool(x.get('troca')),
-                motivos=list(x.get('troca_motivos') or []) if tk else [])
+    f = fato(d, por_id) if d is not None else None
+    if f and f['estado'] == 'houve' and f['troca'] and f['troca']['evento'] == x.get('id_evento') and not _lacuna(x):
+        base.update(identificada=True, morte=d.get('id_evento'), vitima=quem(d.get('v')), t_morte=tempo(d), dt=f['troca']['dt'],
+                    autoria=f['troca']['autoria'])
+    else:
+        base['motivos'] = [x.get('cobertura_motivo') or LACUNA] if _lacuna(x) else ['a fonte não permite dizer qual morte de colega este abate vingou']
+    return base
 
 
 def por_id(kills):
@@ -178,6 +203,9 @@ class _Indice:
             return None
         c = [x for x in self.m.get((k, r, identidade(vitima)), [])
              if tempo(x) is not None and abs(tempo(x) - tt) <= TOL_T and (matador is None or identidade(x.get('a')) == identidade(matador))]
+        if len(c) > 1:   # as outras são repetição registrada do mesmo evento: a regra é a mesma do Replay (web/js/troca.js)
+            u = [x for x in c if x.get('troca_verificavel') != 'duplicada']
+            c = u if len(u) == 1 else c
         return c[0] if len(c) == 1 else None
 
 
@@ -323,13 +351,22 @@ def corrige_momentos(momentos, kills, placar):
         k, r = ids.partida(m, None), rodada(m)
         tt = tempo(m)
         c = [x for x in meus.get((k, r), []) if tt is not None and tempo(x) is not None and abs(tempo(x) - tt) <= TOL_T]
+        if len(c) > 1:   # repetição registrada do mesmo abate: fica a linha que não é a repetição
+            u = [x for x in c if x.get('troca_verificavel') != 'duplicada']
+            c = u if len(u) == 1 else c
         if len(c) > 1:   # dois abates seus no mesmo instante: desempata pela vítima que o texto gravado nomeia
             vt = re.search(r'você matou (.+?) em seguida', str(m['texto_gravado']))
             c = [x for x in c if vt and identidade(x.get('v')) == identidade(vt.group(1))]
         x = c[0] if len(c) == 1 else None
         vf = x.get('vinga_fato') if x is not None else None
         col0 = str(m['titulo_gravado'])[len('Trade do '):] if str(m['titulo_gravado']).startswith('Trade do ') else 'colega'
-        if vf and vf['estado'] == 'houve':
+        if vf and vf['estado'] == 'houve' and not vf.get('identificada'):
+            # troca comprovada, mas sem dizer qual morte de colega ela vingou: nem nega a troca, nem escolhe uma vítima
+            tit = 'Trade de um colega'
+            tx = str(m['texto_gravado']).replace(f'Quando o {col0} morreu, você matou', 'Logo depois da morte de um colega, você matou')
+            tx += ' A troca está comprovada, mas o registro não permite dizer qual morte de colega ela vingou.'
+            m.update(cat='troca', titulo=tit, rotulo=tit, texto=tx, troca_estado='houve', troca_autoria=None)
+        elif vf and vf['estado'] == 'houve':
             v = vf['vitima'] or col0
             tit = _TITULOS_TROCA.get(vf['autoria'], _TITULOS_TROCA['incerta']).format(v=v)
             tx = str(m['texto_gravado'])
@@ -379,9 +416,18 @@ def _sozinho(m, I, eu):
     m.update(tipo='neutro', titulo=tit, rotulo=tit, texto=tx, troca_estado=e, troca_autoria=tr['autoria'] if tr else None)
 
 
-def corrige_telas(tudo):
+def prepara(kills, placar, nota_rounds, cobertura=None):
+    """kills_all já corrigido (correcoes.corrige_troca) → cobertura do round em cada linha (correcoes.cobertura_rounds,
+    a mesma do KAST) e o fato de troca da morte e do abate. É a entrada única para todo consumidor: servidor (Debrief,
+    causas de morte, Coach, Replay), Central e, na migração tática, o IGL."""
+    from .correcoes import anota_cobertura, cobertura_rounds
+    anota_cobertura(kills, cobertura_rounds(kills, nota_rounds, placar, cobertura))
+    return anota(kills)
+
+
+def corrige_telas(tudo, cobertura=None):
     """Aplica todas as correções acima sobre as tabelas do Debrief já carregadas (servidor._deb)."""
-    anota(tudo['kills_all'])
+    prepara(tudo['kills_all'], tudo['placar'], tudo.get('nota_rounds') or [], cobertura)
     corrige_lances(tudo['lances'], tudo['kills_all'], tudo['placar'])
     corrige_rounds(tudo['rounds_deb'], tudo['lances'])
     corrige_decisoes(tudo['decisoes'], tudo['lances'])
