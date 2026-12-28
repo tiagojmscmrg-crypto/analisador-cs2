@@ -332,7 +332,7 @@ def rounds_do_jogador(T, js, sid):
                 eventos.append(dict(t=t, tipo=tipo, outro=v_, autor=a_, vitima=v_, abertura=(k is primeira) if tipo == 'abate' else False))
             if v_ == nome and morte is None:
                 morte = k
-                troca, sem_par, estado = None, None, None
+                troca, sem_par, estado, mesmo_tempo = None, None, None, None
                 if not a_ or a_ == nome or (eqn.get(a_) is not None and eqn.get(a_) == j['equipe']):
                     estado = 'nao_aplicavel'            # mundo/queda/suicídio/aliado: não há adversário a trocar
                 elif eqn.get(a_) is None or j['equipe'] is None or a_ in nomes_rep:
@@ -344,9 +344,9 @@ def rounds_do_jogador(T, js, sid):
                 elif k.get('vingada_sem_par'):
                     estado, sem_par = 'vingada_sem_par', _sem_par(kr, a_)
                 else:
-                    estado = 'nao_houve'
+                    estado, mesmo_tempo = 'nao_houve', _mesmo_tempo_antes(k, kr, a_, nome, eqn, j['equipe'])
                 eventos.append(dict(t=t, tipo='morte', outro=a_ or 'mundo', autor=a_, vitima=v_, primeira_do_round=k is primeira, troca=troca,
-                                    troca_estado=estado, troca_sem_par=sem_par, id_evento=k['id_evento']))
+                                    troca_estado=estado, troca_sem_par=sem_par, troca_mesmo_tempo=mesmo_tempo, id_evento=k['id_evento']))
         out.append(dict(base, abates=abates, abates_incertos=incertos, morreu=morte is not None, eventos=sorted(eventos, key=lambda e: e['t'])))
     return out
 
@@ -428,6 +428,18 @@ def _par_nao_verificavel(k, kr, a_, eqn, nomes_rep):
         if a == a_ and v and v != a_ and abs(tx - t0) <= jan and desc(v):
             return True
     return False
+
+
+def _mesmo_tempo_antes(k, kr, a_, nome, eqn, equipe):
+    """Não trocada pela regra, mas o assassino foi abatido por alguém do seu time (ou por você) no MESMO tempo registrado,
+    numa linha anterior à da sua morte: sem tick, a ordem não está comprovada e o resultado depende da ordem da lista."""
+    t0 = _exato(k.get('t'))
+    i = next(n for n, x in enumerate(kr) if x is k)
+    for x in kr[:i]:
+        a = x.get('a') or ''
+        if (x.get('v') or '') == a_ and a not in ('', a_) and (a == nome or eqn.get(a) == equipe) and _exato(x.get('t')) == t0:
+            return dict(t=_num(x.get('t')), por=a, evento=x['id_evento'])
+    return None
 
 
 def _caso_morte_sem_troca(a):

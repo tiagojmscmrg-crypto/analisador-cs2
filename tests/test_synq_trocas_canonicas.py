@@ -140,6 +140,16 @@ class Categorias(unittest.TestCase):
         self.assertEqual(self.morte(c)['troca_estado'], 'incerto')
         self.assertNotIn(4, self.caso(c)['rounds'])
 
+    def test_mesmo_tempo_com_a_linha_da_troca_antes_da_morte(self):
+        # CR: no mesmo tempo, sem tick, a regra (P1) só pareia a troca listada depois da morte; listada antes, fica não
+        # trocada na estatística, mas a Central diz que a ordem não está comprovada
+        self.kills((4, 20.0, 'Aliado 2', 'Rival 1'), (4, 20.0, 'Rival 1', 'Você'))
+        c = self.central()
+        e = self.morte(c)
+        self.assertEqual(e['troca_estado'], 'nao_houve')
+        self.assertEqual(e['troca_mesmo_tempo'], dict(t=20.0, por='Aliado 2', evento='1:4:1'))
+        self.assertIn(4, self.caso(c)['rounds'])   # paridade com a regra oficial
+
     def test_nao_aplicavel_preservado(self):
         self.kills((4, 20.0, 'Aliado 2', 'Você'), (4, 21.0, 'Rival 1', 'Aliado 2'))
         c = self.central()

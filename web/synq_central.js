@@ -213,13 +213,19 @@
     if (e.troca_estado === 'houve' && t) {
       const [curto, quem] = AUTORIA[t.autoria] || AUTORIA.incerta;
       const mot = t.motivos && t.motivos.length ? ` (${t.motivos.join(', ')})` : '';
+      const semTick = !/mesmo tick/.test(t.ordem || '');
       const quando = t.ordem_comprovada ? `${t.dt == null ? '' : num(t.dt, 2) + ' s '}depois da sua morte`
-        : 'no mesmo tempo registrado da sua morte; sem tick, a ordem das mortes não está comprovada';
+        : `no mesmo ${semTick ? 'tempo registrado' : 'tick'} da sua morte; ${semTick ? 'sem tick' : 'dentro do tick'}, a ordem das mortes não está comprovada`;
       return { curto: curto + (t.ordem_comprovada ? '' : '; ordem não comprovada'), longo: `Trocada ${quem}${mot}: ${t.por || '?'} abateu ${e.outro} ${quando}.` };
     }
     if (e.troca_estado === 'vingada_sem_par') {
       return { curto: 'assassino abatido; troca contada em outra morte',
         longo: `${s && s.por ? s.por : 'Um colega'} abateu ${e.outro} na janela, mas a regra conta uma troca por abate e a deu à morte mais recente: esta morte não conta como trocada.` };
+    }
+    if (e.troca_estado === 'nao_houve' && e.troca_mesmo_tempo) {
+      const m = e.troca_mesmo_tempo;
+      return { curto: 'não trocada pela regra; ordem não comprovada',
+        longo: `${m.por || 'Alguém do seu time'} abateu ${e.outro} no mesmo tempo registrado da sua morte, numa linha anterior à dela; sem tick, a ordem não está comprovada e a regra não conta essa troca.` };
     }
     if (e.troca_estado === 'nao_houve') return { curto: null, longo: `Não trocada: ninguém do seu time abateu ${e.outro} em até ${(S.dado && S.dado.janela_troca_s) || 5} s.` };
     if (e.troca_estado === 'nao_aplicavel') return { curto: null, longo: 'Troca não se aplica: morte por aliado, mundo ou suicídio.' };

@@ -33,6 +33,8 @@ CASOS = [
     ('vingada sem par', [(4, 18.0, 'Rival 1', 'Você'), (4, 20.0, 'Rival 1', 'Aliado 3'), (4, 21.0, 'Aliado 2', 'Rival 1')], 'vingada_sem_par',
      'assassino abatido; troca contada em outra morte', ['deu à morte mais recente', 'não conta como trocada'], True),
     ('não trocada', [M, (4, 25.5, 'Aliado 2', 'Rival 1')], 'nao_houve', None, ['Não trocada: ninguém do seu time abateu Rival 1 em até 5 s'], True),
+    ('mesmo instante, troca listada antes da morte', [(4, 20.0, 'Aliado 2', 'Rival 1'), M], 'nao_houve', 'não trocada pela regra; ordem não comprovada',
+     ['no mesmo tempo registrado da sua morte, numa linha anterior', 'a regra não conta essa troca'], True),
     ('não aplicável', [(4, 20.0, 'Aliado 2', 'Você')], 'nao_aplicavel', None, ['não se aplica'], False),
 ]
 DESCONHECIDA = ('desconhecida', [M, (4, 21.0, 'Aliado 3', 'Rival 1')], 'incerto', 'troca desconhecida', ['fica fora da base'], False)
@@ -101,7 +103,7 @@ def main():
                             falhas.append(f'{nome}: título sem {tr!r}: {v["title"]!r}')
                     if v['caso'] is not em_caso:
                         falhas.append(f'{nome}: "Morte sem troca" inclui R4 = {v["caso"]}, esperado {em_caso}')
-                    if troca != 'nao_houve' and 'Não trocada' in v['title']:
+                    if (troca != 'nao_houve' or curto) and 'Não trocada:' in v['title']:
                         falhas.append(f'{nome}: aparece como não trocada')
                     if 'apoio de colega' in v['title'] and 'não apoio de colega' not in v['title']:
                         falhas.append(f'{nome}: abate póstumo descrito como apoio')
