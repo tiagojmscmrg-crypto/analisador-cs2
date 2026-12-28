@@ -127,6 +127,21 @@ corrige_troca(kv, pl)
 ok((kv[0]['troca_verificavel'], kv[1]['troca_motivos']) == ('indeterminado', ['vítima ausente']) and kv[0]['trocado'] is False,
    'abate com vítima ausente na janela: morte do assassino possível → indeterminado', (kv[0]['troca_verificavel'], kv[1]['troca_motivos']))
 
+# CR 3.1: tempo NaN não desordena o round; gramática numérica única (texto 'inf'/'nan'/'1_0' e booleano não são tempo)
+kn = [dict(partida=1, r=9, t=4.0, a='B1', v='A3', valida=True), dict(partida=1, r=9, t=float('nan'), a='B2', v='A2', valida=True),
+      dict(partida=1, r=9, t=3.0, a='B1', v='A1', valida=True), dict(partida=1, r=9, t=6.0, a='A2', v='B1', valida=True)]
+corrige_troca(kn, pl)
+ok([x['id_evento'] for x in kn] == ['1:9:2', '1:9:0', '1:9:1', '1:9:3'] and kn[1]['troca_motivos'] == ['tempo inválido'],
+   'NaN vale 0 na ordem (como tempo ausente) e não desordena o round', [x['id_evento'] for x in kn])
+from app.correcoes import rodada, tempo  # noqa: E402
+ok([tempo(dict(t=v)) for v in (1.5, '2.5', 'inf', 'nan', '1_0', True, float('inf'), None, '')] == [1.5, 2.5, None, None, None, None, None, None, None]
+   and [rodada(dict(r=v)) for v in (3, 3.0, '3', '3.5', True, None)] == [3, 3, 3, None, None, None], 'gramática de tempo e round')
+kb = [dict(partida=1, r=10, t=True, a='B1', v='A1', valida=True), dict(partida=1, r=10, t=2.0, a='A2', v='B1', valida=True),
+      dict(partida=1, r='x', t=1.0, a='B1', v='A3', valida=True)]
+corrige_troca(kb, pl)
+ok(kb[0]['troca_verificavel'] == 'indeterminado' and kb[0]['troca_motivos'] == ['tempo inválido'] and kb[2]['troca_verificavel'] == 'invalida'
+   and kb[2]['id_evento'] is None, 'tempo booleano: inválido; round ilegível: fora de qualquer round', (kb[0]['troca_verificavel'], kb[2]['troca_verificavel']))
+
 # 11. oráculo por força bruta: o estado verificável é o estatístico quando ele é o mesmo em todas as ordens dos empates
 def oraculo(ms):
     tx = [trocas._exato(m['t']) for m in ms]

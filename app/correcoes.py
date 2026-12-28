@@ -12,8 +12,44 @@ rounds_deb.compra_meu / compra_adv e economia.tipo: reclassificados pela regra �
 (app/estat/economia.py) sobre o equipamento e o caixa observados no fim do tempo de compra (eco_jog). O valor gravado fica em
 compra_meu_gravada / compra_adv_gravada / tipo_gravado.
 """
+import math
+import re
+
 from .estat import economia as eco_e
 from .estat import ids, trocas
+
+# Mesma gramática numérica da Central (synq._num) e do Replay (rpNum): números e textos decimais simples; booleanos,
+# texto vazio, hexadecimal, '1_0', 'nan' e 'inf' em texto não são números. Assim a regra de troca, o kills_all servido
+# e a Central leem o mesmo tempo e o mesmo round de cada linha (mesma ordem, mesmo id_evento).
+_RE_NUM = re.compile(r'^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$')
+
+
+def numero(v):
+    if v is None or isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, str) and _RE_NUM.match(v):
+        return float(v)
+    return None
+
+
+def tempo(x):
+    """Tempo da linha (s), ou None se não for um número finito pela gramática acima."""
+    n = numero(x.get('t'))
+    return n if n is not None and math.isfinite(n) else None
+
+
+def rodada(x):
+    """Round da linha (inteiro exato), ou None."""
+    n = numero(x.get('r'))
+    return int(n) if n is not None and math.isfinite(n) and n.is_integer() else None
+
+
+def _chave_t(x):
+    # tempo inválido segue valendo 0 na ordem e no pareamento (como na P1), sem desordenar o round (NaN)
+    t = tempo(x)
+    return 0.0 if t is None else t
 
 
 def _rel(r):
@@ -32,9 +68,12 @@ def _finito(v):
 
 
 def _por_round(kills, k=0):
+    """{(partida, round): linhas}; linha sem round legível fica fora (não pertence a round nenhum)."""
     por_round = {}
     for x in kills:
-        por_round.setdefault((int(x.get('partida', k)), int(x.get('r', 0))), []).append(x)
+        r = rodada(x)
+        if r is not None:
+            por_round.setdefault((int(x.get('partida', k)), r), []).append(x)
     return por_round
 
 
@@ -43,7 +82,7 @@ def ids_evento(kills, k=0):
     regra usa (todas as linhas do round contam, inclusive inválidas e pós-round). Devolve {id(linha): 'k:r:o'}."""
     out = {}
     for (kk, r), ks in _por_round(kills, k).items():
-        for o, x in enumerate(sorted(ks, key=lambda x: float(x.get('t') or 0))):
+        for o, x in enumerate(sorted(ks, key=_chave_t)):
             out[id(x)] = f'{kk}:{r}:{o}'
     return out
 
@@ -61,10 +100,14 @@ def _mundo(x):
 def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
     els = {}
     ide = ids_evento(kills)
+    for x in kills:   # round ilegível: fora de qualquer round, sem identidade nem troca
+        if rodada(x) is None:
+            x.update(id_evento=None, vinga=None, vingada_por=None, vingada_sem_par=False, troca=False, trocado=False,
+                     troca_verificavel='invalida', troca_motivos=['round ilegível'], troca_kill_verificavel=None)
     for (k, r), ks in _por_round(kills).items():
         el = els.get(k) or els.setdefault(k, ids.elenco(placar, k))
         ms = []
-        for x in sorted(ks, key=lambda x: float(x.get('t') or 0)):
+        for x in sorted(ks, key=_chave_t):
             # identidade estável do evento: partida:round:posição no round (ordem estável por tempo, a mesma da regra)
             x['id_evento'] = ide[id(x)]
             x['vinga'] = x['vingada_por'] = None
@@ -75,9 +118,9 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
                 continue
             a, v = ids.norm(x.get('a')), ids.norm(x.get('v'))
             # tempo ausente segue valendo 0 no pareamento (como na P1), mas fica marcado: não comprova ordem de morte
-            ms.append(dict(id=x['id_evento'], t=float(x.get('t') or 0), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
+            ms.append(dict(id=x['id_evento'], t=_chave_t(x), a=(el['sid'].get(a) or 'nome:' + a) if a else '', v=(el['sid'].get(v) or 'nome:' + v) if v else '',
                            ta=el['time'].get(a), tv=el['time'].get(v), ambigua=a in el['ambiguos'] or v in el['ambiguos'],
-                           tempo_invalido=not _finito(x.get('t')), mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
+                           tempo_invalido=tempo(x) is None, mundo=_mundo(x), tick=x.get('tick'), seq=x.get('seq'), _x=x))
         vistos = set()
         cl = trocas.classifica(ms, janela)
         for m, c in zip(cl, trocas.verificavel(cl, janela)):

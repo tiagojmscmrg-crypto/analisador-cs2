@@ -92,6 +92,21 @@ class Identidade(unittest.TestCase):
         self.assertEqual({x['partida'] for x in sv}, {1, 2})   # antes: tudo na partida 0, rounds de jogos diferentes juntos
         self.assertGreater(compara(self, pasta, ix, F.EU, (1, 2)), 3)
 
+    def test_tempos_invalidos_mesma_leitura_no_servidor_e_na_central(self):
+        # CR 3.1: texto 'inf'/'nan'/'1_0', booleano e NaN são tempo inválido nos dois lados (antes o servidor lia
+        # True como 1,0 e '1_0' como 10,0 e a Central não: ordens e id_evento diferentes)
+        for sem_partida in (False, True):
+            with self.subTest(sem_partida=sem_partida):
+                pasta, ix = self.monta(sem_partida)
+                p = os.path.join(pasta, 'rp', 'deb_1.json')
+                d = json.load(open(p, encoding='utf8'))
+                K = d['kills_all']
+                for t, a, v in (('inf', 'Rival 2', 'Aliado 3'), (True, 'Aliado 2', 'Rival 2'), ('1_0', 'Rival 1', 'Aliado 4'), (float('nan'), 'Aliado 3', 'Rival 3')):
+                    K['v'].append([1 if c == 'partida' else dict(r=4, t=t, a=a, v=v, valida=True).get(c) for c in K['c']])
+                K['v'].append([1 if c == 'partida' else dict(r=4, t=12.0, a='Rival 1', v='Você', valida=True).get(c) for c in K['c']])
+                json.dump(d, open(p, 'w', encoding='utf8'))
+                self.assertGreater(compara(self, pasta, ix, F.EU, (1, 2)), 3)
+
     @unittest.skipUnless(os.environ.get('CS2_DADOS_REAIS'), 'defina CS2_DADOS_REAIS com uma CÓPIA dos dados')
     def test_dados_reais(self):
         pasta = os.environ['CS2_DADOS_REAIS']

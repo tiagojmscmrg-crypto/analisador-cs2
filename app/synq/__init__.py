@@ -35,7 +35,7 @@ import os
 import re
 from math import isclose
 
-from ..correcoes import corrige_troca
+from ..correcoes import corrige_troca, rodada, tempo
 from ..estat.trocas import JANELA_ESTATISTICA
 
 ORIGEM = dict(
@@ -293,7 +293,8 @@ def rounds_do_jogador(T, js, sid, partida=None):
     canon = _canonico(T, partida)
     por_id = {x['id_evento']: x for x in canon}
     # linhas com round ou tempo ilegível ficam fora (não derrubam a Central); valida = False = fora do tempo de round
-    ks = [k for k in canon if _bool(k.get('valida')) is not False and _num(k.get('t')) is not None]
+    # tempo e round pela mesma leitura do contrato (correcoes.tempo/rodada): mesma ordem e mesmo id_evento do servidor
+    ks = [k for k in canon if k.get('id_evento') and _bool(k.get('valida')) is not False and tempo(k) is not None]
     out = []
     for rd in sorted((x for x in rds if _int(x.get('r')) is not None), key=lambda x: _int(x['r'])):
         r = _int(rd['r'])
@@ -313,11 +314,11 @@ def rounds_do_jogador(T, js, sid, partida=None):
         if cob:
             out.append(dict(base, abates=None, abates_incertos=None, morreu=None, eventos=[]))
             continue
-        kr = sorted((k for k in ks if _int(k['r']) == r), key=lambda k: _num(k['t']))
+        kr = sorted((k for k in ks if rodada(k) == r), key=tempo)
         eventos, abates, incertos, morte = [], 0, 0, None
         primeira = kr[0] if kr else None
         for k in kr:
-            t = float(_num(k['t']))
+            t = tempo(k)
             a_, v_ = k.get('a') or '', k.get('v') or ''
             if a_ == nome and v_ != nome:
                 eq_v = eqn.get(v_)
@@ -355,12 +356,11 @@ def _canonico(T, k=None):
     k0 = k if k is not None else 0
     ks = []
     for x in rows:
-        r = _int(x.get('r'))
+        r = rodada(x)
         if r is None:
             continue
-        n = _num(x.get('t'))
         p = x.get('partida')
-        ks.append(dict(x, partida=k0 if p in (None, '') else p, r=r, t=n if n is not None else None))
+        ks.append(dict(x, partida=k0 if p in (None, '') else p))   # round e tempo crus: o contrato os lê
     pl = [dict(p, partida=k0 if p.get('partida') in (None, '') else p.get('partida')) for p in _tab(T.get('placar'))]
     corrige_troca(ks, pl, JANELA_ESTATISTICA)
     return ks
@@ -368,7 +368,7 @@ def _canonico(T, k=None):
 
 # contrato (troca_verificavel) → estado da morte na Central
 ESTADO_CENTRAL = {'trocada': 'houve', 'vingada_sem_par': 'vingada_sem_par', 'nao_trocada': 'nao_houve', 'indeterminado': 'incerto',
-                  'nao_aplicavel': 'nao_aplicavel', 'fora_do_round': 'nao_aplicavel', 'duplicada': 'incerto'}
+                  'nao_aplicavel': 'nao_aplicavel', 'fora_do_round': 'nao_aplicavel', 'duplicada': 'incerto', 'invalida': 'incerto'}
 
 
 def _estatistica(x):
