@@ -110,6 +110,13 @@ ok(ks[6]['troca_verificavel'] == 'indeterminado' and ks[6]['troca_motivos'] == [
 ok((ks[8]['troca_verificavel'], ks[8]['troca_motivos'], ks[9]['troca_verificavel']) == ('indeterminado', ['matador ausente'], 'nao_aplicavel'),
    'kills_all: worldent sem matador = desconhecido; arma world = mundo', (ks[8]['troca_verificavel'], ks[9]['troca_verificavel']))
 
+# CR 3.1: cadeia — a trade kill que também é trade death aponta a morte vingada pela relação `vinga`
+kc = [dict(partida=1, r=7, t=10.0, a='B1', v='A1', valida=True), dict(partida=1, r=7, t=11.0, a='A2', v='B1', valida=True),
+      dict(partida=1, r=7, t=12.0, a='B2', v='A2', valida=True), dict(partida=1, r=7, t=13.0, a='A3', v='B2', valida=True)]
+corrige_troca(kc, pl)
+ok([x['troca_verificavel'] for x in kc] == ['trocada', 'trocada', 'trocada', 'nao_trocada'] and
+   [x['troca_kill_verificavel'] for x in kc] == [None, 'comprovada', 'comprovada', 'comprovada'],
+   'cadeia: trade kill comprovada pela morte que ela vinga', [(x['troca_verificavel'], x['troca_kill_verificavel']) for x in kc])
 
 # 11. oráculo por força bruta: o estado verificável é o estatístico quando ele é o mesmo em todas as ordens dos empates
 def oraculo(ms):

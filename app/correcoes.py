@@ -85,7 +85,8 @@ def corrige_troca(kills, placar, janela=trocas.JANELA_PADRAO):
             m['_x']['troca_verificavel'], m['_x']['troca_motivos'] = c['estado'], c['motivos']
         for m in cl:
             if m['trade_kill']:   # a troca (abate) só é fato comprovado se a morte vingada for trocada comprovadamente
-                m['_x']['troca_kill_verificavel'] = 'comprovada' if cl[m['par']]['_x']['troca_verificavel'] == 'trocada' else 'indeterminada'
+                # a morte vingada vem da relação `vinga` (numa cadeia, `par` guarda a relação de trade death)
+                m['_x']['troca_kill_verificavel'] = 'comprovada' if cl[m['vinga']['indice']]['_x']['troca_verificavel'] == 'trocada' else 'indeterminada'
         for m in cl:
             m['_x']['troca'], m['_x']['trocado'] = bool(m['trade_kill']), bool(m['trade_death'])
             m['_x']['vinga'] = _rel(m['vinga'])
