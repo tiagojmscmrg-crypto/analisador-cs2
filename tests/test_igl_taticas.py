@@ -93,6 +93,54 @@ class IGL(Base):
         self.assertEqual(M['A3']['trocado'], True)                       # o histórico continua
         self.assertEqual(analise.taticas(m['rounds'])['metricas'][0]['den'], 0)
 
+    def test_contrato_le_as_tabelas_cruas_como_o_servidor(self):
+        # revisão interna: uma linha de outra partida (ou que não é registro) deixa a cobertura parcial no servidor e na
+        # Central; o IGL tem de ver o mesmo estado (desconhecida), nunca 'sem troca'
+        self.monta([dict(t=10.0, a='B', v='A1'), dict(t=11.0, a='A2', v='B'), dict(t=30.0, a='R2', v='A3')], {})
+        import json
+        f = os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json')
+        T = json.load(open(f, encoding='utf8'))
+        T['kills_all'].append(dict(partida=2, r=1, t=5.0, a='X', v='Y', valida=True))
+        json.dump(T, open(f, 'w', encoding='utf8'))
+        rounds._CACHE.clear()
+        from app import servidor, synq
+        servidor._CACHE_DEB.clear()
+        M = self.mortes(rounds.partida(1, None, os.path.join(self.tmp.name, 'AnalisadorCS2')))
+        srv = {x['v']: x['troca_fato']['estado'] for x in servidor._dados('kills_all')}
+        can = {x['v']: x['troca_fato']['estado'] for x in synq._canonico(T, 1)}
+        self.assertEqual({v: M[v]['troca_estado'] for v in ('A1', 'A3')}, {v: can[v] for v in ('A1', 'A3')})
+        self.assertEqual({v: M[v]['troca_estado'] for v in ('A1', 'A3')}, {v: srv[v] for v in ('A1', 'A3')})
+        self.assertNotEqual(M['A3']['troca_estado'], 'nao_houve')
+
+    def test_autoria_incerta_fora_da_base_do_apoio_e_do_trader(self):
+        # revisão interna: R2 elimina A2 e A2 elimina B no mesmo tick — não dá para afirmar se A2 estava vivo
+        K = [dict(t=10.0, tick=100, a='B', v='A1'), dict(t=11.0, tick=110, a='R2', v='A2'), dict(t=11.0, tick=110, a='A2', v='B')]
+        M = self.mortes(self.modelo(K))
+        a1, b = M['A1'], M['B']
+        self.assertEqual((a1['troca_estado'], a1['troca_autoria']), ('houve', 'incerta'))
+        self.assertFalse(rounds.apoio_conhecido(a1))                      # fora da base do apoio
+        self.assertFalse(rounds.trade_kill_em_jogo(b))                    # não afirma a ação de trocar
+        self.assertFalse(rounds.trade_kill_conhecida(b))                  # e fica fora da base do Trader
+        T = analise.taticas(self.modelo(K)['rounds'])
+        q = {x['chave']: x for x in T['metricas']}
+        self.assertEqual((q['tat_apoio']['num'], q['tat_apoio']['den']), (0, 1))   # só a morte de A2 (sem troca)
+        self.assertEqual((q['tat_trocadas']['num'], q['tat_trocadas']['den']), (1, 2))
+
+    def test_funcoes_com_deb_malformado(self):
+        from app.igl import funcoes
+        import json
+        self.monta(DIVERGENTE, {})
+        f = os.path.join(self.tmp.name, 'AnalisadorCS2', 'rp', 'deb_1.json')
+        T = json.load(open(f, encoding='utf8'))
+        T['tabelas'] = None
+        json.dump(T, open(f, 'w', encoding='utf8'))
+        rounds._CACHE.clear()
+        out = funcoes.analisa([dict(partida=1, mapa='Mirage')], os.path.join(self.tmp.name, 'AnalisadorCS2'))
+        self.assertTrue(isinstance(out, list))
+        self.assertEqual(rounds.tabelas(dict(placar=[1], tabelas=dict(placar=[2])))['placar'], [1])   # o topo, como o servidor
+        self.assertEqual(rounds.tabelas(dict(tabelas=dict(placar=[2])))['placar'], [2])               # formato antigo
+        self.assertEqual(rounds.tabelas('x'), {})
+
     def test_textos_no_vocabulario_unico(self):
         import re
         t = open(os.path.join(RAIZ, 'app', 'igl', 'analise.py'), encoding='utf-8').read()
