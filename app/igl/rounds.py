@@ -62,7 +62,7 @@ def partida(k, deb, pasta, p=None, cfg=None):
     """Rounds da partida `k` no modelo do IGL. `deb` é o conteúdo de deb_<k>.json (ou None para ler); `p` a linha da partida."""
     cfg = cfg or cfg_m.PADRAO
     k = int(k)
-    chave = (VERSAO, k, _mt(os.path.join(pasta, 'rp', f'deb_{k}.json')), _mt(os.path.join(pasta, 'rp', f'rp_{k}.json')), cfg_m.chave_modelo(cfg))
+    chave = (VERSAO, k, _mt(os.path.join(pasta, 'rp', f'deb_{k}.json')), _mt(os.path.join(pasta, 'rp', f'rp_{k}.json')), cfg_m.chave_modelo(cfg), MODELO_TROCAS)
     c = _CACHE.get(k)
     if c and c[0] == chave and chave[2] is not None:
         return c[1]
@@ -92,6 +92,62 @@ def mortes_round(ks, el, janela, ide=None):
     return trocas.classifica(ms, janela)
 
 
+MODELO_TROCAS = 2   # 2: cada morte leva também a leitura tática da camada verificável (P2 etapa 7)
+SEM_CONTRATO = 'eliminação sem o contrato de trocas'
+
+
+def verificavel(x):
+    """Leitura tática da linha canônica `x` (synq._canonico: o mesmo contrato do servidor, com a cobertura do round):
+    a morte (`troca_*`, de fato_troca.fato) e o abate (`vinga_*`, de fato_troca.fato_abate). Sem a linha, tudo fica
+    desconhecido — nunca vira falta de troca."""
+    f, a = (x or {}).get('troca_fato') or {}, (x or {}).get('vinga_fato') or {}
+    tr = f.get('troca') if f.get('estado') == 'houve' else None
+    return dict(troca_estado=f.get('estado') or 'incerto', troca_autoria=(tr or {}).get('autoria'),
+                troca_por=(tr or {}).get('por'), troca_t=(tr or {}).get('t'), troca_dt=(tr or {}).get('dt'),
+                troca_motivos=list(f.get('motivos') or ([] if x else [SEM_CONTRATO])),
+                vinga_estado=a.get('estado') or 'incerto', vinga_identificada=bool(a.get('identificada')),
+                vinga_autoria=a.get('autoria'), vinga_vitima=a.get('vitima'), vinga_dt=a.get('dt'),
+                vinga_motivos=list(a.get('motivos') or ([] if x else [SEM_CONTRATO])))
+
+
+POSTUMAS = ('auto_vinganca_postuma', 'colega_ja_morto')
+
+
+def trade_kill(m):
+    """O abate m é trade kill comprovada pela fonte (camada verificável)?"""
+    return m.get('vinga_estado') == 'houve'
+
+
+def trade_kill_em_jogo(m):
+    """Trade kill comprovada feita por quem estava em jogo: as póstumas (granada ou fogo depois de morrer) contam no
+    placar, mas não descrevem a ação tática de trocar o colega."""
+    return trade_kill(m) and m.get('vinga_autoria') not in POSTUMAS
+
+
+def sem_troca(m):
+    """A falta de troca da morte m é comprovada (sem troca). Desconhecida, vingada sem par e não se aplica: nunca."""
+    return m.get('troca_estado') == 'nao_houve'
+
+
+def apoio(m):
+    """A morte m foi trocada por colega vivo (o único apoio tático)."""
+    return m.get('troca_estado') == 'houve' and m.get('troca_autoria') == 'colega_vivo'
+
+
+def conhecida(m, lado='troca'):
+    return m.get(lado + '_estado') in ('houve', 'nao_houve')
+
+
+def _canonicas(deb, k, avisos):
+    """{id_evento: linha canônica} da partida (o mesmo contrato e a mesma cobertura do servidor e da Central)."""
+    from ..synq import _canonico
+    try:
+        return {x['id_evento']: x for x in _canonico(deb, k) if isinstance(x, dict) and x.get('id_evento')}
+    except Exception as e:  # sem o contrato, a leitura tática fica desconhecida (os indicadores históricos continuam)
+        avisos.append(f'sem o contrato de trocas ({type(e).__name__}): a leitura tática das trocas fica desconhecida')
+        return {}
+
+
 def _monta(k, deb, pasta, p, cfg):
     el = ids.elenco(deb.get('placar', []), k)
     avisos = list(el['avisos'])
@@ -113,6 +169,7 @@ def _monta(k, deb, pasta, p, cfg):
     if fora:
         avisos.append(f'{len(fora)} round(s) com outro número de jogadores (saída, entrada ou reconexão): começam pela presença observada no replay')
     ide = ids_evento([x for x in deb.get('kills_all', []) if int(x.get('partida', k)) == k], k)
+    can = _canonicas(deb, k, avisos)
     rounds = []
     for rd in rds:
         r = int(rd['r'])
@@ -128,7 +185,9 @@ def _monta(k, deb, pasta, p, cfg):
                        matador_sid=m['a'], time_matador=m['ta'], tipo=m['tipo'], troca=m['trade_kill'], trocado=m['trade_death'],
                        dt_troca=m['dt'], vingada_sem_par=m['vingada_sem_par'], arma=m.get('arma', ''),
                        # relações independentes (P2): dt_troca acima fica só por compatibilidade
-                       id_evento=m.get('id'), vinga=_rel(m['vinga']), vingada_por=_rel(m['vingada_por'])) for m in usadas]
+                       id_evento=m.get('id'), vinga=_rel(m['vinga']), vingada_por=_rel(m['vingada_por']),
+                       # leitura TÁTICA (camada verificável, P2 etapa 7): é a que as avaliações usam
+                       **verificavel(can.get(m.get('id')))) for m in usadas]
         prim = next((m for m in mortes if m['tipo'] == 'inimigo'), None)
         vivos_plant = None
         if plant_t is not None:
