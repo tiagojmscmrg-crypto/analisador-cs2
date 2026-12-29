@@ -78,6 +78,6 @@ def start(func=None, w=None, gui=None, **kw):
     global guilib
     guilib = types.ModuleType('webview.platforms.winforms')
     guilib.renderer = 'mshtml' if MODO == 'mshtml' else 'edgechromium'
-    th = threading.Thread(target=func, args=(w,), daemon=True)
+    th = threading.Thread(target=func, args=(w,), daemon=False)   # como o pywebview: sem daemon
     th.start()
     w.fechada.wait()   # como o pywebview: start() só volta quando a janela fecha

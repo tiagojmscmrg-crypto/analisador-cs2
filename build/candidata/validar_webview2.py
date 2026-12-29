@@ -237,5 +237,13 @@ def main(argv=None, webview=None, espera_executor=ESPERA_EXECUTOR, tempos=None):
         return falha(f'{type(e).__name__}: {e}')
 
 
+def sai(rc):
+    """Encerra o processo com o código da validação mesmo com a thread dos passos presa num evaluate_js (o pywebview
+    cria essa thread sem daemon: um sys.exit esperaria por ela para sempre). O relatório já está gravado."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(rc)
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    sai(main())

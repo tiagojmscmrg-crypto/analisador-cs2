@@ -88,13 +88,28 @@ class FechamentoAntecipado(Base):
 
 
 class ExecutorPreso(Base):
+    """A thread dos passos fica presa num evaluate_js (sem daemon, como no pywebview): o processo tem de terminar com
+    o relatório gravado e saída não zero. Roda num subprocesso com limite de tempo: um travamento faz o teste falhar."""
     MODO = 'trava'
 
     def test_trava(self):
-        rc, d = self.roda()
-        self.assertEqual((rc, d['ok']), (1, False))
+        import subprocess
+        piloto = (f"import importlib.util, sys\n"
+                  f"e = importlib.util.spec_from_file_location('v', {os.path.join(self.dir, 'validar_webview2.py')!r}); v = importlib.util.module_from_spec(e); e.loader.exec_module(v)\n"
+                  f"f = importlib.util.spec_from_file_location('falso', {os.path.join(AQUI, 'webview_falso', 'webview.py')!r}); w = importlib.util.module_from_spec(f); f.loader.exec_module(w)\n"
+                  f"w.MODO = 'trava'\n"
+                  f"v.sai(v.main(webview=w, espera_executor=2, tempos=dict(espera_inicial=0, pausa_abre=0, pausa=0)))\n")
+        antes = self.v.manifesto(self.orig)
+        try:
+            p = subprocess.run([sys.executable, '-c', piloto], env=dict(os.environ, LOCALAPPDATA=self.lad), capture_output=True, text=True, timeout=90)
+        except subprocess.TimeoutExpired:
+            self.fail('o processo da validação ficou preso com a thread dos passos travada')
+        self.assertEqual(p.returncode, 1, p.stderr[-500:])
+        d = json.load(open(os.path.join(self.dir, 'resultado_webview2.json'), encoding='utf-8'))
+        self.assertFalse(d['ok'])
         self.assertFalse(d['executor']['terminou'])
         self.assertIn('executor_sem_resposta', d)
+        self.assertEqual(self.v.manifesto(self.orig), antes)
 
 
 class SequenciaIncompleta(Base):
