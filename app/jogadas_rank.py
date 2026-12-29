@@ -68,9 +68,9 @@ def _le(k, pasta):
     """Rounds de um replay (sua partida ou demo profissional), com caminhos a cada 1 s, kills, granadas e bomba."""
     from .motor.pacote import ler_json
     f = arq_rp(k, pasta)
-    try:
-        mt = os.path.getmtime(f)
-    except OSError:
+    from .estat.ids import assinatura
+    mt = assinatura(f)   # origem, data em ns, tamanho e índice: muda com o arquivo substituído
+    if mt is None:
         return None
     if _CACHE.get(k, (None,))[0] == mt:
         return _CACHE[k][1]

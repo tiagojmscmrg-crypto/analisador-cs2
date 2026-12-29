@@ -29,10 +29,10 @@ def _f(v):
 
 
 def carrega(pasta, k):
+    from ..estat.ids import assinatura
     f = os.path.join(pasta, 'rp', f'rp_{k}.json')
-    try:
-        mt = os.path.getmtime(f)
-    except OSError:
+    mt = assinatura(f)   # origem, data em ns, tamanho e índice: muda com o arquivo substituído
+    if mt is None:
         return None
     c = _C.get(int(k))
     if c and c[0] == mt:

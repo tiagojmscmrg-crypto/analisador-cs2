@@ -24,9 +24,8 @@ def _tiros(k, pasta):
     import os
     from .motor.pacote import ler_json
     f = os.path.join(pasta, 'rp', f'rp_{k}.json')
-    try:
-        mt = os.path.getmtime(f)
-    except OSError:
+    mt = _ids.assinatura(f)   # origem, data em ns, tamanho e índice: muda com o arquivo substituído
+    if mt is None:
         return {}
     if _TIROS.get(k, (None,))[0] != mt:
         j = ler_json(f)
@@ -295,9 +294,8 @@ def _rp(k, pasta):
     import os
     from .motor.pacote import ler_json
     f = os.path.join(pasta, 'rp', f'rp_{k}.json')
-    try:
-        mt = os.path.getmtime(f)
-    except OSError:
+    mt = _ids.assinatura(f)   # origem, data em ns, tamanho e índice: muda com o arquivo substituído
+    if mt is None:
         return None
     if _RP.get(k, (None,))[0] != mt:
         j = ler_json(f)
@@ -634,9 +632,8 @@ def trilhas_pro(pros, pasta):
     for d in pros:
         k = int(d['k'])
         f = arq_rp(k, pasta)
-        try:
-            mt = os.path.getmtime(f)
-        except OSError:
+        mt = _ids.assinatura(f)   # origem, data em ns, tamanho e índice
+        if mt is None:
             continue
         if _PRO.get(k, (None,))[0] != mt:
             j = ler_json(f)

@@ -52,10 +52,7 @@ def _site(radar, xy):
 
 
 def _mt(f):
-    try:
-        return os.path.getmtime(f)
-    except OSError:
-        return None
+    return ids.assinatura(f)   # a mesma identidade de cache do servidor e da Central
 
 
 def partida(k, deb, pasta, p=None, cfg=None):
@@ -63,8 +60,9 @@ def partida(k, deb, pasta, p=None, cfg=None):
     cfg = cfg or cfg_m.PADRAO
     k = int(k)
     chave = (VERSAO, k, _mt(os.path.join(pasta, 'rp', f'deb_{k}.json')), _mt(os.path.join(pasta, 'rp', f'rp_{k}.json')), cfg_m.chave_modelo(cfg), MODELO_TROCAS)
+    direto = deb is not None   # conteúdo recebido direto: nunca sai do cache do arquivo nem entra nele
     c = _CACHE.get(k)
-    if c and c[0] == chave and chave[2] is not None:
+    if not direto and c and c[0] == chave and chave[2] is not None:
         return c[1]
     if deb is None:
         deb = json.load(open(os.path.join(pasta, 'rp', f'deb_{k}.json'), encoding='utf-8'))
@@ -74,7 +72,7 @@ def partida(k, deb, pasta, p=None, cfg=None):
                    avisos=[f'partida {k}: {mot}; ficou de fora'], elenco=[], cobertura=None, ambiguos=[], bots=[], replay=False)
     else:
         out = _monta(k, deb, pasta, p or {}, cfg)
-    if chave[2] is not None:
+    if chave[2] is not None and not direto:
         _CACHE[k] = (chave, out)
     return out
 
