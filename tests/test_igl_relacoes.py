@@ -61,19 +61,19 @@ ok((tr['kills_troca']['num'], tr['kills_troca']['den']) == (5, 5) and (tr['troca
    ((tr['kills_troca']['num'], tr['kills_troca']['den']), (tr['trocadas']['num'], tr['trocadas']['den'])))
 ok([x['n'] for x in T['distribuicao']][:2] == [3, 2], 'distribuição pela relação vinga: 0, 1,0 e 1,0 s (até 1 s); 1,2 e 2,0 s (1–2 s)', T['distribuicao'])
 ev = {e['r']: e for e in tr['kills_troca']['evidencias']}
-ok(ev[1]['t'] == 10.0 and ev[1]['t2'] == 11.0 and 'vingou m1' in ev[1]['texto'] and '(1.0 s)' in ev[1]['texto'],
+ok(ev[1]['t'] == 10.0 and ev[1]['t2'] == 11.0 and 'matador de m1, 1,0 s depois' in ev[1]['texto'],
    'evidência da cadeia: 1º evento = morte vingada (10 s), 2º = a troca (11 s)', ev[1])
-ok(ev[2]['t'] == 10.0 and ev[2]['t2'] == 11.2 and 'próprio matador' in ev[2]['texto'] and 'não é apoio de colega' in ev[2]['texto'],
+ok(ev[2]['t'] == 10.0 and ev[2]['t2'] == 11.2 and 'próprio matador' in ev[2]['texto'] and 'não foi apoio de colega' in ev[2]['texto'],
    'evidência póstuma: autoria própria, sem apoio de colega', ev[2])
 
 r3 = next(x for x in m['rounds'][2]['mortes'] if x['matador'] == 'm5')
 ok(r3['troca'] and r3['vinga']['postumo'] is None and r3['vinga']['apoio_colega'] is None and r3['vinga']['postumo_incerto'] == ['ordem não comprovada'],
    'autoria incerta no mesmo tempo sem tick: troca estatística, apoio de colega não afirmado', r3['vinga'])
-ok('não dá para afirmar se ele já estava morto: ordem não comprovada' in ev[3]['texto'], 'evidência registra a incerteza da autoria', ev[3])
+ok('não dá para afirmar se m5 ainda estava vivo (ordem não comprovada)' in ev[3]['texto'], 'evidência registra a incerteza da autoria', ev[3])
 
 r4 = next(x for x in m['rounds'][3]['mortes'] if x['matador'] == 'm4')
 ok(r4['vinga']['autor_relacao'] == 'propria_vitima' and r4['vinga']['postumo'] is None and 'depois de morto' not in ev[4]['texto']
-   and 'não dá para afirmar quem morreu antes: ordem não comprovada' in ev[4]['texto'], 'auto-vingança no mesmo tempo sem tick: evidência não afirma "depois de morto"', ev[4])
+   and 'depois de morrer' not in ev[4]['texto'] and 'não dá para afirmar quem morreu antes (ordem não comprovada)' in ev[4]['texto'], 'auto-vingança no mesmo tempo sem tick: evidência não afirma "depois de morto"', ev[4])
 r5 = next(x for x in m['rounds'][4]['mortes'] if x['matador'] == 'm2')
 ok(r5['troca'] and r5['vinga']['postumo'] is None and r5['vinga']['postumo_incerto'] == ['tempo inválido'] and 'já morto' not in ev[5]['texto'],
    'IGL: morte anterior com tempo ausente não comprova "já morto"', (r5['vinga'], ev[5]))

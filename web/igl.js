@@ -205,7 +205,7 @@
       pr.append(c);
     });
     col2.append(pf, pr,
-      bloco('Pós-plant, economia e trades', g(['posplant', 'retake', 'pistol', 'antieco', 'trocadas'])));
+      bloco('Pós-plant, economia e trades', g(['posplant', 'retake', 'pistol', 'antieco', 'tat_trocadas', 'tat_apoio'])));
     const ind = el('details', 'igl-bl igl-ind'); ind.append(el('summary', null, `Ainda indisponível (${V.indisponiveis.length})`));
     const ti = el('div', 'igl-tab'); V.indisponiveis.forEach((m) => ti.append(linhaMetrica(m))); ind.append(ti); col2.append(ind);
     if (V.avisos && V.avisos.length) { const a = el('section', 'igl-bl igl-aviso'); a.append(el('h3', null, 'Avisos sobre os dados')); V.avisos.forEach((t) => a.append(el('p', 'igl-nota', t))); col2.append(a); }
@@ -410,11 +410,23 @@
   function telaTrades() {
     const T = D.trades; const w = el('div', 'igl-pp');
     const a = el('div', 'igl-col'), b = el('div', 'igl-col');
-    a.append(bloco('Trades', T.metricas, `Janela estatística: ${String(T.janela).replace('.', ',')} s, fixa e a mesma em todas as telas. A janela das Configurações do IGL só muda o estudo de sensibilidade abaixo. Trade kill e trade death são contados separadamente: cada troca liga exatamente uma eliminação a uma morte.`));
+    const TT = T.taticas || { metricas: [], categorias: [] };
+    a.append(bloco('Trocas: leitura tática (o que a fonte comprova)', TT.metricas, `O que a demo comprova, morte a morte. Só as mortes com a troca conhecida (houve ou não houve) entram na base: vingada sem par, troca desconhecida e não se aplica ficam fora, e a falta de informação no registro nunca conta contra o jogador. Apoio tático é só a troca feita por colega vivo; as trocas póstumas contam no placar, mas não são apoio.`));
+    if (TT.categorias.length) {
+      const c = el('section', 'igl-bl'); c.append(el('h3', null, `Mortes do seu time por categoria (${TT.mortes})`));
+      const tb = miniTabela(['Categoria', 'Mortes', ''], TT.categorias.map((x) => {
+        let bt = '';
+        if (x.n) { bt = el('button', 'igl-ev', 'Ver evidências'); bt.type = 'button'; bt.onclick = () => abreEvid(x.nome, x.evidencias, 'Cada caso abre no Replay 5 s antes da morte.'); }
+        return [x.nome, x.n, bt];
+      }));
+      c.append(tb, el('p', 'igl-nota', `Base das taxas táticas: ${TT.base} morte(s) com a troca conhecida. Trade kills comprovadas do seu time: ${TT.abates.comprovadas} de ${TT.abates.total} abates${TT.abates.sem_vitima_identificada ? ` (${TT.abates.sem_vitima_identificada} sem dizer qual morte de colega vingou)` : ''}${TT.abates.desconhecidas ? `; ${TT.abates.desconhecidas} desconhecida(s)` : ''}.`));
+      a.append(c);
+    }
+    a.append(bloco('Trocas: indicadores históricos (regra estatística do placar)', T.metricas, `A regra estatística do placar, pela ordem da lista de eliminações: é a mesma do Placar e das referências anteriores, e inclui as trocas póstumas. Janela estatística: ${String(T.janela).replace('.', ',')} s, fixa e a mesma em todas as telas. A janela das Configurações do IGL só muda o estudo de sensibilidade abaixo. Trade kill e trade death são contados separadamente: cada troca liga exatamente uma eliminação a uma morte.`));
     const d = el('section', 'igl-bl'); d.append(el('h3', null, 'Tempo entre a morte e a troca'));
     const mx = Math.max(1, ...T.distribuicao.map((x) => x.n)); const L = el('div', 'igl-barras');
     T.distribuicao.forEach((x) => { const r = el('div'); const bar = el('i'); bar.style.width = (100 * x.n / mx) + '%'; r.append(el('span', null, x.rotulo), el('span', 'igl-bar', null), el('b', null, String(x.n))); r.children[1].append(bar); L.append(r); });
-    d.append(L, el('p', 'igl-nota', 'Trade kills do seu time por faixa. Abra as evidências em "Trade kills" para ver as duas pontas de cada troca no Replay.'));
+    d.append(L, el('p', 'igl-nota', 'Trade kills do seu time por faixa (regra do placar). Abra as evidências em "Trade kills" para ver as duas pontas de cada troca no Replay.'));
     a.append(d);
     const i = el('section', 'igl-bl'); i.append(el('h3', null, 'Estudo de sensibilidade da janela de troca'));
     i.append(el('p', 'igl-nota', 'As mesmas mortes reclassificadas com cada janela, só para estudo: os indicadores acima usam sempre a janela estatística de 5 s (●). A linha ◀ é a configurada no IGL.'));
@@ -423,7 +435,7 @@
     const ex = el('section', 'igl-bl'); ex.append(el('h3', null, 'Fora da conta'));
     const nomes = { suicidio: 'Suicídio ou morte pelo mundo', team_kill: 'Team kill', desconhecido: 'Jogador desconhecido ou ambíguo' };
     const lin = Object.entries(T.excluidas).map(([k, n]) => [nomes[k] || k, n]);
-    lin.push(['Mortes vingadas sem par (o mesmo matador já tinha sido trocado por outra morte mais recente)', T.vingadas_sem_par]);
+    lin.push(['Mortes vingadas sem par pela regra do placar (o abate do matador foi contado para outra morte, mais recente)', T.vingadas_sem_par]);
     ex.append(miniTabela(['Caso', 'Mortes'], lin)); b.append(ex);
     w.append(a, b); return w;
   }

@@ -495,28 +495,30 @@ def trades(rounds, janela=None):
         vingado = nomes.get(v.get('evento')) or 'um colega'
         incerto = ', '.join(v.get('postumo_incerto') or ['evidência incompleta'])
         if v.get('autor_relacao') == 'propria_vitima' and v.get('postumo') is True:
-            txt = f"{m['matador']} eliminou o próprio matador, {m['vitima']}, depois de morto ({dt:.1f} s; troca estatística, não é apoio de colega)"
+            txt = (f"{m['matador']} eliminou o próprio matador, {m['vitima']}, {_s(dt)} depois de morrer: troca póstuma da própria vítima "
+                   "(conta no placar, não foi apoio de colega)")
         elif v.get('autor_relacao') == 'propria_vitima':
-            txt = (f"{m['matador']} e o próprio matador, {m['vitima']}, se eliminaram ({dt:.1f} s; troca estatística, não é apoio de colega; "
-                   f"não dá para afirmar quem morreu antes: {incerto})")
+            txt = (f"{m['matador']} e o próprio matador, {m['vitima']}, se eliminaram ({_s(dt)}): conta no placar, não foi apoio de colega; "
+                   f"não dá para afirmar quem morreu antes ({incerto})")
         elif v.get('autor_relacao') == 'colega_ja_morto':
-            txt = f"{m['matador']}, já morto, eliminou {m['vitima']} e vingou {vingado} ({dt:.1f} s; troca estatística, não é apoio de colega)"
+            txt = (f"{m['matador']}, que já tinha morrido, eliminou {m['vitima']}, matador de {vingado}, {_s(dt)} depois: troca póstuma de colega "
+                   "(conta no placar, não foi apoio de colega vivo)")
         elif v.get('apoio_colega') is None and v:
-            txt = (f"{m['matador']} eliminou {m['vitima']} e vingou {vingado} ({dt:.1f} s; troca estatística; não dá para afirmar "
-                   f"se ele já estava morto: {incerto})")
+            txt = (f"{m['matador']} eliminou {m['vitima']}, matador de {vingado}, {_s(dt)} depois (conta no placar); não dá para afirmar "
+                   f"se {m['matador']} ainda estava vivo ({incerto})")
         else:
-            txt = f"{m['matador']} vingou {vingado} matando {m['vitima']} ({dt:.1f} s)"
+            txt = f"{m['matador']} eliminou {m['vitima']}, matador de {vingado}, {_s(dt)} depois"
         return evidencia(rd['partida'], rd['r'], (m['t'] - dt) if dt is not None else m['t'], txt, t2=m['t'] if dt is not None else None)
     adv_m = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'adv' and m['tipo'] == 'inimigo']
     out = [
         taxa('trocadas', 'Trade deaths: mortes do seu time trocadas', len(troc), len(mortes),
-             metodo=f'mortes do seu time vingadas em até {janela:g} s ÷ mortes do seu time por adversário.', limitacoes=lim,
-             evidencias=[evidencia(rd['partida'], rd['r'], m['t'], f"{m['vitima']} morreu para {m['matador']} sem troca") for rd, m in nao]),
+             metodo=f'regra estatística do placar: mortes do seu time com o matador eliminado por alguém do time em até {janela:g} s ÷ mortes do seu time por adversário.', limitacoes=lim,
+             evidencias=[evidencia(rd['partida'], rd['r'], m['t'], f"{m['vitima']} morreu para {m['matador']}; não trocada pela regra do placar") for rd, m in nao]),
         taxa('kills_troca', 'Trade kills: eliminações que foram troca', len(tk), len(kills),
-             metodo=f'eliminações do seu time que vingaram um colega em até {janela:g} s ÷ eliminações do seu time.', limitacoes=lim,
+             metodo=f'regra estatística do placar: eliminações do seu time do matador de um colega em até {janela:g} s ÷ eliminações do seu time.', limitacoes=lim,
              evidencias=[kill_ev(rd, m) for rd, m in tk]),
         taxa('adv_trocadas', 'Trade deaths do adversário', sum(1 for _, m in adv_m if m['trocado']), len(adv_m),
-             metodo=f'mortes do adversário vingadas por ele em até {janela:g} s ÷ mortes do adversário pelo seu time.', limitacoes=lim),
+             metodo=f'regra estatística do placar: mortes do adversário com o matador eliminado pelo time dele em até {janela:g} s ÷ mortes do adversário pelo seu time.', limitacoes=lim),
     ]
     # tempos das trade kills pela relação `vinga` (numa cadeia, dt_troca guarda a relação seguinte)
     dts = [(m.get('vinga') or {}).get('dt', m.get('dt_troca')) for rd, m in tk]
@@ -546,7 +548,105 @@ def trades(rounds, janela=None):
                         trade_kills=tm, kills=nk, pct_kills=round(100.0 * tm / nk, 1) if nk else None,
                         estatistica=j == janela, configurada=j == estudo_j, atual=j == estudo_j))
     return dict(metricas=out, distribuicao=trocas_e.distribuicao(dts, janela), janela=janela, janela_estudo=estudo_j, impacto=imp,
-                excluidas=dict(excl), vingadas_sem_par=sem_par)
+                excluidas=dict(excl), vingadas_sem_par=sem_par, taticas=taticas(rounds))
+
+
+def _s(dt):
+    return f'{dt:.1f} s'.replace('.', ',') if dt is not None else 'algum tempo'
+
+
+# ------------------------------------------------- leitura tática das trocas (camada verificável, P2 etapa 7)
+# As avaliações táticas (apoio, resposta, trade kill como evidência) leem só a camada verificável do contrato, com a
+# cobertura do round (rounds.verificavel → fato_troca): troca comprovada, apoio de colega VIVO, póstumas, vingada sem par,
+# sem troca e desconhecida ficam separados. Só a troca CONHECIDA (houve ou não houve) entra na base: a falta de
+# informação no registro nunca vira falta de troca nem penaliza o jogador. Os indicadores históricos acima (regra do
+# placar, ordem da lista) e o estudo de sensibilidade das janelas continuam à parte e não mudam.
+CATEGORIAS = (
+    ('apoio', 'Trocadas por colega vivo (apoio tático)'),
+    ('auto_vinganca_postuma', 'Troca póstuma da própria vítima (não foi apoio de colega)'),
+    ('colega_ja_morto', 'Troca póstuma de colega que já tinha morrido (não foi apoio de colega vivo)'),
+    ('autoria_incerta', 'Trocadas, com autoria incerta (não dá para afirmar se o autor estava vivo)'),
+    ('resposta_nao_identificada', 'Trocadas, sem identificar qual abate foi a resposta'),
+    ('vingada_sem_par', 'Vingadas sem par: houve resposta, mas o abate trocou outra morte (não é falta de apoio)'),
+    ('sem_troca', 'Sem troca: ninguém do time eliminou o matador na janela'),
+    ('desconhecida', 'Troca desconhecida: o registro não basta para afirmar (fora da base; não é erro do jogador)'),
+    ('nao_aplicavel', 'Troca não se aplica (team kill, suicídio, mundo ou fim do round)'),
+)
+
+
+def categoria(m):
+    """Categoria tática da MORTE m (modelo do IGL) pela camada verificável."""
+    e = m.get('troca_estado') or 'incerto'
+    if e == 'houve':
+        return {'colega_vivo': 'apoio', 'auto_vinganca_postuma': 'auto_vinganca_postuma', 'colega_ja_morto': 'colega_ja_morto',
+                'incerta': 'autoria_incerta'}.get(m.get('troca_autoria'), 'resposta_nao_identificada')
+    return {'vingada_sem_par': 'vingada_sem_par', 'nao_houve': 'sem_troca', 'nao_aplicavel': 'nao_aplicavel'}.get(e, 'desconhecida')
+
+
+def _ev_morte(rd, m):
+    c, mat, vit = categoria(m), m['matador'] or 'alguém', m['vitima']
+    if c in ('apoio', 'auto_vinganca_postuma', 'colega_ja_morto', 'autoria_incerta') and m.get('troca_t') is not None:
+        por = m.get('troca_por') or 'alguém do time'
+        txt = {'apoio': f'{vit} morreu para {mat}; {por}, colega vivo, eliminou {mat} {_s(m.get("troca_dt"))} depois (apoio tático)',
+               'auto_vinganca_postuma': f'{vit} morreu para {mat} e eliminou {mat} {_s(m.get("troca_dt"))} depois de morrer (troca póstuma da própria vítima; não foi apoio de colega)',
+               'colega_ja_morto': f'{vit} morreu para {mat}; {por}, que já tinha morrido, eliminou {mat} {_s(m.get("troca_dt"))} depois (troca póstuma de colega; não foi apoio de colega vivo)',
+               'autoria_incerta': f'{vit} morreu para {mat}; {por} eliminou {mat} {_s(m.get("troca_dt"))} depois, sem dar para afirmar se ainda estava vivo'}[c]
+        return evidencia(rd['partida'], rd['r'], m['t'], txt, t2=m['troca_t'])
+    mot = '; '.join(m.get('troca_motivos') or [])
+    txt = {'resposta_nao_identificada': f'{vit} morreu para {mat}; alguém do time eliminou {mat} a tempo, sem dar para dizer qual abate foi a resposta',
+           'vingada_sem_par': f'{vit} morreu para {mat}; houve resposta, mas o abate trocou outra morte (não é falta de apoio)',
+           'sem_troca': f'{vit} morreu para {mat}; ninguém do time eliminou {mat} na janela (sem troca)',
+           'desconhecida': f'{vit} morreu para {mat}; troca desconhecida' + (f' ({mot})' if mot else '') + ': falta informação no registro, não é erro do jogador',
+           'nao_aplicavel': f'{vit} morreu para {mat}; troca não se aplica' + (f' ({mot})' if mot else '')}.get(c, f'{vit} morreu para {mat}')
+    return evidencia(rd['partida'], rd['r'], m['t'], txt)
+
+
+def _ev_abate(rd, m):
+    alvo = m.get('vinga_vitima')
+    if m.get('vinga_identificada') and alvo:
+        aut = {'colega_vivo': '', 'auto_vinganca_postuma': ' (troca póstuma da própria vítima)', 'colega_ja_morto': ' (troca póstuma de colega)',
+               'incerta': ' (autoria incerta)'}.get(m.get('vinga_autoria'), '')
+        dt = m.get('vinga_dt')
+        return evidencia(rd['partida'], rd['r'], (m['t'] - dt) if dt is not None else m['t'],
+                         f"{m['matador']} eliminou {m['vitima']}, matador de {alvo}, {_s(dt)} depois{aut}", t2=m['t'] if dt is not None else None)
+    return evidencia(rd['partida'], rd['r'], m['t'], f"{m['matador']} eliminou {m['vitima']}: trade kill comprovada, mas o registro não permite dizer qual morte de colega ela vingou")
+
+
+def taticas(rounds):
+    """Leitura tática das trocas (camada verificável): taxas com a base só nas trocas conhecidas e as categorias com
+    as evidências (cada uma abre no Replay)."""
+    meu_m = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'meu']
+    adv_m = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_vitima'] == 'adv']
+    conh = lambda xs: [(rd, m) for rd, m in xs if m.get('troca_estado') in ('houve', 'nao_houve')]  # noqa: E731
+    meu_k = [(rd, m) for rd in rounds for m in rd['mortes'] if m['time_matador'] == 'meu' and m['tipo'] == 'inimigo']
+    k_conh = [(rd, m) for rd, m in meu_k if m.get('vinga_estado') in ('houve', 'nao_houve')]
+    cat = defaultdict(list)
+    for rd, m in meu_m:
+        cat[categoria(m)].append((rd, m))
+    houve = [x for x in conh(meu_m) if x[1]['troca_estado'] == 'houve']
+    base = ('Leitura tática pela fonte (camada verificável do contrato de trocas), com a cobertura do round. '
+            'Só as mortes com a troca conhecida (houve ou não houve) entram na base; vingada sem par, troca desconhecida e não se aplica ficam fora, '
+            'nunca como falta de troca.')
+    lim = [base, 'A falta de informação no registro (eliminações ausentes, ordem sem tick, equipe desconhecida) nunca conta contra o jogador.',
+           'Ausência de troca não prova que havia chance real de trocar.']
+    out = [
+        taxa('tat_trocadas', 'Mortes do seu time com troca comprovada', len(houve), len(conh(meu_m)),
+             metodo='mortes do seu time com troca comprovada pela fonte ÷ mortes do seu time com a troca conhecida.', limitacoes=lim,
+             evidencias=[_ev_morte(rd, m) for rd, m in cat['sem_troca']]),
+        taxa('tat_apoio', 'Mortes do seu time trocadas por colega vivo (apoio tático)', len(cat['apoio']), len(conh(meu_m)),
+             metodo='mortes do seu time trocadas por um colega vivo ÷ mortes do seu time com a troca conhecida. As trocas póstumas e as de autoria incerta não são apoio.',
+             limitacoes=lim, evidencias=[_ev_morte(rd, m) for rd, m in cat['apoio']]),
+        taxa('tat_kills_troca', 'Trade kills comprovadas do seu time', sum(1 for _, m in k_conh if m['vinga_estado'] == 'houve'), len(k_conh),
+             metodo='eliminações do seu time que comprovadamente trocaram a morte de um colega ÷ eliminações do seu time com esse fato conhecido.',
+             limitacoes=lim, evidencias=[_ev_abate(rd, m) for rd, m in k_conh if m['vinga_estado'] == 'houve']),
+        taxa('tat_adv_trocadas', 'Mortes do adversário com troca comprovada', sum(1 for _, m in conh(adv_m) if m['troca_estado'] == 'houve'), len(conh(adv_m)),
+             metodo='mortes do adversário com troca comprovada pela fonte ÷ mortes do adversário com a troca conhecida.', limitacoes=lim),
+    ]
+    return dict(metricas=out, mortes=len(meu_m), base=len(conh(meu_m)),
+                categorias=[dict(chave=c, nome=n, n=len(cat[c]), evidencias=[_ev_morte(rd, m) for rd, m in cat[c]]) for c, n in CATEGORIAS],
+                abates=dict(total=len(meu_k), comprovadas=sum(1 for _, m in meu_k if m.get('vinga_estado') == 'houve'),
+                            sem_vitima_identificada=sum(1 for _, m in meu_k if m.get('vinga_estado') == 'houve' and not m.get('vinga_identificada')),
+                            desconhecidas=sum(1 for _, m in meu_k if m.get('vinga_estado') not in ('houve', 'nao_houve'))))
 
 
 # ---------------------------------------------------------------- visão geral
@@ -583,7 +683,8 @@ def visao_geral(modelos, rounds):
     tem = tempo(rounds)
     pp = posplant(rounds)
     eco = economia(rounds)
-    trd = trades(rounds)['metricas']
+    T = trades(rounds)
+    trd = T['taticas']['metricas'] + T['metricas']   # leitura tática (verificável) e, à parte, os indicadores históricos
     vt = vantagens(rounds)['indicadores']
     todas = base + num + tem['metricas'] + pp['metricas'] + eco + trd + [m for m in vt if m['chave'] in ('prim_elim', 'conv_prim_elim', 'rec_prim_morte')]
     fortes, prioridades = _leitura(todas, modelos)
@@ -592,7 +693,7 @@ def visao_geral(modelos, rounds):
                 indisponiveis=[indisponivel(k, n, mt) for k, n, mt in INDISPONIVEIS], avisos=avisos)
 
 
-FACIL = {'trocadas': 'alta', 'antieco': 'alta', 'por_tempo': 'média', 'posplant': 'média', 'c5x4': 'média', 'c5x3': 'média', 'conv_vant': 'média', 'retake': 'baixa'}
+FACIL = {'tat_trocadas': 'alta', 'trocadas': 'alta', 'antieco': 'alta', 'por_tempo': 'média', 'posplant': 'média', 'c5x4': 'média', 'c5x3': 'média', 'conv_vant': 'média', 'retake': 'baixa'}
 
 
 def _leitura(metricas, modelos, minimo=None):
