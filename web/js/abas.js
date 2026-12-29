@@ -86,7 +86,9 @@ const abKast = (v, r) => window.csKast.txt(v, r);
 const abNome = { k: 'nome', t: 'Jogador', l: true, v: (r) => r.nome, f: (v, r) => (abBool(r.eu) ? `${v} (você)` : v) };
 
 // adversário só com o time registrado (a mesma regra de estat.ids.equipe): equipe desconhecida nunca vira adversário
-const abAdv = (r) => ['inimigo', 'adv', 'adversario', 'adversário'].includes(String(r.time == null ? '' : r.time).normalize('NFC').trim().toLowerCase());
+const abTime = (r) => String(r.time == null ? '' : r.time).normalize('NFC').trim().toLowerCase();
+const abAdv = (r) => ['inimigo', 'adv', 'adversario', 'adversário'].includes(abTime(r));
+const abMeu = (r) => abTime(r) === 'meu';
 dash.draw('ab-placar', (el) => {
   const d = dash.data('placar');
   if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Não foi possível carregar o placar.' : 'Carregando…'; return; }
@@ -108,9 +110,9 @@ dash.draw('ab-placar', (el) => {
     { k: 'nota', t: 'Impacto', v: (r) => r.nota, f: (v) => (+v > 0 ? '+' : '') + abNum(v, 1), melhor: 'maior', cor: (v) => (+v >= 0 ? 'good' : 'bad'), dica: 'Pontos de impacto por round, comparados com a média dos 10 jogadores (aba Nota por round)' },
   ];
   const ord = { k: 'nota', desc: true };
-  abTabela(el, 'Seu time', rows.filter((r) => r.time === 'meu'), cols, ord);
+  abTabela(el, 'Seu time', rows.filter((r) => abMeu(r)), cols, ord);
   abTabela(el, 'Time adversário', rows.filter((r) => abAdv(r)), cols, ord);
-  if (rows.some((r) => r.time !== 'meu' && !abAdv(r))) abTabela(el, 'Equipe desconhecida (a demo não registra o time)', rows.filter((r) => r.time !== 'meu' && !abAdv(r)), cols, ord);
+  if (rows.some((r) => !abMeu(r) && !abAdv(r))) abTabela(el, 'Equipe desconhecida (a demo não registra o time)', rows.filter((r) => !abMeu(r) && !abAdv(r)), cols, ord);
   el.append(abEl('p', 'note', 'Clique no nome de uma coluna para ordenar. ★ = melhor valor do time. Impacto: média de pontos por round menos a média dos 10 jogadores (0 = na média da partida).'));
 });
 
@@ -121,7 +123,7 @@ dash.draw('ab-util', (el) => {
   const rows = abJog();
   const eu = rows.find((r) => abBool(r.eu));
   if (eu) {
-    const meu = rows.filter((r) => r.time === 'meu');
+    const meu = rows.filter((r) => abMeu(r));
     const med = (k) => meu.reduce((a, r) => a + +r[k], 0) / (meu.length || 1);
     const box = abEl('div', 'ab-resumo');
     const kpi = (rot, v, ref, sufixo, menorMelhor, prefixo, casas) => {
@@ -153,9 +155,9 @@ dash.draw('ab-util', (el) => {
     { k: 'smokes', t: 'Smokes', v: (r) => r.smokes, melhor: 'maior' },
     { k: 'util_perdida', t: 'Perdidas ao morrer', v: (r) => r.util_perdida, f: (v) => '$' + v, melhor: 'menor', dica: 'Valor das granadas que estavam no bolso quando o jogador morreu' },
   ];
-  abTabela(el, 'Seu time', rows.filter((r) => r.time === 'meu'), cols, { k: 'ini_cegados', desc: true });
+  abTabela(el, 'Seu time', rows.filter((r) => abMeu(r)), cols, { k: 'ini_cegados', desc: true });
   abTabela(el, 'Time adversário', rows.filter((r) => abAdv(r)), cols, { k: 'ini_cegados', desc: true });
-  if (rows.some((r) => r.time !== 'meu' && !abAdv(r))) abTabela(el, 'Equipe desconhecida (a demo não registra o time)', rows.filter((r) => r.time !== 'meu' && !abAdv(r)), cols, { k: 'ini_cegados', desc: true });
+  if (rows.some((r) => !abMeu(r) && !abAdv(r))) abTabela(el, 'Equipe desconhecida (a demo não registra o time)', rows.filter((r) => !abMeu(r) && !abAdv(r)), cols, { k: 'ini_cegados', desc: true });
   el.append(abEl('p', 'note', 'Para ver cada granada no mapa (onde caiu, quem pegou, se foi eficaz), use a aba Mapa e escolha "Suas flashes", "Suas HEs" etc.'));
 });
 

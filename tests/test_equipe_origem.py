@@ -54,11 +54,13 @@ class Leitura(unittest.TestCase):
 
     def test_placar_mostra_a_equipe_desconhecida_a_parte(self):
         js = r"""const fs=require('fs');const s=fs.readFileSync(process.argv[1],'utf8');
-          const m=s.match(/const abAdv = [^\n]*/)[0];eval(m.replace('const ',''));
-          console.log(JSON.stringify(['inimigo','adv',' Adversário ','meu','desconhecido','',null,undefined,2].map(t=>abAdv({time:t}))));"""
+          for(const n of ['abTime','abAdv','abMeu'])eval(s.match(new RegExp('const '+n+' = [^\\n]*'))[0].replace('const ',''));
+          console.log(JSON.stringify(['inimigo','adv',' Adversário ','meu','desconhecido','',null,undefined,2].map(t=>[abAdv({time:t}),abMeu({time:t})])));"""
         o = subprocess.run(['node', '-e', js, os.path.join(RAIZ, 'web', 'js', 'abas.js')], capture_output=True, text=True, check=True).stdout
         import json
-        self.assertEqual(json.loads(o), [True, True, True, False, False, False, False, False, False])
+        self.assertEqual(json.loads(o), [[True, False], [True, False], [True, False], [False, True], [False, False], [False, False], [False, False], [False, False], [False, False]])
+        o2 = subprocess.run(['node', '-e', js.replace("' Adversário ','meu'", "' Adversário ',' Meu '"), os.path.join(RAIZ, 'web', 'js', 'abas.js')], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(o2)[3], [False, True])           # a mesma normalização de estat.ids.equipe
 
 
 if __name__ == '__main__':
