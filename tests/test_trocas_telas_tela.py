@@ -23,7 +23,7 @@ from test_academy_tela import porta_livre, sobe  # noqa: E402
 PAINEL = {**{i: (['Trocada por colega vivo: você eliminou Rival 1', f'{dt:.1f}'.replace('.', ',') + ' s depois da morte de Aliado 2', 'Foi apoio de colega.'], ['póstuma'])
              for i, dt in zip(range(1, 8), F.DTS_P1)},
           8: (['Troca póstuma da própria vítima: você mesmo eliminou Rival 1', 'Não foi apoio de colega.'], ['Trocada por colega vivo', 'Foi apoio de colega.']),
-          9: (['Troca póstuma da própria vítima: o próprio Aliado 3 eliminou Rival 2', 'Não foi apoio de colega.'], ['Trocada por colega vivo', 'Foi apoio de colega.']),
+          9: (['Troca póstuma da própria vítima: Aliado 3, a própria vítima, eliminou Rival 2', 'Não foi apoio de colega.'], ['Trocada por colega vivo', 'Foi apoio de colega.']),
           10: (['Vingada sem par: Aliado 2 eliminou Rival 1', 'este trocou outra morte', 'não é falta de apoio'], ['Sem troca', 'Trocada por']),
           11: (['Sem troca: ninguém do seu time eliminou Rival 1'], ['Trocada']),
           12: (['Troca desconhecida', 'Não é um erro seu'], ['Sem troca', 'Trocada por']),

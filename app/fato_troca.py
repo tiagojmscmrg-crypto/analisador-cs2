@@ -383,14 +383,16 @@ def corrige_momentos(momentos, kills, placar):
         if vf and vf['estado'] == 'houve' and not vf.get('identificada'):
             # troca comprovada, mas sem dizer qual morte de colega ela vingou: nem nega a troca, nem escolhe uma vítima
             tit = 'Trade de um colega'
-            tx = str(m['texto_gravado']).replace(f'Quando o {col0} morreu, você matou', 'Logo depois da morte de um colega, você matou')
+            tx = str(m['texto_gravado']).replace(f'Quando o {col0} morreu, você matou', 'Depois da morte de um colega, você matou').replace(' em seguida,', ',', 1)
             tx += ' A troca está comprovada, mas o registro não permite dizer qual morte de colega ela vingou.' + _placar_abate(vf)
             m.update(cat='troca', titulo=tit, rotulo=tit, texto=tx, troca_estado='houve', troca_autoria=None)
         elif vf and vf['estado'] == 'houve':
             v = vf['vitima'] or col0
             tit = _TITULOS_TROCA.get(vf['autoria'], _TITULOS_TROCA['incerta']).format(v=v)
             tx = str(m['texto_gravado'])
-            if col0 != v:
+            if vf['autoria'] == 'auto_vinganca_postuma':   # a morte vingada é a sua: sem você em terceira pessoa
+                tx = tx.replace(f'Quando o {col0} morreu', 'Depois da sua morte', 1)
+            elif col0 != v:
                 tx = tx.replace(f'Quando o {col0} morreu', f'Quando o {v} morreu')
             if vf['autoria'] in ('colega_ja_morto', 'auto_vinganca_postuma'):
                 tx += (' Você já tinha morrido: é troca póstuma da própria vítima, não foi apoio de colega.'

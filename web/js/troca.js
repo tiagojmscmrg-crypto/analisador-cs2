@@ -112,7 +112,7 @@
           longo: `Trocada: alguém do ${time} eliminou ${M} a tempo, mas a fonte não permite dizer qual abate foi a resposta${mot ? ` (${mot})` : ''}.${pl}` };
         const curto = tr.autoria === 'auto_vinganca_postuma' && vEu ? 'troca póstuma sua' : (CURTO[tr.autoria] || CURTO.incerta);
         if (tr.autoria === 'colega_vivo') return { curto, longo: `Trocada por colega vivo: ${por} eliminou ${M}${depois(tr.dt)} ${morte}. Foi apoio de colega.${pl}` };
-        if (tr.autoria === 'auto_vinganca_postuma') return { curto, longo: `Troca póstuma da própria vítima: ${vEu ? 'você mesmo' : temV ? 'o próprio ' + V : 'a própria vítima'} eliminou ${M}${tr.dt == null || !isFinite(+tr.dt) ? ' depois de morrer' : +tr.dt === 0 ? ' no mesmo instante da própria morte' : ' ' + n1(tr.dt) + ' s ' + (vEu ? 'após a sua morte' : 'após a própria morte')} (granada ou fogo). Não foi apoio de colega.${pl}` };
+        if (tr.autoria === 'auto_vinganca_postuma') return { curto, longo: `Troca póstuma da própria vítima: ${vEu ? 'você mesmo' : temV ? V + ', a própria vítima,' : 'a própria vítima'} eliminou ${M}${tr.dt == null || !isFinite(+tr.dt) ? ' depois de morrer' : +tr.dt === 0 ? ' no mesmo instante da própria morte' : ' ' + n1(tr.dt) + ' s ' + (vEu ? 'após a sua morte' : 'após a própria morte')} (granada ou fogo). Não foi apoio de colega.${pl}` };
         if (tr.autoria === 'colega_ja_morto') return { curto, longo: `Troca póstuma de colega: ${nome(tr.por) ? por : 'um colega'}, que já tinha morrido, eliminou ${M}${depois(tr.dt)} (granada ou fogo). Não foi apoio de colega vivo.${pl}` };
         return { curto, longo: `Trocada, com autoria incerta: ${por} eliminou ${M}${depois(tr.dt)}, mas não dá para afirmar se ${nome(tr.por) ? por : 'quem eliminou'} já tinha morrido${(tr.motivos || []).length ? ` (${tr.motivos.join('; ')})` : ''}.${pl}` };
       }
@@ -127,9 +127,9 @@
       case 'nao_aplicavel': return { curto: null, longo: `Troca não se aplica: ${mot || 'eliminação por aliado, suicídio ou pelo mundo'}.` };
       default: {
         const Q = f.resposta ? quem(f.resposta.por, 'alguém do ' + time) : '';
-        const rp = f.resposta ? ` ${Q.charAt(0).toUpperCase() + Q.slice(1)} eliminou ${M}${depois(f.resposta.dt)}, mas não dá para afirmar a qual morte a troca foi contada.` : '';
+        const rp = f.resposta ? ` ${Q.charAt(0).toUpperCase() + Q.slice(1)} eliminou ${M}${depois(f.resposta.dt)}, mas não dá para afirmar se esse abate trocou esta morte ou outra.` : '';
         return { curto: 'troca desconhecida' + (mot ? `: ${mot}` : ''),
-          longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca. ${vEu ? 'Não é um erro seu' : 'Não é um erro do jogador'}: esta morte fica fora da base das contas de troca.${rp}${pl}` };
+          longo: `Troca desconhecida${mot ? ` (${mot})` : ''}: a fonte não registra o suficiente para afirmar se houve troca. ${vEu ? 'Não é um erro seu' : 'Não é um erro do jogador'}: esta morte fica fora da base das taxas de troca da fonte.${rp}${pl}` };
       }
     }
   }
