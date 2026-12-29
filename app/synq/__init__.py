@@ -105,9 +105,24 @@ def _ler(f, extrai):
     return v
 
 
+def _deb_lido(d, k):
+    """(tabelas, motivo) de um deb_<k>.json lido: a identidade do ARQUIVO vem antes das linhas (o mesmo do servidor):
+    cabeçalho de outra partida ou ilegível → sem tabelas, com o motivo."""
+    if not isinstance(d, dict):
+        return None, 'arquivo da partida ilegível'
+    mot = _ids.identidade_arquivo(d, k)
+    return (None, mot) if mot else (_ids.tabelas_deb(d), None)
+
+
+def _deb_e_motivo(pasta, k):
+    v = _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: _deb_lido(d, k))
+    return v if v is not None else (None, None)
+
+
 def _deb(pasta, k):
-    """Tabelas do deb_<k>.json (None se ausente ou ilegível). Quem usa não altera o conteúdo (é compartilhado pelo cache)."""
-    return _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: _ids.tabelas_deb(d) if isinstance(d, dict) else None)   # a leitura do servidor
+    """Tabelas do deb_<k>.json (None se ausente, ilegível ou de outra partida). Quem usa não altera o conteúdo (é
+    compartilhado pelo cache)."""
+    return _deb_e_motivo(pasta, k)[0]
 
 
 def _finito(n):
@@ -136,8 +151,8 @@ def _info_replay(d, k):
         return nada('arquivo do Replay ilegível')
     if not isinstance(d, dict) or not isinstance(d.get('tabelas'), dict):
         return nada('arquivo do Replay sem tabelas')
-    if d.get('partida') not in (None, '') and str(_int(d.get('partida'))) != str(k):
-        return nada('arquivo do Replay de outra partida')
+    if _ids.identidade_arquivo(d, k):   # a regra única da identidade do arquivo (cabeçalho de outra partida ou ilegível)
+        return nada('arquivo do Replay de outra partida' if _ids.identidade_arquivo(d, k) == _ids.OUTRA_PARTIDA else 'arquivo do Replay com a partida ilegível')
     T = d['tabelas']
     if any(n not in T for n in TABELAS_PLAYER):
         return nada('arquivo do Replay incompleto')
@@ -304,6 +319,8 @@ def rounds_do_jogador(T, js, sid, partida=None):
     """Linhas por round na perspectiva do jogador `sid` (SteamID). Mantém a precisão original dos tempos.
     Lado, resultado e plant vêm do round e são preservados mesmo quando os eventos do jogador não podem ser atribuídos;
     nesse caso `cobertura` traz o motivo e abates/morreu ficam None (indisponível, não zero)."""
+    if partida is not None and isinstance(T, dict) and 'partida' in T and _ids.identidade_arquivo(T, partida):
+        return []   # conteúdo de outra partida (cabeçalho): nada entra nesta
     j = next((p for p in js if p['id'] == str(sid) and p['id']), None)
     if not j:
         return None
@@ -395,6 +412,8 @@ def _canonico(T, k=None):
     ilegível ficam fora: não pertencem a round nenhum. A partida de cada linha é a mesma que o servidor usa no
     kills_all servido (servidor._deb): o campo da linha e, quando falta, o número do arquivo `k` — assim `id_evento`
     é o mesmo k:r:o servido, inclusive em partidas antigas sem o campo."""
+    if k is not None and _ids.identidade_arquivo(T, k) is not None and isinstance(T, dict) and 'partida' in T:
+        return []   # conteúdo de outra partida (cabeçalho): nada entra nesta
     rows = _tab(T.get('kills_all'))
     k0 = k if k is not None else 0
     ks, parcial = [], None
@@ -696,9 +715,11 @@ def central(ix, pasta, meu_sid, k=None, sid=None, lado=None):
     except (TypeError, ValueError):
         alvo = None
     alvo = alvo or escolhivel[-1]
-    T = _deb(pasta, alvo['id'])
+    T, mot = _deb_e_motivo(pasta, alvo['id'])
     if T is None:
-        return dict(erro='Dados da partida não encontrados neste PC.', partidas=escolhivel, partida=alvo)
+        return dict(erro=('O arquivo desta partida está identificado como de outra partida e ficou de fora.' if mot == _ids.OUTRA_PARTIDA
+                          else 'O arquivo desta partida tem a identificação ilegível e ficou de fora.' if mot == _ids.CABECALHO_ILEGIVEL
+                          else 'Dados da partida não encontrados neste PC.'), partidas=escolhivel, partida=alvo)
     linha = next((d.get('linha') for d in ix['demos'].values() if int(d.get('k', -1)) == alvo['id']), {})
     js = jogadores(T, linha, meu_sid)
     validos = [p for p in js if selecionavel(p)]
