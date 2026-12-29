@@ -626,7 +626,6 @@ _PRO = {}
 
 def trilhas_pro(pros, pasta):
     """Demos profissionais: o caminho de cada jogador em cada round (1 ponto por segundo) e as granadas."""
-    import os
     from .motor.pacote import ler_json
     rows, gran = [], []
     for d in pros:

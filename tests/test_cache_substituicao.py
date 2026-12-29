@@ -107,7 +107,7 @@ class OutraPartida(Base):
 
 class MesmaPartidaOutroConteudo(Base):
     def test_conteudo_novo_com_a_mesma_data(self):
-        v = self.preenche()
+        self.preenche()
         substitui(self.F['deb'], deb_sintetico(1, extra=1, t0=10.5))
         substitui(self.F['rp'], rp_sintetico(1, n_mom=3))
         self.assertEqual(len(servidor._dados('kills_all')), 3)

@@ -6,7 +6,6 @@ contado na própria tela, porque ele só diz quantos exemplos existem, não com 
 
 Cada round sai com as etiquetas do TR e do CT, em ordem de tempo, cada uma com a fase do round:
 abertura (até 25 s), meio, entrada/contenção (perto do plant) e pós-plant."""
-import os
 from collections import defaultdict
 
 from .estudo import _n, arq_rp
