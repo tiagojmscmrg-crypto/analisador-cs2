@@ -653,7 +653,7 @@
     const bs = el('button', 'qz-next', 'Salvar tentativa no Livro');
     bs.onclick = () => {
       const L2 = livro(); const rd = (tabela('rounds_deb') || []).find((r) => +r.partida === +T.partida && +r.r === +T.r);
-      L2.tentativas.unshift({ id: uid('tent'), tatica: t.id, versao: t.versao, funcao: EX.funcao || t.funcoes[0].id, etapa: t.etapas[Math.min(EX.etapa, t.etapas.length - 1)].id, partida: T.partida, r: T.r, t: x.t0, gid: T.gid, marco: T.marco, jogador: 'JAMES', nota: nota.value.trim(), executou: qe.value, ocupou: qo.value, ganhou: rd ? bool(rd.ganhou) : null, em: new Date().toISOString() });
+      L2.tentativas.unshift({ id: uid('tent'), tatica: t.id, versao: t.versao, funcao: EX.funcao || t.funcoes[0].id, etapa: t.etapas[Math.min(EX.etapa, t.etapas.length - 1)].id, partida: T.partida, r: T.r, t: x.t0, gid: T.gid, marco: T.marco, jogador: (window.csTroca && window.csTroca.euDe(T.partida)) || '', nota: nota.value.trim(), executou: qe.value, ocupou: qo.value, ganhou: rd ? bool(rd.ganhou) : null, em: new Date().toISOString() });
       salvaLivro(L2); bs.textContent = 'Salva ✓'; render();
     };
     sv_.append(nota, qe, qo, bs); w.append(sv_);
@@ -960,7 +960,7 @@
     const lin = (rot, inp) => { const d = el('label', 'ex-fl'); d.append(el('span', 'fld-l', rot), inp); return d; };
     const nome = el('input', 'td-in1'); nome.placeholder = 'Nome (ex.: Fundo com flash do Nick)';
     const obj = el('input', 'td-in1'); obj.placeholder = 'Objetivo';
-    const jog = el('input', 'td-in1'); jog.placeholder = 'Jogadores e funções (ex.: JAMES entrada, Nick apoio)';
+    const jog = el('input', 'td-in1'); jog.placeholder = 'Jogadores e funções (ex.: Ana entrada, Bia apoio)';
     const sin = el('input', 'td-in1'); sin.placeholder = 'Sinal combinado';
     const per = el('input', 'td-in1'); per.placeholder = 'Pergunta da pausa'; per.value = 'O que você faria agora?';
     const g = el('div', 'ex-fg'); g.append(lin('Início (s)', ini), lin('Pausa de decisão (s)', pau), lin('Fim (s)', fim));

@@ -493,14 +493,12 @@
   const BF = { grupo: '', mapa: '', lado: '', lugar: '', adv: '', arma: '', res: '', q: '', n: 30 };
   dash.draw('bl-biblioteca', (box) => {
     const ls = UI().lancesDe ? UI().lancesDe(null) : null; const RD = tabela('rounds_deb'); const K = tabela('kills_all');
-    // abates seus que trocam a morte de um colega, pelo fato canônico servido (vinga_fato); a marca histórica antiga
-    // (variável legada logo abaixo, sem uso desde a etapa 5 da P2) fica registrada como pendência de remoção
+    // abates seus que trocam a morte de um colega, pelo fato canônico servido (vinga_fato)
     const trocasCanon = new Set((K || []).filter((k) => k.vinga_fato && k.vinga_fato.estado === 'houve' && window.csTroca && k.a === window.csTroca.euDe(k.partida)).map((k) => `${k.partida}|${k.r}|${(+k.t).toFixed(1)}`));
     if (!ls || !RD) { box.replaceChildren(el('p', 'note', 'Carregando…')); return; }
     box.replaceChildren();
     const rd = new Map(RD.map((r) => [`${r.partida}|${r.r}`, r]));
     const B = bib();
-    const trocasMinhas = new Set((K || []).filter((k) => k.a === 'JAMES' && bool(k.troca)).map((k) => `${k.partida}|${k.r}|${(+k.t).toFixed(1)}`));
     const grupoDe = (l) => {
       const r = rd.get(`${l.partida}|${l.r}`) || {}; const g = [];
       if (l.tipo === 'duelo' && l.resultado === 'venceu' && +r.eu_k === 2) g.push('2K');
