@@ -1,0 +1,36 @@
+﻿Candidata local da P2 (commit em candidata.json) — NÃO publicada, NÃO é instalador.
+
+Antes de começar
+- Windows 10/11 com o Microsoft Edge WebView2 Runtime (já vem no Windows 11) e Python 3.12 (comando "py").
+- O programa já usado neste PC, com partidas analisadas em %LOCALAPPDATA%\AnalisadorCS2. Sem elas a validação FALHA:
+  um perfil vazio não substitui a validação com os seus dados.
+- FECHE o Analisador CS2 antes de rodar (arquivos abertos impedem a cópia do perfil).
+
+Como rodar
+1. Extraia esta pasta (por exemplo, em Downloads).
+2. Abra o PowerShell dentro dela e rode:
+     powershell -ExecutionPolicy Bypass -File .\validar_candidata.ps1
+3. Aguarde. A janela do programa abre sozinha, passa pelas telas e fecha (cerca de 1 minuto).
+4. No fim aparecem "FUMAÇA: OK" e "WEBVIEW2: OK". O script termina com código 0 só se os dois passarem.
+
+O que ele faz
+- Fumaça: roda o teste do GitHub (iniciar.py --teste) com um perfil vazio temporário e guarda em
+  resultado_fumaca.txt o registro.txt VERDADEIRO do programa, com o código de saída do Python. Passa só com código 0
+  e "TESTE OK". Em falha, a pasta temporária fica guardada para diagnóstico (o caminho aparece na tela).
+- WebView2: copia o seu perfil para uma pasta temporária, confere que a cópia ficou idêntica, abre o programa na
+  janela WebView2 usando só a cópia e confere carregamento, Central, Placar, IGL › Trades, Replay (radar e round na
+  tela), textos de troca e erros de página: os 12 passos obrigatórios, cada um uma vez, e só passa com a confirmação
+  de que o executor terminou todos (janela fechada antes, passo faltando ou interrupção = FALHOU). Exige o
+  renderizador Edge Chromium: qualquer outro é recusado.
+  No fim confere, arquivo por arquivo (tamanho, data e SHA-256), que o seu perfil original não mudou, e apaga a cópia.
+
+Logo no início, o script apaga os resultados de execuções anteriores: um resultado antigo nunca passa por novo.
+O commit da candidata validada fica registrado em resultado_candidata.txt, resultado_fumaca.txt e resultado_webview2.json.
+
+O que enviar para a revisão
+- resultado_candidata.txt, resultado_fumaca.txt e resultado_webview2.json. Nenhum dos dois tem nomes de jogadores: o do WebView2 traz
+  contagens, o motor e o user-agent; o da fumaça é o registro do teste com um perfil vazio. Em caso de erro, os dois
+  podem mostrar caminhos de pastas do seu PC (com o nome do usuário do Windows): confira antes de enviar.
+- Se algo falhar, envie também fumaca_console.txt.
+
+Não faz: instalar, publicar, enviar dados ou alterar o programa instalado ou o seu perfil.
