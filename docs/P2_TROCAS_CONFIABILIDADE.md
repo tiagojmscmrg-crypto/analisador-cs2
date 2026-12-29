@@ -101,3 +101,5 @@ Medição nos dados reais (`coach_limite.json`):
 - nenhuma morte ficou sem "Sozinho" por causa da regra antiga de troca.
 
 Para criar esses momentos é preciso reanalisar as demos.
+
+**Decisão (etapa 7, aceita na revisão da etapa 6):** a leitura não cria momentos táticos retrospectivamente, sem a informação que o motor usou para decidir (chance do time, primeira morte, kill recente). Os 42 casos sem momento ficam registrados como limite conhecido. Se esses momentos forem gerados no futuro, será na reanálise da demo e pelos critérios do motor, nunca por inferência na leitura.
