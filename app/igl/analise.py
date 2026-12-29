@@ -10,7 +10,7 @@ from ..estat import trocas as trocas_e
 from ..estat.economia import ROTULO as ROT_COMPRA
 from . import config as cfg_m
 from .confiab import CALCULADO, INFERIDO, OBSERVADO, evidencia, indisponivel, metrica, taxa
-from .rounds import TEMPO_ROUND, vivos_no_fim
+from .rounds import TEMPO_ROUND, apoio_conhecido, vivos_no_fim
 
 # fases do round TR (segundos desde o fim do freeze; 1:55 = 0 s) e objetivos experimentais (não são médias
 # profissionais). Os dois vêm das configurações do IGL; `configura` é chamado a cada consulta.
@@ -635,8 +635,9 @@ def taticas(rounds):
         taxa('tat_trocadas', 'Mortes do seu time com troca comprovada', len(houve), len(conh(meu_m)),
              metodo='mortes do seu time com troca comprovada pela fonte ÷ mortes do seu time com a troca conhecida.', limitacoes=lim,
              evidencias=[_ev_morte(rd, m) for rd, m in cat['sem_troca']]),
-        taxa('tat_apoio', 'Mortes do seu time trocadas por colega vivo (apoio tático)', len(cat['apoio']), len(conh(meu_m)),
-             metodo='mortes do seu time trocadas por um colega vivo ÷ mortes do seu time com a troca conhecida. As trocas póstumas e as de autoria incerta não são apoio.',
+        taxa('tat_apoio', 'Mortes do seu time trocadas por colega vivo (apoio tático)', len(cat['apoio']), sum(1 for _, m in meu_m if apoio_conhecido(m)),
+             metodo='mortes do seu time trocadas por um colega vivo ÷ mortes do seu time sem troca ou trocadas com a autoria conhecida. As trocas póstumas não são apoio; '
+                    'as de autoria incerta e as sem a resposta identificada ficam fora da base (não se sabe se foram apoio).',
              limitacoes=lim, evidencias=[_ev_morte(rd, m) for rd, m in cat['apoio']]),
         taxa('tat_kills_troca', 'Trade kills comprovadas do seu time', sum(1 for _, m in k_conh if m['vinga_estado'] == 'houve'), len(k_conh),
              metodo='eliminações do seu time que comprovadamente trocaram a morte de um colega ÷ eliminações do seu time com esse fato conhecido.',

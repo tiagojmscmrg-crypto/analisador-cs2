@@ -11,8 +11,8 @@ Definições (documentadas também em docs/IGL_FASE4.md):
 - primeiras_eliminacoes / primeiras_mortes: abate de abertura feito / sofrido pelo lado escolhido (posição de quem matou / morreu);
 - mortes_isoladas: mortes do lado escolhido sem troca comprovada (camada verificável; desconhecida e vingada sem par
   ficam fora) e sem aliado vivo a até 15 m;
-- trocas: posição de quem fez uma trade kill comprovada em jogo (as póstumas ficam fora: a posição é a de quem já tinha
-  morrido);
+- trocas: posição de quem fez uma trade kill comprovada por colega vivo (as póstumas e as de autoria incerta ficam fora:
+  a posição pode ser a de quem já tinha morrido);
 - rotacoes: amostras de jogador que percorreu mais de 30 m nos 8 s seguintes, depois do primeiro contato;
 - reagrupamentos: centro do grupo quando 3+ aliados ficam a até 12 m desse centro, tendo estado espalhados 8 s antes;
 - perda_vantagem: mortes do lado escolhido quando ele tinha mais jogadores vivos;

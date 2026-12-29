@@ -7,8 +7,8 @@ Regras (limiares documentados em docs/IGL_DATA_DICTIONARY.md):
 - AWPer: 35%+ das eliminações com AWP (mín. 8 eliminações)
 - Entry Fragger (TR): participou da primeira eliminação/morte do round entre os times em 25%+ dos rounds TR
 - Second Entry (TR): participou da segunda em 20%+ dos rounds TR, sem ser entry
-- Trader: 25%+ das eliminações com o fato de troca conhecido foram trade kills comprovadas feitas em jogo (camada
-  verificável; as póstumas contam no placar, mas não como ação de trocar)
+- Trader: 25%+ das eliminações sem troca ou com a autoria conhecida foram trade kills comprovadas feitas por colega vivo
+  (camada verificável; as póstumas contam no placar, mas não como ação de trocar; autoria incerta fica fora da base)
 - Lurker (TR): distância média ao colega vivo mais próximo nos primeiros 60 s acima de 14 m
 - Support: 0,15+ assistências de flash por round ou 1,2+ flashes por round
 - Anchor A / Anchor B (CT): 55%+ dos rounds CT perto do bombsite (até 18 m) aos 20 s do round
@@ -73,8 +73,7 @@ def analisa(partidas, pasta):
         mpp = replaydata.m_por_px(rp) if rp else None
         try:
             deb = json.load(open(os.path.join(pasta, 'rp', f"deb_{m['partida']}.json"), encoding='utf-8'))
-            from ..estat.ids import da_partida
-            for p in da_partida(deb.get('tabelas', deb).get('placar') if isinstance(deb, dict) else None, m['partida']):
+            for p in rounds_m.da_partida(deb, m['partida']).get('placar') or []:
                 if p.get('time') == 'meu' and el.get(p['nome']) and el[p['nome']]['steamid']:
                     x = j(el[p['nome']]['steamid'], p['nome'])
                     x['fa'] += int(p.get('flash_assist') or 0)
@@ -107,15 +106,15 @@ def analisa(partidas, pasta):
                     x = j(el[d['matador']]['steamid'], d['matador'])
                     x['kills'] += 1
                     x['awp'] += 'awp' in (d.get('arma') or '').lower()
-                    # leitura TÁTICA (camada verificável): só a trade kill comprovada de quem estava em jogo; a base
+                    # leitura TÁTICA (camada verificável): só a trade kill comprovada de colega vivo; a base
                     # é a dos abates com o fato conhecido (a falta de informação não conta contra o jogador)
                     x['tk'] += rounds_m.trade_kill_em_jogo(d)
-                    x['k_conh'] += rounds_m.conhecida(d, 'vinga')
+                    x['k_conh'] += rounds_m.trade_kill_conhecida(d)
                 if d['time_vitima'] == 'meu' and d['tipo'] == 'inimigo' and el.get(d['vitima'], {}).get('steamid'):
                     x = j(el[d['vitima']]['steamid'], d['vitima'])
                     x['deaths'] += 1
                     x['traded'] += rounds_m.apoio(d)            # trocada por colega vivo
-                    x['d_conh'] += rounds_m.conhecida(d)
+                    x['d_conh'] += rounds_m.apoio_conhecido(d)
             if not rp:
                 continue
             ps = {n: pidx[n] for n in presentes if n in pidx}
