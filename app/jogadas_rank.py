@@ -75,6 +75,10 @@ def _le(k, pasta):
     if _CACHE.get(k, (None,))[0] == mt:
         return _CACHE[k][1]
     j = ler_json(f)
+    from .estat.ids import do_arquivo
+    if not do_arquivo(j, k):   # Replay de outra partida (cabeçalho): nunca entra nesta
+        _CACHE[k] = (mt, None)
+        return None
     t = j['tabelas']
     nomes = {int(v[0]): str(v[1]).strip() for v in t['replay_jogadores']['v']}
     eu = next((int(v[0]) for v in t['replay_jogadores']['v'] if str(v[2]) == 'True'), None)
