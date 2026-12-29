@@ -103,6 +103,27 @@ class DebSemCabecalhoReplayDeOutra(Base):
         self.assertTrue(servidor._dados('kast_rounds'))
 
 
+class ReplayRegravado(Base):
+    CAB = (None, 2)
+
+    def test_cache_do_debrief_acompanha_o_replay(self):
+        # revisão confirmatória: o conjunto do Debrief depende também do rp_<k>.json (exclusão e assistências do KAST)
+        self.assertIn(dict(partida=1, tabela='replay', motivo=ids.OUTRA_PARTIDA), servidor._dados('exclusoes'))
+        f = os.path.join(self.P, 'rp', 'rp_1.json')
+        d = json.load(open(f, encoding='utf8'))
+        d['partida'] = 1
+        json.dump(d, open(f, 'w', encoding='utf8'))
+        self.assertEqual(servidor._dados('exclusoes'), [])
+        d['partida'] = 3
+        json.dump(d, open(f, 'w', encoding='utf8'), indent=1)
+        self.assertIn(dict(partida=1, tabela='replay', motivo=ids.OUTRA_PARTIDA), servidor._dados('exclusoes'))
+
+    def test_mais_jogadas(self):
+        from app import jogadas_rank
+        jogadas_rank._CACHE.clear()
+        self.assertIsNone(jogadas_rank._le(1, self.P))
+
+
 class Compatibilidade(Base):
     CAB = (None, 1)   # arquivo antigo sem cabeçalho no deb; Replay com o cabeçalho certo
 
