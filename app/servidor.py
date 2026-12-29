@@ -239,7 +239,15 @@ def _deb(nome):
     ks = sorted(r['partida'] for r in analisador.partidas())
     arqs = [(k, os.path.join(pd_, 'rp', f'deb_{k}.json')) for k in ks]
     fc = os.path.join(pd_, 'igl_config.json')
-    chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)) + ((os.path.getmtime(fc) if os.path.exists(fc) else 0),)
+
+    def _st(f):   # o resultado também depende do rp_<k>.json (identidade do Replay e assistências do KAST)
+        try:
+            st = os.stat(f)
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+    chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)) + ((os.path.getmtime(fc) if os.path.exists(fc) else 0),) + \
+        tuple((k, _st(os.path.join(pd_, 'rp', f'rp_{k}.json'))) for k in ks)
     if _CACHE_DEB.get('k') != chave:
         tudo = {n: [] for n in DEB}
         # o que cada arquivo trouxe, para o KAST não tomar fonte ausente por ausência comprovada; e o que ficou de fora
