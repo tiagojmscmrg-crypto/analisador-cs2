@@ -58,15 +58,6 @@ Regras que valem em todos os lugares:
 
 ## Proibido nas telas
 
-O teste `tests/test_trocas_termos.py` falha se aparecer uma das frases da regra antiga. Elas descrevem um critério que não é o do contrato, ou tratam ausência de informação como falta de troca:
-- "critério do programa";
-- "Troca confirmada";
-- "um colega elimina quem te matou";
-- "vingaram um colega";
-- "Não trocada:";
-- "Possível troca";
-- "troca não foi comprovada".
+O teste `tests/test_trocas_termos.py` falha se aparecer uma das frases da regra antiga (a lista completa está em `PROIBIDAS`, no teste). Elas descrevem um critério que não é o do contrato, tratam ausência de informação como falta de troca ou descrevem o abate póstumo sem o vocabulário único. Exemplos: "critério do programa", "Troca confirmada", "um colega elimina quem te matou", "vingaram um colega", "colega vingou", "Não trocada:", "Possível troca", "troca não foi comprovada", "assassino abatido", "depois de morto", "já morto".
 
-Ficam de fora do teste:
-- as frases da P1 (`evidencia.js`, "troca oficial realizada por você"), que não foram reabertas;
-- o IGL, cuja migração tática é uma pendência de fechamento.
+O teste vale para as telas (`web/`), o Coach, as notas, o KAST e o IGL (`analise.py`, `funcoes.py`, `calor.py`, migrados na etapa 7). Fica de fora só o texto da P1 (`evidencia.js`, "troca oficial realizada por você"), que não foi reaberto.

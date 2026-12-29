@@ -8,6 +8,7 @@
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -38,12 +39,13 @@ class Termos(unittest.TestCase):
     def test_sem_frases_da_regra_antiga(self):
         achados = []
         arqs = glob.glob(os.path.join(RAIZ, 'web', '**', '*.js'), recursive=True) + [os.path.join(RAIZ, 'app', f) for f in ('fato_troca.py', 'notas.py')] + \
-            [os.path.join(RAIZ, 'app', 'estat', 'kast.py'), os.path.join(RAIZ, 'web', 'index.html')]
+            [os.path.join(RAIZ, 'app', 'estat', 'kast.py'), os.path.join(RAIZ, 'web', 'index.html')] + \
+            [os.path.join(RAIZ, 'app', 'igl', f) for f in ('analise.py', 'funcoes.py', 'calor.py')]   # IGL migrado na etapa 7
         for f in arqs:
             if os.path.relpath(f, RAIZ) in FORA:
                 continue
             t = open(f, encoding='utf-8').read()
-            achados += [(os.path.relpath(f, RAIZ), p) for p in PROIBIDAS if p in t]
+            achados += [(os.path.relpath(f, RAIZ), p) for p in PROIBIDAS if (re.search(r'já morto\b', t) if p == 'já morto' else p in t)]
         self.assertEqual(achados, [])
 
     def test_textos_de_cada_estado(self):
@@ -53,7 +55,7 @@ class Termos(unittest.TestCase):
                                         capture_output=True, text=True, check=True).stdout)
         self.assertEqual({o['est'] for o in out}, set(estados))
         for o in out:
-            for ruim in ('depois após', 'o próprio a vítima', 'de a vítima', ' s depois da morte de a', 'eliminou o matador da'):
+            for ruim in ('depois após', 'o próprio a vítima', 'o próprio ', 'fora da base das contas', 'de a vítima', ' s depois da morte de a', 'eliminou o matador da'):
                 self.assertNotIn(ruim, o['longo'])
         for o in out:
             L, aut, est = o['longo'], o['aut'], o['est']
@@ -79,7 +81,7 @@ class Termos(unittest.TestCase):
                     self.assertIn('Não é um erro seu' if o['eu'] else 'Não é um erro do jogador', L)
                     self.assertIn('não é um erro seu', o['causa'])
                     self.assertIn('motivo x', L)
-                    self.assertIn('não dá para afirmar a qual morte', L)              # a resposta comprovada aparece
+                    self.assertIn('não dá para afirmar se esse abate trocou esta morte ou outra', L)              # a resposta comprovada aparece
                     self.assertNotIn('. você', L)                                      # frase começa com maiúscula
                 if est in ('incerto', 'nao_aplicavel', 'vingada_sem_par'):
                     self.assertNotIn('sem colega perto', o['causa'])
