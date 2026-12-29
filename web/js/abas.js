@@ -85,6 +85,8 @@ function abTabela(el, titulo, rows, cols, ordem) {
 const abKast = (v, r) => window.csKast.txt(v, r);
 const abNome = { k: 'nome', t: 'Jogador', l: true, v: (r) => r.nome, f: (v, r) => (abBool(r.eu) ? `${v} (você)` : v) };
 
+// adversário só com o time registrado (a mesma regra de estat.ids.equipe): equipe desconhecida nunca vira adversário
+const abAdv = (r) => ['inimigo', 'adv', 'adversario', 'adversário'].includes(String(r.time == null ? '' : r.time).normalize('NFC').trim().toLowerCase());
 dash.draw('ab-placar', (el) => {
   const d = dash.data('placar');
   if (d.status !== 'ok') { el.textContent = d.status === 'error' ? 'Não foi possível carregar o placar.' : 'Carregando…'; return; }
@@ -107,7 +109,8 @@ dash.draw('ab-placar', (el) => {
   ];
   const ord = { k: 'nota', desc: true };
   abTabela(el, 'Seu time', rows.filter((r) => r.time === 'meu'), cols, ord);
-  abTabela(el, 'Time adversário', rows.filter((r) => r.time !== 'meu'), cols, ord);
+  abTabela(el, 'Time adversário', rows.filter((r) => abAdv(r)), cols, ord);
+  if (rows.some((r) => r.time !== 'meu' && !abAdv(r))) abTabela(el, 'Equipe desconhecida (a demo não registra o time)', rows.filter((r) => r.time !== 'meu' && !abAdv(r)), cols, ord);
   el.append(abEl('p', 'note', 'Clique no nome de uma coluna para ordenar. ★ = melhor valor do time. Impacto: média de pontos por round menos a média dos 10 jogadores (0 = na média da partida).'));
 });
 
@@ -151,7 +154,8 @@ dash.draw('ab-util', (el) => {
     { k: 'util_perdida', t: 'Perdidas ao morrer', v: (r) => r.util_perdida, f: (v) => '$' + v, melhor: 'menor', dica: 'Valor das granadas que estavam no bolso quando o jogador morreu' },
   ];
   abTabela(el, 'Seu time', rows.filter((r) => r.time === 'meu'), cols, { k: 'ini_cegados', desc: true });
-  abTabela(el, 'Time adversário', rows.filter((r) => r.time !== 'meu'), cols, { k: 'ini_cegados', desc: true });
+  abTabela(el, 'Time adversário', rows.filter((r) => abAdv(r)), cols, { k: 'ini_cegados', desc: true });
+  if (rows.some((r) => r.time !== 'meu' && !abAdv(r))) abTabela(el, 'Equipe desconhecida (a demo não registra o time)', rows.filter((r) => r.time !== 'meu' && !abAdv(r)), cols, { k: 'ini_cegados', desc: true });
   el.append(abEl('p', 'note', 'Para ver cada granada no mapa (onde caiu, quem pegou, se foi eficaz), use a aba Mapa e escolha "Suas flashes", "Suas HEs" etc.'));
 });
 

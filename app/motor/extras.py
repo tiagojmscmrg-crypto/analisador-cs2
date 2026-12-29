@@ -23,6 +23,37 @@ MAPA = {'de_dust2': 'Dust2', 'de_inferno': 'Inferno', 'de_cache': 'Cache', 'de_a
         'de_mirage': 'Mirage', 'de_anubis': 'Anubis', 'de_overpass': 'Overpass', 'de_train': 'Train', 'de_vertigo': 'Vertigo'}
 
 
+
+EQUIPES = (2, 3)   # team_num do CS2: 2 = TR, 3 = CT (0 e 1: sem time ou espectador)
+
+
+def rotulo_equipes(a, b):
+    """'meu', 'inimigo' ou 'desconhecido' para os team_num de um jogador (a) e do dono dos dados (b), lidos no mesmo
+    instante. Sem os dois times conhecidos, a equipe fica desconhecida: nunca vira adversário (nem colega) por omissão."""
+    def num(v):   # team_num exato (int ou numpy); booleano, fração, texto ou ausente: desconhecido
+        if isinstance(v, bool):
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return None
+        return int(f) if f.is_integer() else None
+    a, b = num(a), num(b)
+    if a not in EQUIPES or b not in EQUIPES:
+        return 'desconhecido'
+    return 'meu' if a == b else 'inimigo'
+
+
+def rotulo_time(team, rounds, sid, me):
+    """Equipe do jogador no placar: compara com a do dono dos dados no round MAIS RECENTE em que as duas são conhecidas
+    (um jogador que saiu antes do último round continua com a equipe certa); sem nenhum, 'desconhecido'."""
+    for r in reversed(list(rounds)):
+        e = rotulo_equipes(team.get((r, sid)), team.get((r, me)))
+        if e != 'desconhecido':
+            return e
+    return 'desconhecido'
+
+
 def s(x):
     return '' if x is None or (isinstance(x, float) and math.isnan(x)) or (not isinstance(x, (list, tuple, np.ndarray)) and pd.isna(x)) else str(x)
 
@@ -79,7 +110,6 @@ def placar(c):
     nome = dict(zip(st['steamid'], st['name']))
     if not any(sid == ME for (_, sid) in team):
         return {}
-    my_team_last = team[(rounds[-1], ME)]
     de = nowarm(p.parse_event('player_death', player=['team_num'], other=['total_rounds_played', 'is_warmup_period']))
     hu = nowarm(p.parse_event('player_hurt', player=['team_num'], other=['total_rounds_played', 'is_warmup_period']))
     for df in (de, hu):
@@ -103,7 +133,7 @@ def placar(c):
             inv[(int(t) + 1, sid)] = int(sum(VAL.get(i, 0) for i in (items if items is not None else [])))
     players = sorted({sid for (_, sid) in team})
     A = {sid: dict(partida=partida, steamid=sid, nome=nome.get(sid, sid), eu=sid == ME,
-                   time='meu' if team.get((rounds[-1], sid)) == my_team_last else 'inimigo',
+                   time=rotulo_time(team, rounds, sid, ME),
                    rounds=0, kills=0, assists=0, deaths=0, hs=0, dano=0, kast=0, k2=0, k3=0, k4=0, k5=0,
                    abert_k=0, abert_d=0, trade_k=0, trocado=0, flash_assist=0, ini_cegados=0, ali_cegados=0,
                    tempo_cego_ini=0.0, tempo_cego_ali=0.0, he_dano=0, molotov_dano=0, flashes=0, hes=0, smokes=0,
@@ -135,7 +165,8 @@ def placar(c):
         clutch = {}
         for d in rd.itertuples():
             a, u, asst, tk = d.attacker_steamid, d.user_steamid, d.assister_steamid, int(d.tick)
-            inimigos = a in P and u in P and team.get((r, a)) != team.get((r, u))
+            # adversários só com os dois times conhecidos no round: equipe desconhecida não vira adversário
+            inimigos = a in P and u in P and rotulo_equipes(team.get((r, a)), team.get((r, u))) == 'inimigo'
             if inimigos:
                 P[a]['k'] += 1
                 A[a]['kills'] += 1
@@ -218,7 +249,8 @@ def placar(c):
             add(8 * x['cl'] if x['cl'] else 0, f"clutch 1v{x['cl']}")
             A[sid]['nota_soma'] += pts[0]
             RR.append(dict(partida=partida, round=r, steamid=sid, nome=A[sid]['nome'], eu=sid == ME,
-                           meu_time=team.get((r, sid)) == team.get((r, ME)), lado='TR' if team.get((r, sid)) == 2 else 'CT',
+                           meu_time={'meu': True, 'inimigo': False}.get(rotulo_equipes(team.get((r, sid)), team.get((r, ME)))),
+                           lado={2: 'TR', 3: 'CT'}.get(team.get((r, sid))),
                            ganhou=ganhou, kills=x['k'], dano=x['dano'], morreu=bool(x['d']), nota=round(pts[0], 1), detalhe='; '.join(comp)))
     out = []
     lobby = float(np.mean([a['nota_soma'] / max(a['rounds'], 1) for a in A.values()]))
@@ -862,7 +894,7 @@ def mira(c):
     for sid, g in (T.groupby('sid') if len(T) else []):
         h = hh[hh.a == sid]
         jog.append(dict(partida=partida, mapa=c.mapa, steamid=sid, nome=nome.get(sid, sid), eu=sid == ME,
-                        time='meu' if time_.get(sid) == time_.get(ME) else 'inimigo', rajadas=len(g),
+                        time=rotulo_equipes(time_.get(sid), time_.get(ME)), rajadas=len(g),
                         parado_pct=round(100 * g.parado.mean(), 1), primeira_bala_pct=round(100 * g.acertou.mean(), 1),
                         cabeca_pct=round(100 * (h.hitgroup.astype(str).str.lower() == 'head').mean(), 1) if len(h) else None,
                         parado_rifle_pct=round(100 * g[g.classe == 'rifle'].parado.mean(), 1) if (g.classe == 'rifle').any() else None,
