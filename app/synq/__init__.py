@@ -413,14 +413,11 @@ def _canonico(T, k=None):
             parcial = parcial or 'linha de outra partida no arquivo'   # fica de fora, como no servidor
             continue
         ks.append(dict(x, partida=p))   # round e tempo crus: o contrato os lê
-    def norm(linhas):   # a mesma regra de servidor._normaliza_partida: ausente ou ilegível → a do arquivo; outra → fora
-        out = []
-        for y in linhas:
-            q = _ids.inteiro(y.get('partida')) if y.get('partida') not in (None, '') else None
-            if q is not None and k is not None and q != k0:
-                continue
-            out.append(dict(y, partida=q if q is not None else k0))
-        return out
+    def norm(linhas):   # a regra única (estat.ids.da_partida, a mesma de servidor._normaliza_partida)
+        if k is not None:
+            return [dict(y, partida=_ids.inteiro(y.get('partida'))) if _ids.inteiro(y.get('partida')) is not None else y
+                    for y in _ids.da_partida(linhas, k0)]
+        return [dict(y, partida=_ids.inteiro(y.get('partida')) if _ids.inteiro(y.get('partida')) is not None else k0) for y in linhas]
     pl = norm(_linhas(T.get('placar')))
     corrige_troca(ks, pl, JANELA_ESTATISTICA)
     # cobertura do round pelas notas (a mesma regra do KAST e do servidor): lacuna comprovada tira a certeza da troca

@@ -4,6 +4,7 @@ import math
 import time
 from collections import defaultdict
 
+from .estat import ids as _ids
 from .notas import _b, _n
 
 
@@ -28,7 +29,10 @@ def _tiros(k, pasta):
     except OSError:
         return {}
     if _TIROS.get(k, (None,))[0] != mt:
-        t = ler_json(f)['tabelas']['replay_tiros']
+        j = ler_json(f)
+        if not _ids.do_arquivo(j, k):   # arquivo de outra partida: nunca mistura os dados
+            return {}
+        t = j['tabelas']['replay_tiros']
         c = t['c']
         ir, it, ip, iq = c.index('r'), c.index('t'), c.index('p'), c.index('tipo')
         d = defaultdict(list)
@@ -297,6 +301,8 @@ def _rp(k, pasta):
         return None
     if _RP.get(k, (None,))[0] != mt:
         j = ler_json(f)
+        if not _ids.do_arquivo(j, k):   # arquivo de outra partida: nunca mistura os dados
+            return None
         t = j['tabelas']
         eu = next((int(v[0]) for v in t['replay_jogadores']['v'] if str(v[2]) == 'True'), None)
         ev = t['replay_eventos']
@@ -399,6 +405,8 @@ def round_detalhe(k, r, pasta):
     if not os.path.exists(f):
         return None
     j = ler_json(f)
+    if not _ids.do_arquivo(j, k):   # arquivo de outra partida: nunca mistura os dados
+        return None
     t = j['tabelas']
     nomes = {int(v[0]): v[1] for v in t['replay_jogadores']['v']}
     eu = next((int(v[0]) for v in t['replay_jogadores']['v'] if str(v[2]) == 'True'), None)
@@ -632,6 +640,8 @@ def trilhas_pro(pros, pasta):
             continue
         if _PRO.get(k, (None,))[0] != mt:
             j = ler_json(f)
+            if not _ids.do_arquivo(j, k):   # arquivo de outra partida: nunca mistura os dados
+                continue
             t = j['tabelas']
             nomes = {int(v[0]): str(v[1]).strip() for v in t['replay_jogadores']['v']}
             rr = {int(v[0]): (v[1], str(v[2]) == 'True') for v in t['replay_rounds']['v']}

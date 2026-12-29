@@ -31,8 +31,11 @@ def _neblina(pasta, k):
         d = json.load(open(os.path.join(pasta, 'rp', f'deb_{k}.json'), encoding='utf-8'))
     except (OSError, ValueError):
         return {}
+    from .rounds import da_partida, _r
     out = {}
-    for x in d.get('neblina') or []:
+    for x in da_partida(d, k).get('neblina') or []:
+        if _r(x) is None:
+            continue
         iv = []
         for par in str(x.get('iv') or '').split(';'):
             try:
@@ -40,7 +43,7 @@ def _neblina(pasta, k):
                 iv.append((float(a), float(b)))
             except ValueError:
                 pass
-        out[(int(x['r']), str(x['nome']).strip())] = iv
+        out[(_r(x), str(x.get('nome')).strip())] = iv
     return out
 
 

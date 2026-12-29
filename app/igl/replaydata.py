@@ -41,6 +41,9 @@ def carrega(pasta, k):
         d = json.load(open(f, encoding='utf-8'))
     except (OSError, ValueError):
         return None
+    from ..estat.ids import do_arquivo
+    if not do_arquivo(d, k):   # arquivo de outra partida: nunca mistura os dados (a mesma regra da Central)
+        return None
     t = d.get('tabelas') or {}
     ixj, vj = _tab(t, 'replay_jogadores')
     nomes = {int(v[ixj['p']]): str(v[ixj['nome']]).strip() for v in vj} if ixj else {}

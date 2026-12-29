@@ -73,7 +73,8 @@ def analisa(partidas, pasta):
         mpp = replaydata.m_por_px(rp) if rp else None
         try:
             deb = json.load(open(os.path.join(pasta, 'rp', f"deb_{m['partida']}.json"), encoding='utf-8'))
-            for p in deb.get('placar', []):
+            from ..estat.ids import da_partida
+            for p in da_partida(deb.get('tabelas', deb).get('placar') if isinstance(deb, dict) else None, m['partida']):
                 if p.get('time') == 'meu' and el.get(p['nome']) and el[p['nome']]['steamid']:
                     x = j(el[p['nome']]['steamid'], p['nome'])
                     x['fa'] += int(p.get('flash_assist') or 0)

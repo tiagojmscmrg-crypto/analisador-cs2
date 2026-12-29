@@ -148,18 +148,37 @@ def _canonicas(deb, k, avisos):
         return {}
 
 
+TABELAS_DA_PARTIDA = ('kills_all', 'rounds_deb', 'placar', 'economia', 'eco_jog', 'nota_rounds', 'neblina')
+
+
+def da_partida(deb, k):
+    """Tabelas do deb_<k>.json só com as linhas da partida k (estat.ids.da_partida: a regra única do servidor e da
+    Central; dados antigos sem o campo valem o número do arquivo, linhas de outra partida ficam de fora). Aceita o
+    arquivo no formato com `tabelas`. Nunca altera o conteúdo recebido."""
+    d = deb.get('tabelas', deb) if isinstance(deb, dict) else {}
+    d = d if isinstance(d, dict) else {}
+    return dict(d, **{n: ids.da_partida(d.get(n), k) for n in TABELAS_DA_PARTIDA if n in d})
+
+
+def _r(x):
+    """Round da linha pela gramática única (inteiro exato); ilegível: None."""
+    from ..correcoes import rodada
+    return rodada(x) if isinstance(x, dict) else None
+
+
 def _monta(k, deb, pasta, p, cfg):
+    deb = da_partida(deb, k)
     el = ids.elenco(deb.get('placar', []), k)
     avisos = list(el['avisos'])
     kills = {}
     for x in deb.get('kills_all', []):
-        if int(x.get('partida', k)) != k or not _b(x.get('valida', True)) or _b(x.get('pos_round')):
+        if not _b(x.get('valida', True)) or _b(x.get('pos_round')) or _r(x) is None:   # round ilegível: de round nenhum
             continue
-        kills.setdefault(int(x['r']), []).append(x)
+        kills.setdefault(_r(x), []).append(x)
     rp = replaydata.carrega(pasta, k)
     radar = (rp or {}).get('radar') or p.get('radar')
     plants = {e['r']: (e['x'], e['y']) for e in (rp or {}).get('eventos', []) if e['tipo'] == 'plant'}
-    rds = [rd for rd in deb.get('rounds_deb', []) if int(rd.get('partida', k)) == k]
+    rds = [rd for rd in deb.get('rounds_deb', []) if _r(rd) is not None]
     ecom = _economia(deb, k, len(rds), cfg['economia'])
     if not ecom:
         avisos.append('sem a tabela de economia do jogo: compra pela estimativa do Debrief')
@@ -168,11 +187,11 @@ def _monta(k, deb, pasta, p, cfg):
     fora = sorted({r for r, (a, b) in pres.items() if (a, b) != (el['n_meu'], el['n_adv'])})
     if fora:
         avisos.append(f'{len(fora)} round(s) com outro número de jogadores (saída, entrada ou reconexão): começam pela presença observada no replay')
-    ide = ids_evento([x for x in deb.get('kills_all', []) if int(x.get('partida', k)) == k], k)
+    ide = ids_evento(deb.get('kills_all', []), k)
     can = _canonicas(deb, k, avisos)
     rounds = []
     for rd in rds:
-        r = int(rd['r'])
+        r = _r(rd)
         ks = sorted(kills.get(r, []), key=lambda x: _n(x.get('t')) or 0)
         plant_t = _n(rd.get('plant'))
         plant_time = el['time'].get(ids.norm(rd.get('plant_quem'))) if rd.get('plant_quem') else None

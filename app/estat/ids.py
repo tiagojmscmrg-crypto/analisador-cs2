@@ -70,10 +70,40 @@ def partida(x, origem=None):
     return inteiro(v)
 
 
+def _vazio(v):
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+def da_partida(linhas, k):
+    """Linhas de uma tabela de rp/deb_<k>.json que pertencem à partida k, pela regra única (a mesma de
+    servidor._normaliza_partida e da Central): campo ausente, vazio ou ilegível vale a partida do arquivo; linha de
+    outra partida fica de fora; o que não é registro fica de fora. Nunca altera as linhas recebidas (o conteúdo do
+    arquivo pode estar em cache): a linha que precisa do número do arquivo vem como cópia rasa com `partida` = k."""
+    kk = inteiro(k)
+    out = []
+    for x in linhas if isinstance(linhas, (list, tuple)) else []:
+        if not isinstance(x, dict):
+            continue
+        q = None if _vazio(x.get('partida')) else inteiro(x.get('partida'))
+        if q is not None and q != kk:
+            continue
+        out.append(x if q is not None else dict(x, partida=kk))
+    return out
+
+
+def do_arquivo(d, k):
+    """O conteúdo `d` de rp_<k>.json / deb_<k>.json é da partida k? O campo `partida` do arquivo, quando legível, tem de
+    ser k; ausente ou ilegível vale o número do arquivo (a mesma regra das linhas)."""
+    if not isinstance(d, dict):
+        return False
+    v = d.get('partida')
+    return _vazio(v) or inteiro(v) is None or inteiro(v) == inteiro(k)
+
+
 def elenco(placar, k=None):
     """Elenco de uma partida. Devolve dict(time, sid, ambiguos, bots, desconhecidos, avisos, n_meu, n_adv, n_desconhecido).
     `time[nome]` é 'meu', 'adv' ou None (equipe desconhecida: rótulo vazio ou fora do padrão, ver `equipe`)."""
-    linhas = [x for x in placar if isinstance(x, dict) and (k is None or partida(x, k) == inteiro(k))]
+    linhas = [x for x in placar if isinstance(x, dict)] if k is None else da_partida(placar, k)
     vistos = {}
     for x in linhas:
         vistos.setdefault(norm(x.get('nome')), []).append(x)
