@@ -628,7 +628,7 @@ def taticas(rounds):
     houve = [x for x in conh(meu_m) if x[1]['troca_estado'] == 'houve']
     base = ('Leitura tática pela fonte (camada verificável do contrato de trocas), com a cobertura do round. '
             'Só as mortes com a troca conhecida (houve ou não houve) entram na base; vingada sem par, troca desconhecida e não se aplica ficam fora, '
-            'nunca como falta de troca.')
+            'nunca como falta de troca. No apoio de colega vivo, a base tem só as trocas com a autoria conhecida.')
     lim = [base, 'A falta de informação no registro (eliminações ausentes, ordem sem tick, equipe desconhecida) nunca conta contra o jogador.',
            'Ausência de troca não prova que havia chance real de trocar.']
     out = [
@@ -648,7 +648,7 @@ def taticas(rounds):
     for m, r in zip(out, ('mortes sem troca', 'trocas por colega vivo', 'trade kills comprovadas', None)):
         if r:
             m['evidencias_rotulo'] = r   # a gaveta diz o que lista (em tat_trocadas são as mortes sem troca, não o numerador)
-    return dict(metricas=out, mortes=len(meu_m), base=len(conh(meu_m)),
+    return dict(metricas=out, mortes=len(meu_m), base=len(conh(meu_m)), base_apoio=sum(1 for _, m in meu_m if apoio_conhecido(m)),
                 categorias=[dict(chave=c, nome=n, n=len(cat[c]), evidencias=[_ev_morte(rd, m) for rd, m in cat[c]]) for c, n in CATEGORIAS],
                 abates=dict(total=len(meu_k), comprovadas=sum(1 for _, m in meu_k if m.get('vinga_estado') == 'houve'),
                             sem_vitima_identificada=sum(1 for _, m in meu_k if m.get('vinga_estado') == 'houve' and not m.get('vinga_identificada')),

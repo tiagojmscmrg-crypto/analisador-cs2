@@ -107,7 +107,7 @@ def analisa(partidas, pasta):
                     x['kills'] += 1
                     x['awp'] += 'awp' in (d.get('arma') or '').lower()
                     # leitura TÁTICA (camada verificável): só a trade kill comprovada de colega vivo; a base
-                    # é a dos abates com o fato conhecido (a falta de informação não conta contra o jogador)
+                    # é a dos abates sem troca ou com a autoria conhecida (a falta de informação não conta contra o jogador)
                     x['tk'] += rounds_m.trade_kill_em_jogo(d)
                     x['k_conh'] += rounds_m.trade_kill_conhecida(d)
                 if d['time_vitima'] == 'meu' and d['tipo'] == 'inimigo' and el.get(d['vitima'], {}).get('steamid'):

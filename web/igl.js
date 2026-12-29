@@ -411,7 +411,7 @@
     const T = D.trades; const w = el('div', 'igl-pp');
     const a = el('div', 'igl-col'), b = el('div', 'igl-col');
     const TT = T.taticas || { metricas: [], categorias: [] };
-    a.append(bloco('Trocas: leitura tática (o que a fonte comprova)', TT.metricas, `O que a demo comprova, morte a morte. Só as mortes com a troca conhecida (houve ou não houve) entram na base: vingada sem par, troca desconhecida e não se aplica ficam fora, e a falta de informação no registro nunca conta contra o jogador. Apoio tático é só a troca feita por colega vivo; as trocas póstumas contam no placar, mas não são apoio.`));
+    a.append(bloco('Trocas: leitura tática (o que a fonte comprova)', TT.metricas, `O que a demo comprova, morte a morte. Só as mortes com a troca conhecida (houve ou não houve) entram na base: vingada sem par, troca desconhecida e não se aplica ficam fora, e a falta de informação no registro nunca conta contra o jogador. Apoio tático é só a troca feita por colega vivo; as trocas póstumas contam no placar, mas não são apoio, e no apoio a base tem só as trocas com a autoria conhecida.`));
     if (TT.categorias.length) {
       const c = el('section', 'igl-bl'); c.append(el('h3', null, `Mortes do seu time por categoria (${TT.mortes})`));
       const tb = miniTabela(['Categoria', 'Mortes', ''], TT.categorias.map((x) => {
@@ -419,7 +419,7 @@
         if (x.n) { bt = el('button', 'igl-ev', 'Ver evidências'); bt.type = 'button'; bt.onclick = () => abreEvid(x.nome, x.evidencias); }
         return [x.nome, x.n, bt];
       }));
-      c.append(tb, el('p', 'igl-nota', `Base das taxas táticas: ${TT.base} morte(s) com a troca conhecida. Abates do seu time: ${TT.abates.total}, dos quais ${TT.abates.comprovadas} trade kill(s) comprovada(s)${TT.abates.sem_vitima_identificada ? ` (${TT.abates.sem_vitima_identificada} sem dizer qual morte de colega cada um trocou)` : ''}${TT.abates.desconhecidas ? `; ${TT.abates.desconhecidas} com a troca desconhecida, fora da taxa` : ''}.`));
+      c.append(tb, el('p', 'igl-nota', `Base das taxas táticas: ${TT.base} morte(s) com a troca conhecida (no apoio de colega vivo, ${TT.base_apoio != null ? TT.base_apoio : TT.base}, só com a autoria conhecida). Abates do seu time: ${TT.abates.total}, dos quais ${TT.abates.comprovadas} trade kill(s) comprovada(s)${TT.abates.sem_vitima_identificada ? ` (${TT.abates.sem_vitima_identificada} sem dizer qual morte de colega cada um trocou)` : ''}${TT.abates.desconhecidas ? `; ${TT.abates.desconhecidas} com a troca desconhecida, fora da taxa` : ''}.`));
       a.append(c);
     }
     a.append(bloco('Trocas: indicadores históricos (regra estatística do placar)', T.metricas, `A regra estatística do placar, pela ordem da lista de eliminações: é a mesma do Placar e das referências anteriores, e inclui as trocas póstumas. Janela estatística: ${String(T.janela).replace('.', ',')} s, fixa e a mesma em todas as telas. A janela das Configurações do IGL só muda o estudo de sensibilidade abaixo. Trade kill e trade death são contados separadamente: cada troca liga exatamente uma eliminação a uma morte.`));
