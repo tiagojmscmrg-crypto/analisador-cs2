@@ -74,6 +74,19 @@ def _vazio(v):
     return v is None or (isinstance(v, str) and not v.strip())
 
 
+TABELAS_DEB = ('kills_all', 'rounds_deb', 'placar', 'economia', 'eco_jog', 'nota_rounds', 'neblina', 'lances', 'mortes_causa', 'decisoes')
+
+
+def tabelas_deb(deb):
+    """As tabelas do deb_<k>.json como o servidor as lê: as do topo (o motor grava no topo); só sem nenhuma tabela no
+    topo, as de `tabelas` (formato antigo). Conteúdo malformado: {}."""
+    if not isinstance(deb, dict):
+        return {}
+    if any(n in deb for n in TABELAS_DEB) or not isinstance(deb.get('tabelas'), dict):
+        return deb
+    return deb['tabelas']
+
+
 def da_partida(linhas, k):
     """Linhas de uma tabela de rp/deb_<k>.json que pertencem à partida k, pela regra única (a mesma de
     servidor._normaliza_partida e da Central): campo ausente, vazio ou ilegível vale a partida do arquivo; linha de

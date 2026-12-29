@@ -107,7 +107,7 @@ def _ler(f, extrai):
 
 def _deb(pasta, k):
     """Tabelas do deb_<k>.json (None se ausente ou ilegível). Quem usa não altera o conteúdo (é compartilhado pelo cache)."""
-    return _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: d.get('tabelas', d) if isinstance(d, dict) else None)
+    return _ler(os.path.join(pasta, 'rp', f'deb_{k}.json'), lambda d: _ids.tabelas_deb(d) if isinstance(d, dict) else None)   # a leitura do servidor
 
 
 def _finito(n):

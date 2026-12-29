@@ -177,11 +177,7 @@ def da_partida(deb, k):
 def tabelas(deb):
     """As tabelas do deb_<k>.json como o servidor as lê: as do topo; só sem nenhuma tabela no topo, as de `tabelas`
     (formato antigo). Conteúdo malformado: {}."""
-    if not isinstance(deb, dict):
-        return {}
-    if any(n in deb for n in TABELAS_DA_PARTIDA) or not isinstance(deb.get('tabelas'), dict):
-        return deb
-    return deb['tabelas']
+    return ids.tabelas_deb(deb)
 
 
 def _r(x):
