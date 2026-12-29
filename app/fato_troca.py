@@ -391,7 +391,7 @@ def corrige_momentos(momentos, kills, placar):
             tit = _TITULOS_TROCA.get(vf['autoria'], _TITULOS_TROCA['incerta']).format(v=v)
             tx = str(m['texto_gravado'])
             if vf['autoria'] == 'auto_vinganca_postuma':   # a morte vingada é a sua: sem você em terceira pessoa
-                tx = tx.replace(f'Quando o {col0} morreu', 'Depois da sua morte', 1)
+                tx = tx.replace(f'Quando o {col0} morreu', 'Depois da sua morte', 1).replace(' em seguida,', ',', 1)
             elif col0 != v:
                 tx = tx.replace(f'Quando o {col0} morreu', f'Quando o {v} morreu')
             if vf['autoria'] in ('colega_ja_morto', 'auto_vinganca_postuma'):
