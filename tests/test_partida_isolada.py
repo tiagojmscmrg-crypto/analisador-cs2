@@ -40,7 +40,7 @@ class Regra(unittest.TestCase):
         self.assertEqual(ids.da_partida('texto', 1), [])
 
     def test_do_arquivo(self):
-        for v, ok in ((None, True), ('', True), (1, True), ('1', True), ('x', True), (2, False), ('2', False)):
+        for v, ok in ((None, True), ('', True), (1, True), ('1', True), ('x', False), (2, False), ('2', False)):
             self.assertEqual(ids.do_arquivo(dict(partida=v), 1), ok, v)
         self.assertTrue(ids.do_arquivo({}, 1))
         self.assertFalse(ids.do_arquivo([], 1))
