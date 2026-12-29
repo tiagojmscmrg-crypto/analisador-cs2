@@ -520,6 +520,8 @@ def trades(rounds, janela=None):
         taxa('adv_trocadas', 'Trade deaths do adversário', sum(1 for _, m in adv_m if m['trocado']), len(adv_m),
              metodo=f'regra estatística do placar: mortes do adversário com o matador eliminado pelo time dele em até {janela:g} s ÷ mortes do adversário pelo seu time.', limitacoes=lim),
     ]
+    out[0]['evidencias_rotulo'] = 'mortes não trocadas pela regra do placar'
+    out[1]['evidencias_rotulo'] = 'trade kills pela regra do placar'
     # tempos das trade kills pela relação `vinga` (numa cadeia, dt_troca guarda a relação seguinte)
     dts = [(m.get('vinga') or {}).get('dt', m.get('dt_troca')) for rd, m in tk]
     dts = [d for d in dts if d is not None]
@@ -642,6 +644,9 @@ def taticas(rounds):
         taxa('tat_adv_trocadas', 'Mortes do adversário com troca comprovada', sum(1 for _, m in conh(adv_m) if m['troca_estado'] == 'houve'), len(conh(adv_m)),
              metodo='mortes do adversário com troca comprovada pela fonte ÷ mortes do adversário com a troca conhecida.', limitacoes=lim),
     ]
+    for m, r in zip(out, ('mortes sem troca', 'trocas por colega vivo', 'trade kills comprovadas', None)):
+        if r:
+            m['evidencias_rotulo'] = r   # a gaveta diz o que lista (em tat_trocadas são as mortes sem troca, não o numerador)
     return dict(metricas=out, mortes=len(meu_m), base=len(conh(meu_m)),
                 categorias=[dict(chave=c, nome=n, n=len(cat[c]), evidencias=[_ev_morte(rd, m) for rd, m in cat[c]]) for c, n in CATEGORIAS],
                 abates=dict(total=len(meu_k), comprovadas=sum(1 for _, m in meu_k if m.get('vinga_estado') == 'houve'),
