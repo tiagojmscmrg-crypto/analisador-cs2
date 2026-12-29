@@ -118,10 +118,25 @@ def trade_kill(m):
     return m.get('vinga_estado') == 'houve'
 
 
+AUTORIAS_CONHECIDAS = ('colega_vivo',) + POSTUMAS
+
+
 def trade_kill_em_jogo(m):
-    """Trade kill comprovada feita por quem estava em jogo: as póstumas (granada ou fogo depois de morrer) contam no
-    placar, mas não descrevem a ação tática de trocar o colega."""
-    return trade_kill(m) and m.get('vinga_autoria') not in POSTUMAS
+    """Trade kill comprovada feita por quem comprovadamente estava em jogo (autoria colega vivo). As póstumas contam no
+    placar, mas não descrevem a ação tática de trocar o colega; autoria incerta ou não identificada não é afirmada."""
+    return trade_kill(m) and m.get('vinga_autoria') == 'colega_vivo'
+
+
+def trade_kill_conhecida(m):
+    """Base das trade kills em jogo: o abate sem troca comprovada ou com a autoria conhecida (incerta e não
+    identificada ficam fora: a falta de informação não conta contra quem eliminou)."""
+    return m.get('vinga_estado') == 'nao_houve' or (trade_kill(m) and m.get('vinga_autoria') in AUTORIAS_CONHECIDAS)
+
+
+def apoio_conhecido(m):
+    """Base do apoio de colega vivo: a morte sem troca comprovada ou trocada com a autoria conhecida (autoria incerta e
+    resposta não identificada ficam fora: não se sabe se foi apoio)."""
+    return m.get('troca_estado') == 'nao_houve' or (m.get('troca_estado') == 'houve' and m.get('troca_autoria') in AUTORIAS_CONHECIDAS)
 
 
 def sem_troca(m):
@@ -155,9 +170,18 @@ def da_partida(deb, k):
     """Tabelas do deb_<k>.json só com as linhas da partida k (estat.ids.da_partida: a regra única do servidor e da
     Central; dados antigos sem o campo valem o número do arquivo, linhas de outra partida ficam de fora). Aceita o
     arquivo no formato com `tabelas`. Nunca altera o conteúdo recebido."""
-    d = deb.get('tabelas', deb) if isinstance(deb, dict) else {}
-    d = d if isinstance(d, dict) else {}
+    d = tabelas(deb)
     return dict(d, **{n: ids.da_partida(d.get(n), k) for n in TABELAS_DA_PARTIDA if n in d})
+
+
+def tabelas(deb):
+    """As tabelas do deb_<k>.json como o servidor as lê: as do topo; só sem nenhuma tabela no topo, as de `tabelas`
+    (formato antigo). Conteúdo malformado: {}."""
+    if not isinstance(deb, dict):
+        return {}
+    if any(n in deb for n in TABELAS_DA_PARTIDA) or not isinstance(deb.get('tabelas'), dict):
+        return deb
+    return deb['tabelas']
 
 
 def _r(x):
@@ -167,6 +191,9 @@ def _r(x):
 
 
 def _monta(k, deb, pasta, p, cfg):
+    # o contrato canônico lê as tabelas cruas (a mesma entrada do servidor e da Central): linhas de outra partida ou que
+    # não são registro deixam a cobertura parcial; o modelo do IGL usa só as linhas da partida
+    bruto = tabelas(deb)
     deb = da_partida(deb, k)
     el = ids.elenco(deb.get('placar', []), k)
     avisos = list(el['avisos'])
@@ -188,7 +215,7 @@ def _monta(k, deb, pasta, p, cfg):
     if fora:
         avisos.append(f'{len(fora)} round(s) com outro número de jogadores (saída, entrada ou reconexão): começam pela presença observada no replay')
     ide = ids_evento(deb.get('kills_all', []), k)
-    can = _canonicas(deb, k, avisos)
+    can = _canonicas(bruto, k, avisos)
     rounds = []
     for rd in rds:
         r = _r(rd)
