@@ -32,6 +32,8 @@ RAPIDO = dict(espera_inicial=0, pausa_abre=0, pausa=0)
 class Base(unittest.TestCase):
     MODO = 'completa'
     INFO = True
+    TEMPOS = RAPIDO
+    LIMITE_API, PONTE_ATRASO = 20, 0.0
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -54,12 +56,13 @@ class Base(unittest.TestCase):
         self.v = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.v)
         falso.MODO = self.MODO
+        falso.LIMITE_API, falso.PONTE_ATRASO = self.LIMITE_API, self.PONTE_ATRASO
 
     def roda(self):
         from app import servidor
         servidor._CACHE_DEB.clear()
         antes = self.v.manifesto(self.orig)
-        rc = self.v.main(webview=falso, espera_executor=3, tempos=RAPIDO)
+        rc = self.v.main(webview=falso, espera_executor=3, tempos=self.TEMPOS)
         self.assertEqual(self.v.manifesto(self.orig), antes)            # o perfil original nunca muda
         self.assertFalse([d for d in os.listdir(tempfile.gettempdir()) if d.startswith('synq_candidata_')
                           and os.path.isdir(os.path.join(tempfile.gettempdir(), d, 'AnalisadorCS2'))])   # nenhuma cópia sobra
@@ -75,6 +78,50 @@ class Completa(Base):
         self.assertEqual(d['executor'], dict(concluido=True, terminou=True, motivo=None))
         self.assertEqual(d['candidata']['commit'], '0' * 40)
         self.assertEqual((d['renderizador']['motor'], d['perfil']['copia_fiel'], d['perfil']['original_inalterado']), ('edgechromium', True, True))
+
+
+class PonteLenta(Base):
+    """A página demora a chegar ao evento load (perfil grande): a ponte JS fica pronta depois do limite de 20 s que o
+    pywebview 6 dá a cada evaluate_js (aqui, em escala: 0,4 s de limite e 1,5 s de atraso). Antes da correção, a
+    primeira chamada levantava WebViewException('Main window failed to start') e a janela fechava sem nenhum passo.
+    Agora o executor espera a ponte antes da primeira chamada."""
+    MODO, LIMITE_API, PONTE_ATRASO = 'ponte_lenta', 0.4, 1.5
+
+    def test_espera_a_ponte_e_conclui(self):
+        rc, d = self.roda()
+        self.assertEqual((rc, d['ok']), (0, True), d['executor'])
+        self.assertEqual(len(d['passos']), 12)
+        self.assertEqual(falso.CHAMADAS_ANTES_DA_PONTE, 0)
+        self.assertTrue(d['ponte']['pronta'])
+        self.assertEqual(d['ponte']['evento'], '_pywebviewready')
+        self.assertGreaterEqual(d['ponte']['segundos'], 1.0)
+
+
+class SemPonte(Base):
+    """A ponte nunca fica pronta: ok=false, saída não zero, o motivo diz quais eventos dispararam."""
+    MODO, LIMITE_API = 'sem_ponte', 0.4
+    TEMPOS = dict(RAPIDO, espera_ponte=1.5)
+
+    def test_sem_ponte(self):
+        rc, d = self.roda()
+        self.assertEqual((rc, d['ok']), (1, False))
+        self.assertEqual(d['passos'], [])
+        self.assertFalse(d['ponte']['pronta'])
+        self.assertIn('ponte JS', d['executor']['motivo'])
+        self.assertEqual(d['ponte']['eventos']['shown'], True)
+        self.assertEqual(falso.CHAMADAS_ANTES_DA_PONTE, 0)
+
+
+class FechaNaCarga(Base):
+    """A janela fecha antes de a ponte ficar pronta: ok=false e saída não zero, sem chamar evaluate_js."""
+    MODO, PONTE_ATRASO = 'fecha_na_carga', 0.5
+
+    def test_fecha_na_carga(self):
+        rc, d = self.roda()
+        self.assertEqual((rc, d['ok']), (1, False))
+        self.assertEqual(d['passos'], [])
+        self.assertIn('antes de a ponte JS ficar pronta', d['executor']['motivo'])
+        self.assertEqual(falso.CHAMADAS_ANTES_DA_PONTE, 0)
 
 
 class FechamentoAntecipado(Base):
