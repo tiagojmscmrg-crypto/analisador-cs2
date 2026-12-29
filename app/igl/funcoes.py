@@ -7,7 +7,8 @@ Regras (limiares documentados em docs/IGL_DATA_DICTIONARY.md):
 - AWPer: 35%+ das eliminações com AWP (mín. 8 eliminações)
 - Entry Fragger (TR): participou da primeira eliminação/morte do round entre os times em 25%+ dos rounds TR
 - Second Entry (TR): participou da segunda em 20%+ dos rounds TR, sem ser entry
-- Trader: 25%+ das eliminações foram trade kills
+- Trader: 25%+ das eliminações com o fato de troca conhecido foram trade kills comprovadas feitas em jogo (camada
+  verificável; as póstumas contam no placar, mas não como ação de trocar)
 - Lurker (TR): distância média ao colega vivo mais próximo nos primeiros 60 s acima de 14 m
 - Support: 0,15+ assistências de flash por round ou 1,2+ flashes por round
 - Anchor A / Anchor B (CT): 55%+ dos rounds CT perto do bombsite (até 18 m) aos 20 s do round
@@ -19,6 +20,7 @@ import os
 import time
 
 from . import replaydata
+from . import rounds as rounds_m
 
 REGRAS = dict(awp=0.35, awp_min=8, entry=0.25, second=0.20, trader=0.25, lurker_m=14.0, flash_assist=0.15, flashes=1.2,
               anchor=0.55, anchor_m=18.0, rotator=0.30)
@@ -59,7 +61,7 @@ def analisa(partidas, pasta):
     J = {}
 
     def j(sid, nome):
-        x = J.setdefault(sid, dict(steamid=sid, nomes=set(), r_tr=0, r_ct=0, kills=0, awp=0, tk=0, deaths=0, traded=0, ab1=0, ab1_k=0, ab2=0,
+        x = J.setdefault(sid, dict(steamid=sid, nomes=set(), r_tr=0, r_ct=0, kills=0, awp=0, tk=0, k_conh=0, deaths=0, traded=0, d_conh=0, ab1=0, ab1_k=0, ab2=0,
                                    dist=[], vivo_fim=0, rounds=0, anc={'A': 0, 'B': 0}, ct_site_obs=0, rot=0, fa=0, fl=0, cl_v=0, cl_t=0, ev=[]))
         x['nomes'].add(nome)
         x['nome'] = nome  # o mais recente (partidas em ordem cronológica)
@@ -104,11 +106,15 @@ def analisa(partidas, pasta):
                     x = j(el[d['matador']]['steamid'], d['matador'])
                     x['kills'] += 1
                     x['awp'] += 'awp' in (d.get('arma') or '').lower()
-                    x['tk'] += bool(d['troca'])
+                    # leitura TÁTICA (camada verificável): só a trade kill comprovada de quem estava em jogo; a base
+                    # é a dos abates com o fato conhecido (a falta de informação não conta contra o jogador)
+                    x['tk'] += rounds_m.trade_kill_em_jogo(d)
+                    x['k_conh'] += rounds_m.conhecida(d, 'vinga')
                 if d['time_vitima'] == 'meu' and d['tipo'] == 'inimigo' and el.get(d['vitima'], {}).get('steamid'):
                     x = j(el[d['vitima']]['steamid'], d['vitima'])
                     x['deaths'] += 1
-                    x['traded'] += bool(d['trocado'])
+                    x['traded'] += rounds_m.apoio(d)            # trocada por colega vivo
+                    x['d_conh'] += rounds_m.conhecida(d)
             if not rp:
                 continue
             ps = {n: pidx[n] for n in presentes if n in pidx}
@@ -148,7 +154,7 @@ def analisa(partidas, pasta):
         div = lambda a, b: (a / b) if b else None  # noqa: E731
         ind = dict(rounds=x['rounds'], rounds_tr=x['r_tr'], rounds_ct=x['r_ct'], kills=x['kills'],
                    awp_pct=div(x['awp'], x['kills']), entry_pct=div(x['ab1'], x['r_tr']), entry_sucesso=div(x['ab1_k'], x['ab1']),
-                   second_pct=div(x['ab2'], x['r_tr']), trade_kill_pct=div(x['tk'], x['kills']), trocado_pct=div(x['traded'], x['deaths']),
+                   second_pct=div(x['ab2'], x['r_tr']), trade_kill_pct=div(x['tk'], x['k_conh']), trocado_pct=div(x['traded'], x['d_conh']),
                    dist_media_m=round(sum(x['dist']) / len(x['dist']), 1) if x['dist'] else None, sobrevivencia=div(x['vivo_fim'], x['rounds']),
                    flash_assist_r=div(x['fa'], x['rounds']), flashes_r=div(x['fl'], x['rounds']),
                    anchor_a=div(x['anc']['A'], x['ct_site_obs']), anchor_b=div(x['anc']['B'], x['ct_site_obs']), rotacao=div(x['rot'], x['ct_site_obs']),
@@ -185,7 +191,7 @@ def analisa(partidas, pasta):
                         funcao_usuario=um.get('funcao', ''), funcao_ct_usuario=um.get('funcao_ct', ''), observacao=um.get('obs', ''),
                         recomendada=um.get('funcao') or obs[0], confianca=conf, origem='INFERIDO', evidencias=x['ev'][-40:]))
     # pontos fortes e de melhoria: comparação com a mediana do próprio time no recorte
-    chaves = [('entry_sucesso', 'sucesso nas aberturas', True), ('trade_kill_pct', 'trocas feitas', True), ('trocado_pct', 'mortes que receberam troca', True),
+    chaves = [('entry_sucesso', 'sucesso nas aberturas', True), ('trade_kill_pct', 'trocas comprovadas feitas', True), ('trocado_pct', 'mortes trocadas por colega vivo', True),
               ('sobrevivencia', 'sobrevivência', True), ('flash_assist_r', 'assistências de flash por round', True)]
     for c, nome, maior in chaves:
         vals = sorted(p['indicadores'][c] for p in out if p['indicadores'][c] is not None)

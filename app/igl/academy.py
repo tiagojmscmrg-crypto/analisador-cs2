@@ -22,6 +22,7 @@ import time
 import uuid
 
 from . import replaydata
+from . import rounds as rounds_m
 from .rounds import TEMPO_C4, TEMPO_ROUND
 
 VERSAO = 'academy-1'
@@ -254,7 +255,7 @@ def estado_no_corte(pasta, partidas, k, r, t, rotulo_seed=None):
                             item.update(conhecimento='última posição vista', x=pv[0], y=pv[1], visto_relogio=relogio_em(rd, tv)[1], idade_s=round(tt - tv, 1))
                 advs.append(item)
         feed = [dict(relogio=relogio_em(rd, x['t'])[1], matador=rot.get(x['matador'], 'mundo') if x['matador'] else 'mundo', vitima=rot.get(x['vitima'], '?'),
-                     troca=bool(x['troca'])) for x in rd['mortes'] if x['t'] < tt]
+                     troca=rounds_m.trade_kill(x)) for x in rd['mortes'] if x['t'] < tt]
         rest, txt, tipo = relogio_em(rd, tt)
         plantada = tipo == 'bomba'
         return dict(t_rel=round(tt - t, 2), relogio=round(rest, 2), relogio_txt=txt, relogio_tipo=tipo, vivos=list(_vivos_antes(rd, tt)), aliados=aliados,
@@ -303,7 +304,7 @@ def revelacao(pasta, partidas, tent):
     seq = []
     for x in rd['mortes']:
         if x['t'] >= t:
-            seq.append(dict(t=x['t'], relogio=rel(x['t']), tipo='abate', texto=f"{x['matador'] or 'mundo'} eliminou {x['vitima']}" + (' (troca)' if x['troca'] else ''),
+            seq.append(dict(t=x['t'], relogio=rel(x['t']), tipo='abate', texto=f"{x['matador'] or 'mundo'} eliminou {x['vitima']}" + (' (troca)' if rounds_m.trade_kill(x) else ''),
                             lado=x['time_vitima']))
     if rd['plant_t'] is not None and rd['plant_t'] >= t:
         seq.append(dict(t=rd['plant_t'], relogio=_mm(TEMPO_ROUND - rd['plant_t']), tipo='plant', texto=f"C4 plantada{' no ' + rd['site'] if rd['site'] else ''}"))
@@ -356,7 +357,7 @@ def _detalhe_pos_corte(pasta, k, m, rd, t, rotulos):
         if x['t'] >= t:
             pos = replaydata.posicao_antes(rp, rd['r'], pidx[x['vitima']], x['t']) if rp and x['vitima'] in pidx else None
             ev.append(dict(t=x['t'], tipo='abate', lado=x['time_vitima'], fato=True,
-                           texto=f"{nm(x['matador'])} eliminou {nm(x['vitima'])}" + (' (troca)' if x['troca'] else '') + (f" · {onde(pos[0], pos[1])}" if pos and onde(pos[0], pos[1]) else '')))
+                           texto=f"{nm(x['matador'])} eliminou {nm(x['vitima'])}" + (' (troca)' if rounds_m.trade_kill(x) else '') + (f" · {onde(pos[0], pos[1])}" if pos and onde(pos[0], pos[1]) else '')))
     if rd['plant_t'] is not None and rd['plant_t'] >= t:
         ev.append(dict(t=rd['plant_t'], tipo='plant', fato=True, texto=f"C4 plantada{' no ' + rd['site'] if rd['site'] else ''}"))
     if rd.get('defuse_t') is not None and rd['defuse_t'] >= t:

@@ -9,8 +9,10 @@ Definições (documentadas também em docs/IGL_FASE4.md):
 - permanencia: amostras em que o jogador ficou parado ou quase (< 1 m/s);
 - primeiros_contatos: posição de quem matou e de quem morreu no primeiro abate do round;
 - primeiras_eliminacoes / primeiras_mortes: abate de abertura feito / sofrido pelo lado escolhido (posição de quem matou / morreu);
-- mortes_isoladas: mortes do lado escolhido não trocadas e sem aliado vivo a até 15 m;
-- trocas: posição de quem fez um abate de troca;
+- mortes_isoladas: mortes do lado escolhido sem troca comprovada (camada verificável; desconhecida e vingada sem par
+  ficam fora) e sem aliado vivo a até 15 m;
+- trocas: posição de quem fez uma trade kill comprovada em jogo (as póstumas ficam fora: a posição é a de quem já tinha
+  morrido);
 - rotacoes: amostras de jogador que percorreu mais de 30 m nos 8 s seguintes, depois do primeiro contato;
 - reagrupamentos: centro do grupo quando 3+ aliados ficam a até 12 m desse centro, tendo estado espalhados 8 s antes;
 - perda_vantagem: mortes do lado escolhido quando ele tinha mais jogadores vivos;
@@ -22,6 +24,7 @@ import math
 
 from . import amostras as am
 from . import replaydata
+from . import rounds as rounds_m
 
 CEL = 16
 N = 1024 // CEL
@@ -166,14 +169,14 @@ def calcula(pasta, partidas, camada, f, normalizar='round'):
                     p = pk(mo['vitima'], t)
                     if p:
                         soma(p[0], p[1], 1, k, r, t)
-                elif camada == 'mortes_isoladas' and vit_eq and not mo['trocado'] and ok_jog(mo['vitima']):
+                elif camada == 'mortes_isoladas' and vit_eq and rounds_m.sem_troca(mo) and ok_jog(mo['vitima']):
                     p = pk(mo['vitima'], t)
                     if not p:
                         continue
                     aliados = [am.pos_em(x, t) for x in todos_eq.values() if x['nome'] != mo['vitima']]
                     if all(math.hypot(a[0] - p[0], a[1] - p[1]) * mpp > 15 for a in aliados if a):
                         soma(p[0], p[1], 1, k, r, t)
-                elif camada == 'trocas' and mo['troca'] and mat_eq and ok_jog(mo['matador']):
+                elif camada == 'trocas' and rounds_m.trade_kill_em_jogo(mo) and mat_eq and ok_jog(mo['matador']):
                     p = pk(mo['matador'], t)
                     if p:
                         soma(p[0], p[1], 1, k, r, t)

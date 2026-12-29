@@ -15,6 +15,7 @@ import time
 import uuid
 
 from . import replaydata
+from . import rounds as rounds_m
 from .rounds import TEMPO_C4, TEMPO_ROUND
 
 PERSPECTIVAS = ('espectador', 'time', 'jogador')
@@ -80,7 +81,7 @@ def estado(pasta, partidas, k, r, t, perspectiva='time'):
                 else:
                     item.update(x=None, y=None, hp=None, conhecimento='desconhecido')
         jog.append(item)
-    mortes = [dict(t=x['t'], matador=x['matador'], vitima=x['vitima'], troca=x['troca']) for x in rd['mortes'] if x['t'] <= t]
+    mortes = [dict(t=x['t'], matador=x['matador'], vitima=x['vitima'], troca=rounds_m.trade_kill(x)) for x in rd['mortes'] if x['t'] <= t]
     es = [e for e in rd['estados'] if e['t'] <= t]
     vivos = (es[-1]['meu'], es[-1]['adv']) if es else None
     plantada = rd['plant_t'] is not None and rd['plant_t'] <= t

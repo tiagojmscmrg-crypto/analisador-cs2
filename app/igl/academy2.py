@@ -22,6 +22,7 @@ import uuid
 from . import academy as ac
 from . import regioes as reg
 from . import replaydata
+from . import rounds as rounds_m
 
 MODALIDADES = {
     'treinar_dificuldades': 'Treinar dificuldades', 'revisar_decisoes': 'Revisar decisões', 'vantagens': 'Vantagens desperdiçadas',
@@ -683,7 +684,7 @@ def continuacao(pasta, partidas, tid, perspectiva='time', passo=0.5):
     # Cada quadro diz quantos abates já tinham acontecido até ele (mesma regra dos vivos: t < instante do quadro).
     mortes_ord = sorted(rd['mortes'], key=lambda x: x['t'])
     abates = [dict(t_rel=round(x['t'] - t0, 2), relogio=ac.relogio_em(rd, x['t'])[1], matador=rot.get(x['matador'], 'mundo') if x['matador'] else 'mundo',
-                   vitima=rot.get(x['vitima'], '?'), troca=bool(x.get('troca'))) for x in mortes_ord]
+                   vitima=rot.get(x['vitima'], '?'), troca=rounds_m.trade_kill(x)) for x in mortes_ord]
     quadros = []
     tt = t0
     while tt <= fim + 1e-6:
