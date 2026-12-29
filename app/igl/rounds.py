@@ -68,7 +68,12 @@ def partida(k, deb, pasta, p=None, cfg=None):
         return c[1]
     if deb is None:
         deb = json.load(open(os.path.join(pasta, 'rp', f'deb_{k}.json'), encoding='utf-8'))
-    out = _monta(k, deb, pasta, p or {}, cfg)
+    mot = ids.identidade_arquivo(deb, k) if isinstance(deb, dict) else None
+    if mot:   # identidade do ARQUIVO antes das linhas: deb de outra partida fica inteiro de fora (sem herdar o número)
+        out = dict(partida=k, mapa=(p or {}).get('mapa', ''), data=(p or {}).get('data', ''), ts=(p or {}).get('ts'), rounds=[],
+                   avisos=[f'partida {k}: {mot}; ficou de fora'], elenco=[], cobertura=None, ambiguos=[], bots=[], replay=False)
+    else:
+        out = _monta(k, deb, pasta, p or {}, cfg)
     if chave[2] is not None:
         _CACHE[k] = (chave, out)
     return out

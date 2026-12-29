@@ -21,6 +21,7 @@ import time
 
 from . import replaydata
 from . import rounds as rounds_m
+from ..estat.ids import do_arquivo
 
 REGRAS = dict(awp=0.35, awp_min=8, entry=0.25, second=0.20, trader=0.25, lurker_m=14.0, flash_assist=0.15, flashes=1.2,
               anchor=0.55, anchor_m=18.0, rotator=0.30)
@@ -73,6 +74,8 @@ def analisa(partidas, pasta):
         mpp = replaydata.m_por_px(rp) if rp else None
         try:
             deb = json.load(open(os.path.join(pasta, 'rp', f"deb_{m['partida']}.json"), encoding='utf-8'))
+            if not do_arquivo(deb, m['partida']):   # deb de outra partida: sem placar desta
+                deb = {}
             for p in rounds_m.da_partida(deb, m['partida']).get('placar') or []:
                 if p.get('time') == 'meu' and el.get(p['nome']) and el[p['nome']]['steamid']:
                     x = j(el[p['nome']]['steamid'], p['nome'])

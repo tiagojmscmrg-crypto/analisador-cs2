@@ -32,6 +32,9 @@ def _neblina(pasta, k):
     except (OSError, ValueError):
         return {}
     from .rounds import da_partida, _r
+    from ..estat.ids import do_arquivo
+    if not do_arquivo(d, k):   # deb de outra partida: sem a neblina dele
+        return {}
     out = {}
     for x in da_partida(d, k).get('neblina') or []:
         if _r(x) is None:
