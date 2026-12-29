@@ -76,6 +76,20 @@ class CamadasCoach(Base):
         self.assertEqual('Conta como troca no placar' in m[0]['texto'], bool(x['vinga_fato']['estatistica']))
 
 
+class CoachAutoVinganca(Base):
+    NOMES = (('A2', 'A1', 'A3'), ('B', 'R2'))   # quem lê é A2
+
+    def test_sem_terceira_pessoa_nem_em_seguida(self):
+        self.monta([dict(t=10.0, tick=100, a='B', v='A2'), dict(t=12.0, tick=120, a='A2', v='B', arma='hegrenade')], {})
+        m = [dict(partida=1, r=1, t=12.0, tipo='ok', cat='troca', titulo='Trade do A2', texto='Quando o A2 morreu, você matou B em seguida, com HE.')]
+        fato_troca.corrige_momentos(m, servidor._dados('kills_all'), servidor._dados('placar'))
+        tx = m[0]['texto']
+        self.assertEqual(m[0]['troca_autoria'], 'auto_vinganca_postuma')
+        self.assertTrue(tx.startswith('Depois da sua morte, você matou B, com HE.'), tx)
+        self.assertNotIn('em seguida', tx)
+        self.assertNotIn('Quando o A2', tx)
+
+
 class Parcial(Base):
     NOMES = (('A1', 'A2', 'A3'), ('B', 'R2'))
 

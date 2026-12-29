@@ -125,6 +125,8 @@ class IGL(Base):
         q = {x['chave']: x for x in T['metricas']}
         self.assertEqual((q['tat_apoio']['num'], q['tat_apoio']['den']), (0, 1))   # só a morte de A2 (sem troca)
         self.assertEqual((q['tat_trocadas']['num'], q['tat_trocadas']['den']), (1, 2))
+        self.assertEqual((T['base'], T['base_apoio']), (2, 1))           # a tela mostra as duas bases
+        self.assertIn('autoria conhecida', ' '.join(q['tat_apoio']['limitacoes']))
 
     def test_funcoes_com_deb_malformado(self):
         from app.igl import funcoes
