@@ -17,6 +17,14 @@ Uma prioridade ou ponto forte cujo objetivo ainda cabe no intervalo aparece como
 - Presença por round: jogadores com posição no replay naquele round. Saída, entrada e reconexão mudam os vivos iniciais.
 
 ## Troca (`app/estat/trocas.py`)
+**Duas leituras, sempre separadas (P2 etapa 7).** Os indicadores históricos de trades (`trocadas`, `kills_troca`, `adv_trocadas`), a distribuição dos tempos e o estudo de sensibilidade das janelas usam a regra estatística abaixo, pela ordem da lista de eliminações: são a mesma regra do Placar e das referências anteriores. As **avaliações táticas** leem só a camada verificável do contrato de trocas (`rounds.verificavel`, a partir de `synq._canonico`: o mesmo contrato e a mesma cobertura do round do servidor e da Central):
+- `analise.taticas`: taxas `tat_trocadas`, `tat_apoio`, `tat_kills_troca` e `tat_adv_trocadas`, com a base só nas trocas conhecidas (houve ou não houve), e as categorias das mortes do seu time (trocada por colega vivo, as duas póstumas, autoria incerta, resposta não identificada, vingada sem par, sem troca, desconhecida e não se aplica), cada uma com as evidências que abrem no Replay. Sem objetivo: não gera prioridade;
+- funções dos jogadores: Trader e "trocas comprovadas feitas" contam só a trade kill comprovada feita em jogo (as póstumas ficam fora), sobre os abates com o fato conhecido; "mortes trocadas por colega vivo", sobre as mortes com a troca conhecida;
+- mapas de calor: "mortes isoladas" só com a falta de troca comprovada; "trocas" só com trade kill comprovada feita em jogo;
+- killfeed do Academy e dos snapshots: "(troca)" só com trade kill comprovada.
+
+A falta de informação no registro (eliminações ausentes, ordem sem tick, equipe desconhecida) nunca vira falta de troca nem penaliza o jogador.
+
 A eliminação Q (A mata V) é **trade kill** quando vinga uma morte anterior X, no mesmo round, tal que: X foi eliminação de um colega de A por adversário; o matador de X é V; 0 ≤ t(Q) − t(X) ≤ janela; X ainda não vingada. Mortes no mesmo instante valem se X veio antes na ordem dos eventos. **Várias candidatas:** vinga só a mais recente (mesma regra do placar). A morte X é a **trade death**; as outras do mesmo matador contam como "vingadas sem par". Fora: suicídio/mundo, team kill, ambíguo, duplicada (mesmo round, segundo, matador e vítima), morte inválida ou depois do fim do round.
 Janela padrão 5 s; opções 1–7 s ou personalizada (0,5–15 s). Distribuição: até 1 s, 1–2, 2–3, 3–4, 4–5, acima de 5 s.
 
@@ -34,7 +42,7 @@ replay em 20 s 1992/1994 jogadores-round. Classe: pistol (1º round de cada meta
 | plant_t, plant_time, plant_xy, site, defuse_t | OBSERVADO | site pela posição no radar |
 | vivos_plant | CALCULADO | (seu time, adversário) no plant |
 | estados | CALCULADO | {meu, adv, t, pos_plant}, começando pela presença observada |
-| mortes | OBSERVADO + CALCULADO | nomes, SteamIDs, times, tipo, troca, trocado, dt_troca, arma |
+| mortes | OBSERVADO + CALCULADO | nomes, SteamIDs, times, tipo, troca, trocado, dt_troca (históricos), arma; `troca_estado`, `troca_autoria`, `troca_por`, `troca_t`, `troca_dt`, `troca_motivos`, `vinga_estado`, `vinga_identificada`, `vinga_autoria`, `vinga_vitima`, `vinga_dt`, `vinga_motivos` (camada verificável) |
 | primeira, primeira_t | CALCULADO | quem fez a primeira eliminação entre os times |
 | pp | OBSERVADO (posições) | CT vivos no plant, dano e acertos de CT em TR depois do plant, menor distância de CT vivo à bomba, CT vivos no fim e se estavam longe |
 
@@ -49,7 +57,7 @@ Cada indicador conta o round uma vez, no instante em que a situação apareceu: 
 - Tudo separado por bombsite e pela situação no plant (5x5, 4x3…).
 
 ## Funções dos jogadores (`app/igl/funcoes.py`)
-Por SteamID64, INFERIDO, confiança por rounds (< 20 baixa, < 60 moderada). Regras: AWPer 35%+ das eliminações de AWP (mín. 8); Entry 25%+ dos rounds TR na primeira eliminação/morte; Second Entry 20%+ na segunda; Trader 25%+ de trade kills; Lurker distância média ao colega vivo mais próximo nos primeiros 60 s ≥ 14 m; Support 0,15+ assistências de flash ou 1,2+ flashes por round; Anchor A/B 55%+ dos rounds CT a até 18 m do bombsite aos 20 s; Rotator troca de bombsite (20/45/70 s) em 30%+ dos rounds CT. IGL e caller secundário: só manual.
+Por SteamID64, INFERIDO, confiança por rounds (< 20 baixa, < 60 moderada). Regras: AWPer 35%+ das eliminações de AWP (mín. 8); Entry 25%+ dos rounds TR na primeira eliminação/morte; Second Entry 20%+ na segunda; Trader 25%+ de trade kills comprovadas feitas em jogo, sobre os abates com o fato conhecido; Lurker distância média ao colega vivo mais próximo nos primeiros 60 s ≥ 14 m; Support 0,15+ assistências de flash ou 1,2+ flashes por round; Anchor A/B 55%+ dos rounds CT a até 18 m do bombsite aos 20 s; Rotator troca de bombsite (20/45/70 s) em 30%+ dos rounds CT. IGL e caller secundário: só manual.
 
 ## Playbook
 Estratégia: identificador, código, nome, descrição, mapa, versão do mapa, lado, categoria, objetivo, dificuldade, ritmo, compra, jogadores recomendados, tags, regiões, recursos, condições (início, cancelamento, adaptação), planos (principal, alternativo, emergência), responsável pela chamada, comunicação, erros comuns, pós-plant, recuperação, observações do treinador, referências, situação (oficial, modelo, observada, importada, em treino, aprovada), favorita, variação de, experimental + aviso, histórico (até 40 versões com resumo da mudança). Quadro: 5 jogadores (função, responsabilidade, região) e etapas (nome, segundo do round, descrição, posições por jogador com andar, desenhos: seta, trajetória, região, texto, marca, utilitária). Coordenadas = pixels do radar 1024. Estatísticas por estratégia vêm dos rounds ligados (usos, V/D, taxa, IC, última utilização).

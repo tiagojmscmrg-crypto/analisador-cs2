@@ -83,13 +83,13 @@ Os termos que as telas usam estão em `docs/P2_TROCAS_TERMOS.md`.
 
 ## Pendências obrigatórias para o fechamento da P2
 
-1. **IGL: migrar as interpretações táticas para a camada verificável.** O IGL (`igl/rounds.mortes_round`, `igl/analise.trades`) pode manter por enquanto as marcas históricas nos totais. Antes de fechar a P2, toda leitura tática que ele fizer (apoio, resposta, trade kill como evidência) deve passar a ler `troca_verificavel` e as relações verificáveis do contrato.
+1. **IGL: interpretações táticas na camada verificável (etapa 7): feito.** Taxas e categorias táticas, funções, mapas de calor e killfeed do Academy e dos snapshots leem a camada verificável; os indicadores históricos e o estudo de sensibilidade continuam à parte (`docs/IGL_DATA_DICTIONARY.md`).
 2. **Equipe desconhecida na origem (`app/motor/extras.py`).** Ao montar o placar, o motor grava `inimigo` para qualquer jogador cuja equipe não coincide com a do dono, inclusive quando a equipe é desconhecida. Na leitura, a equipe desconhecida já não vira adversário (`estat.ids.equipe`), mas a origem ainda deve gravar a equipe desconhecida como tal.
 3. **KAST (etapa 4):** feito. O componente T lê o contrato (`troca_verificavel`), sem regra própria (ver `docs/P2_KAST.md`).
 4. **Leituras sem a normalização de partida do servidor.** Leem `rp/deb_<k>.json` ou `rp/rp_<k>.json` direto, sem `servidor._normaliza_partida` (linha de outra partida não é excluída; partida ilegível não é registrada): `app/igl/rounds.py` (`partida`), `app/igl/snapshot.py`, `app/igl/funcoes.py`, `app/igl/replaydata.py`, `app/estudo.py` (leituras de `rp_<k>.json` em `_tiros`, `_rp`, `round_detalhe` e `trilhas_pro`). A Central (`synq._canonico`) já segue a normalização do servidor no placar, nas notas e na tabela de eliminações (etapa 6). Serão adaptadas quando cada módulo for migrado; as telas migradas na etapa 5 leem só pelo servidor.
 5. **Remoção segura da variável legada com nome fixo (`web/js/onda11.js`, sem uso desde a etapa 5; `web/js/onda17.js`).** Pré-existente. A remoção será feita sem expor o nome nos pacotes (por exemplo, sem a linha antiga como contexto nem como remoção visível no diff entregue).
 6. **Validação no Windows/WebView2 e CI remota.** Seguem obrigatórias e não foram disparadas.
-7. **Textos do IGL.** O IGL ainda usa a frase "vingaram um colega" no estudo de trades (`igl/analise.py`). Será harmonizado junto com a migração tática (item 1).
+7. **Textos do IGL (etapa 7): feito.** As evidências do estudo de trades usam o vocabulário único.
 
 ## Limite registrado: momentos do Coach que o motor antigo não gravou
 
