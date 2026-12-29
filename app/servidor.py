@@ -44,9 +44,10 @@ def _treino(n=10):
     """Os erros que mais se repetem nas últimas partidas, a partir do Coach."""
     P = analisador.partidas()[-n:]
     pd_ = config.pasta_dados()
-    mt = lambda f: os.path.getmtime(f) if os.path.exists(f) else 0  # noqa: E731
-    # os erros "Sozinho" dependem do kills_all (deb_<k>.json) além do Coach (rp_<k>.json)
-    chave = tuple((r['partida'], mt(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")), mt(os.path.join(pd_, 'rp', f"deb_{r['partida']}.json"))) for r in P)
+    from .estat.ids import assinatura
+    # os erros "Sozinho" dependem do kills_all (deb_<k>.json) além do Coach (rp_<k>.json); a assinatura muda quando o
+    # arquivo é substituído, mesmo com a data de modificação preservada
+    chave = tuple((r['partida'], assinatura(os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")), assinatura(os.path.join(pd_, 'rp', f"deb_{r['partida']}.json"))) for r in P)
     if _CACHE_TREINO.get('k') == chave:
         return _CACHE_TREINO['v']
     from .motor.pacote import ler_json
@@ -91,18 +92,18 @@ def _rp_fora(pd_, k):
     from .estat.ids import identidade_arquivo
     from .motor.pacote import ler_json
     f = os.path.join(pd_, 'rp', f'rp_{k}.json')
-    try:
-        st = os.stat(f)
-    except OSError:
+    from .estat.ids import assinatura
+    a = assinatura(f)
+    if a is None:
         return None
     c = _ID_RP.get(f)
-    if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
-        return c[2]
+    if c and c[0] == a:
+        return c[1]
     try:
         mot = identidade_arquivo(ler_json(f), k)
     except Exception:   # ilegível: cada leitor trata como já tratava (arquivo ilegível)
         mot = None
-    _ID_RP[f] = (st.st_mtime_ns, st.st_size, mot)
+    _ID_RP[f] = (a, mot)
     return mot
 
 
@@ -121,7 +122,8 @@ def _all(nome):
     pd_ = config.pasta_dados()
     ks = sorted(r['partida'] for r in analisador.partidas())
     arqs = [(k, os.path.join(pd_, 'rp', f'rp_{k}.json')) for k in ks]
-    chave = (nome, tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)))
+    from .estat.ids import assinatura
+    chave = (nome, tuple((k, assinatura(a)) for k, a in arqs))   # muda com o arquivo substituído (mesmo com a data preservada)
     if _CACHE_ALL.get(nome, {}).get('k') == chave:
         return _momentos(_CACHE_ALL[nome]['v']) if nome == 'all_momentos' else _CACHE_ALL[nome]['v']
     from .motor.pacote import ler_json
@@ -240,14 +242,11 @@ def _deb(nome):
     arqs = [(k, os.path.join(pd_, 'rp', f'deb_{k}.json')) for k in ks]
     fc = os.path.join(pd_, 'igl_config.json')
 
-    def _st(f):   # o resultado também depende do rp_<k>.json (identidade do Replay e assistências do KAST)
-        try:
-            st = os.stat(f)
-            return (st.st_mtime_ns, st.st_size)
-        except OSError:
-            return None
-    chave = tuple((k, os.path.getmtime(a)) for k, a in arqs if os.path.exists(a)) + ((os.path.getmtime(fc) if os.path.exists(fc) else 0),) + \
-        tuple((k, _st(os.path.join(pd_, 'rp', f'rp_{k}.json'))) for k in ks)
+    from .estat.ids import assinatura
+    # a assinatura de cada deb_<k>.json e rp_<k>.json (identidade do Replay e assistências do KAST) e do igl_config:
+    # muda com o arquivo substituído, mesmo com a data de modificação preservada
+    chave = tuple((k, assinatura(a)) for k, a in arqs) + (assinatura(fc),) + \
+        tuple((k, assinatura(os.path.join(pd_, 'rp', f'rp_{k}.json'))) for k in ks)
     if _CACHE_DEB.get('k') != chave:
         tudo = {n: [] for n in DEB}
         # o que cada arquivo trouxe, para o KAST não tomar fonte ausente por ausência comprovada; e o que ficou de fora

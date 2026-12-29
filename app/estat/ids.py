@@ -10,6 +10,7 @@ Os eventos gravados pelo analisador (kills_all, replay_eventos) trazem o nome do
 """
 import decimal
 import math
+import os
 import re
 import unicodedata
 
@@ -106,6 +107,18 @@ def da_partida(linhas, k):
 
 OUTRA_PARTIDA = 'arquivo identificado como de outra partida (cabeçalho)'
 CABECALHO_ILEGIVEL = 'cabeçalho de partida ilegível no arquivo'
+
+
+def assinatura(f):
+    """Identidade de um arquivo para os caches: (origem absoluta, data de modificação em ns, tamanho, inode/índice e
+    ctime em ns), ou None se não existe. Um arquivo substituído (outro conteúdo, outro tamanho ou outro arquivo no mesmo
+    caminho) muda a assinatura mesmo quando a data de modificação é preservada. A mesma regra em todos os caches de
+    deb_<k>.json / rp_<k>.json."""
+    try:
+        st = os.stat(f)
+    except (OSError, TypeError, ValueError):
+        return None
+    return (os.path.abspath(f), st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
 
 
 def identidade_arquivo(d, k):

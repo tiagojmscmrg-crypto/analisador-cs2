@@ -86,20 +86,19 @@ def _ler(f, extrai):
     """Lê um arquivo de dados uma vez enquanto ele não mudar (data de modificação + tamanho). Nunca grava.
     Erro de leitura não interrompe a Central: `extrai` recebe um _Ilegivel e decide o que devolver."""
     from ..motor.pacote import ler_json
-    try:
-        st = os.stat(f)
-    except OSError:
+    a = _ids.assinatura(f)   # a mesma identidade de cache do servidor e do IGL
+    if a is None:
         _LIDOS.pop(f, None)
         return None
     c = _LIDOS.get(f)
-    if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
+    if c and c[0] == a:
         return c[2]
     try:
         d = ler_json(f)
     except Exception as e:   # noqa: BLE001 — qualquer falha de leitura vira "ilegível", nunca exceção na Central
         d = _Ilegivel(f'{type(e).__name__}: {e}'[:200])
     v = extrai(d)
-    _LIDOS[f] = (st.st_mtime_ns, st.st_size, v)
+    _LIDOS[f] = (a, None, v)
     while len(_LIDOS) > _LIDOS_MAX:
         _LIDOS.pop(next(iter(_LIDOS)))
     return v
@@ -781,12 +780,8 @@ _RESUMOS = {}   # (pasta, k) -> (assinatura, {SteamID: indicadores}); só em mem
 
 
 def _assinatura(pasta, k, linha):
-    f = os.path.join(pasta, 'rp', f'deb_{k}.json')
-    try:
-        st = os.stat(f)
-    except OSError:
-        return None
-    return (st.st_mtime_ns, st.st_size, repr((linha or {}).get('foco')))
+    a = _ids.assinatura(os.path.join(pasta, 'rp', f'deb_{k}.json'))
+    return None if a is None else (a, repr((linha or {}).get('foco')))
 
 
 def resumo_partida(pasta, k, linha):
