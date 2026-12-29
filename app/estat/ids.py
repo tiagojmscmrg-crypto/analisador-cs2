@@ -104,13 +104,29 @@ def da_partida(linhas, k):
     return out
 
 
-def do_arquivo(d, k):
-    """O conteúdo `d` de rp_<k>.json / deb_<k>.json é da partida k? O campo `partida` do arquivo, quando legível, tem de
-    ser k; ausente ou ilegível vale o número do arquivo (a mesma regra das linhas)."""
+OUTRA_PARTIDA = 'arquivo identificado como de outra partida (cabeçalho)'
+CABECALHO_ILEGIVEL = 'cabeçalho de partida ilegível no arquivo'
+
+
+def identidade_arquivo(d, k):
+    """Por que o conteúdo `d` de rp_<k>.json / deb_<k>.json NÃO é da partida k (None quando é). Vem ANTES da
+    normalização das linhas: o cabeçalho `partida` do arquivo, quando existe, tem de ser k — um arquivo de outra
+    partida (ou com a identificação ilegível) fica inteiro de fora, e as linhas sem o campo nunca herdam o número do
+    nome do arquivo. Sem o cabeçalho (arquivos antigos), vale o número do arquivo."""
     if not isinstance(d, dict):
-        return False
+        return 'arquivo sem tabelas'
     v = d.get('partida')
-    return _vazio(v) or inteiro(v) is None or inteiro(v) == inteiro(k)
+    if _vazio(v):
+        return None
+    q = inteiro(v)
+    if q is None:
+        return CABECALHO_ILEGIVEL
+    return None if q == inteiro(k) else OUTRA_PARTIDA
+
+
+def do_arquivo(d, k):
+    """O conteúdo `d` de rp_<k>.json / deb_<k>.json é da partida k? (identidade_arquivo)"""
+    return identidade_arquivo(d, k) is None
 
 
 def elenco(placar, k=None):

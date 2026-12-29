@@ -54,7 +54,7 @@ def _treino(n=10):
     com_coach = 0
     for r in P:
         p = os.path.join(pd_, 'rp', f"rp_{r['partida']}.json")
-        if not os.path.exists(p):
+        if not os.path.exists(p) or _rp_fora(pd_, r['partida']):   # Replay de outra partida: nunca entra nesta
             continue
         T = ler_json(p)['tabelas'].get('replay_momentos') or {'c': [], 'v': []}
         if T['v']:
@@ -82,6 +82,30 @@ def _treino(n=10):
     return res
 
 
+_ID_RP = {}   # caminho -> (mtime_ns, tamanho, motivo): a identidade de cada rp_<k>.json, lida uma vez enquanto não mudar
+
+
+def _rp_fora(pd_, k):
+    """Motivo pelo qual rp_<k>.json NÃO é da partida k (estat.ids.identidade_arquivo: cabeçalho de outra partida ou
+    ilegível), ou None (é da partida, ou não existe). Vale para o Replay, o Coach, o treino e as assistências do KAST."""
+    from .estat.ids import identidade_arquivo
+    from .motor.pacote import ler_json
+    f = os.path.join(pd_, 'rp', f'rp_{k}.json')
+    try:
+        st = os.stat(f)
+    except OSError:
+        return None
+    c = _ID_RP.get(f)
+    if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
+        return c[2]
+    try:
+        mot = identidade_arquivo(ler_json(f), k)
+    except Exception:   # ilegível: cada leitor trata como já tratava (arquivo ilegível)
+        mot = None
+    _ID_RP[f] = (st.st_mtime_ns, st.st_size, mot)
+    return mot
+
+
 _CACHE_DEB = {}
 DEB = ('lances', 'rounds_deb', 'decisoes', 'gran_efeito', 'gran_sem_estouro', 'placar', 'kills_all', 'nota_rounds', 'economia', 'eco_jog', 'compras_conselho',
        'posicao_tempo', 'lineups', 'mira_jogadores', 'mortes_causa', 'duelos', 'mira_trilha', 'lances_vis', 'lances_traj', 'neblina', 'corpo', 'spray', 'trocas_ctx')
@@ -106,6 +130,8 @@ def _all(nome):
         if not os.path.exists(a):
             continue
         try:
+            if _rp_fora(pd_, k):   # Replay de outra partida: nunca entra nesta
+                continue
             t = ler_json(a)['tabelas'].get(ALL[nome])
         except (OSError, ValueError):
             continue
@@ -228,6 +254,13 @@ def _deb(nome):
             except (OSError, ValueError):
                 exclusoes.append(dict(partida=k, tabela='*', motivo='arquivo do Debrief ilegível'))
                 continue
+            # identidade do ARQUIVO antes da normalização das linhas: deb_<k>.json com o cabeçalho de outra partida
+            # (ou ilegível) fica inteiro de fora — as linhas sem o campo nunca herdam o número do nome do arquivo
+            from .estat.ids import identidade_arquivo
+            mot = identidade_arquivo(d, k)
+            if mot:
+                exclusoes.append(dict(partida=k, tabela='*', motivo=mot))
+                continue
             for n in DEB:
                 tem = n in d
                 v = d.get(n, [])
@@ -245,6 +278,10 @@ def _deb(nome):
                 if n == 'kills_all':
                     cobertura[k] = dict(kills='ausente' if not tem else ('invalida' if invalida else 'ok'), parcial=parcial)
                 tudo[n].extend(v)
+        for k, _a in arqs:   # o Replay (rp_<k>.json) de outra partida também fica registrado
+            mot = _rp_fora(pd_, k)
+            if mot:
+                exclusoes.append(dict(partida=k, tabela='replay', motivo=mot))
         tudo['exclusoes'] = exclusoes
         try:
             _agrupa_lineups(tudo['lineups'])
@@ -290,7 +327,9 @@ def _deb(nome):
 
             def _assist_replay(k):
                 f = os.path.join(pd_, 'rp', f'rp_{k}.json')
-                return contadores_assist_replay(ler_json(f).get('tabelas') or {}) if os.path.exists(f) else {}
+                if not os.path.exists(f) or _rp_fora(pd_, k):   # Replay de outra partida: sem as assistências dele
+                    return {}
+                return contadores_assist_replay(ler_json(f).get('tabelas') or {})
             tudo['kast_rounds'] = corrige_kast(tudo['kills_all'], tudo['nota_rounds'], tudo['placar'], _assist_replay, cobertura, exclusoes, cob_r)
         except Exception:
             # sem o cálculo (ou sem o contrato de trocas), o placar fica sem KAST (o gravado preservado ao lado), nunca a
@@ -416,7 +455,7 @@ def _dados(nome):
         if k == 901:
             return recurso('pro_901.json')  # demo de exemplo que vem com o programa
         p = os.path.join(pd_, 'rp', 'pro', f'compacto_{k}.json') if 900 <= k < 9000 else os.path.join(pd_, 'rp', f'rp_{k}.json')
-        if not os.path.exists(p):
+        if not os.path.exists(p) or (not 900 <= k < 9000 and _rp_fora(pd_, k)):   # Replay de outra partida: não é servido
             return None
         try:  # arquivo grande: vai direto do disco (os antigos, gravados fora do UTF-8, são convertidos antes)
             with open(p, 'rb') as f:
