@@ -29,6 +29,18 @@ PASSOS_JS = 'passos.js'
 OBRIGATORIOS = ('renderizador', 'carregou', 'central', 'placar_abre', 'placar', 'igl_abre', 'igl_trades_abre', 'igl_trades',
                 'replay_abre', 'replay', 'troca_textos', 'sem_erros')
 ESPERA_EXECUTOR = 120   # s: depois de a janela fechar, quanto esperar o executor terminar antes de dá-lo por interrompido
+# s: quanto esperar a ponte JS do pywebview ficar pronta. O pywebview só injeta a ponte no NavigationCompleted do
+# WebView2, que vem depois do evento load da página (imagens e folhas de estilo incluídas); com um perfil grande isso
+# passa de 26 s. Esperar só um tempo fixo e chamar evaluate_js (que espera mais 20 s e então levanta
+# WebViewException('Main window failed to start')) fechava a janela antes do primeiro passo.
+ESPERA_PONTE = 600
+# os eventos do pywebview que marcam a ponte pronta, do mais exato ao mais antigo (6.x: _pywebviewready; 5.x: loaded)
+EVENTOS_PONTE = ('_pywebviewready', 'loaded')
+# a carga da página (só tempos e caminhos de URL do próprio programa), para o diagnóstico
+CARGA_JS = ("JSON.stringify((function(){var n=performance.getEntriesByType('navigation')[0]||{};"
+            "var r=performance.getEntriesByType('resource').map(function(e){return [new URL(e.name).pathname,Math.round(e.startTime),Math.round(e.duration),e.initiatorType]});"
+            "r.sort(function(a,b){return b[2]-a[2]});return {dom_ms:Math.round(n.domContentLoadedEventEnd||0),load_ms:Math.round(n.loadEventEnd||0),"
+            "recursos:r.length,mais_lentos:r.slice(0,8)}})())")
 
 
 def manifesto(pasta):
@@ -75,11 +87,11 @@ class Executor:
     """Os passos numa thread própria. `concluido` só vira True depois do último passo obrigatório; janela fechada ou
     erro interrompem. A lista de passos é protegida por trava: o relatório usa uma cópia (snapshot)."""
 
-    def __init__(self, webview, passos_js, espera_inicial=6.0, pausa_abre=3.0, pausa=0.5):
+    def __init__(self, webview, passos_js, espera_inicial=2.0, pausa_abre=3.0, pausa=0.5, espera_ponte=ESPERA_PONTE):
         self.webview, self.passos_js = webview, passos_js
-        self.espera_inicial, self.pausa_abre, self.pausa = espera_inicial, pausa_abre, pausa
+        self.espera_inicial, self.pausa_abre, self.pausa, self.espera_ponte = espera_inicial, pausa_abre, pausa, espera_ponte
         self.trava = threading.Lock()
-        self.passos, self.renderizador = [], {}
+        self.passos, self.renderizador, self.ponte, self.carga = [], {}, {}, {}
         self.concluido, self.motivo = False, None
         self.fim = threading.Event()       # o executor terminou (concluído ou interrompido)
         self.fechou = threading.Event()    # a janela fechou
@@ -93,9 +105,38 @@ class Executor:
             raise RuntimeError('janela fechada antes do fim dos passos')
         return w.evaluate_js(codigo)
 
+    def _espera_ponte(self, w):
+        """Espera a ponte JS do pywebview antes da primeira chamada: a janela fechada interrompe; o limite esgotado
+        interrompe com o motivo e os eventos que dispararam."""
+        ev = getattr(w, 'events', None)
+        nome = next((n for n in EVENTOS_PONTE if hasattr(ev, n)), None)
+        t0 = time.time()
+        if nome is None:   # um pywebview sem esses eventos: fica só com a espera inicial
+            self.ponte = dict(evento=None, pronta=None, segundos=0)
+            return True
+        alvo = getattr(ev, nome)
+        while not alvo.wait(0.5):
+            if self.fechou.is_set():
+                raise RuntimeError(f'janela fechada antes de a ponte JS ficar pronta ({round(time.time() - t0, 1)} s)')
+            if time.time() - t0 > self.espera_ponte:
+                break
+        disparados = {n: bool(getattr(ev, n).is_set()) for n in ('shown', 'before_load', 'loaded', '_pywebviewready') if hasattr(ev, n)}
+        self.ponte = dict(evento=nome, pronta=alvo.is_set(), segundos=round(time.time() - t0, 1), eventos=disparados)
+        if not alvo.is_set():
+            self.motivo = f'a ponte JS do pywebview ({nome}) não ficou pronta em {self.espera_ponte} s; eventos: {disparados}'
+            return False
+        return True
+
     def roda(self, w):
         try:
+            if not self._espera_ponte(w):
+                return
             time.sleep(self.espera_inicial)
+            try:   # diagnóstico, fora dos 12 passos: quanto a página levou até o evento load
+                c = self._js(w, CARGA_JS)
+                self.carga = json.loads(c) if isinstance(c, str) and c else {}
+            except Exception as e:
+                self.carga = dict(erro=f'{type(e).__name__}: {e}'[:200])
             gl = getattr(self.webview, 'guilib', None)   # no Windows: webview.platforms.winforms; o motor fica em guilib.renderer
             ua = str(self._js(w, 'navigator.userAgent') or '')
             with self.trava:
@@ -132,7 +173,7 @@ class Executor:
 
     def snapshot(self):
         with self.trava:
-            return dict(passos=copy.deepcopy(self.passos), renderizador=dict(self.renderizador),
+            return dict(passos=copy.deepcopy(self.passos), renderizador=dict(self.renderizador), ponte=dict(self.ponte), carga=copy.deepcopy(self.carga),
                         executor=dict(concluido=self.concluido and self.fim.is_set(), terminou=self.fim.is_set(), motivo=self.motivo))
 
 
@@ -218,7 +259,7 @@ def main(argv=None, webview=None, espera_executor=ESPERA_EXECUTOR, tempos=None):
         if not ex.fim.wait(espera_executor):
             res['executor_sem_resposta'] = f'o executor não terminou em {espera_executor} s depois de a janela fechar'
         s = ex.snapshot()
-        res.update(passos=s['passos'], renderizador=s['renderizador'], executor=s['executor'])
+        res.update(passos=s['passos'], renderizador=s['renderizador'], executor=s['executor'], ponte=s['ponte'], carga=s['carga'])
         try:
             srv.shutdown()
         except Exception:

@@ -10,7 +10,8 @@ Como rodar
 1. Extraia esta pasta (por exemplo, em Downloads).
 2. Abra o PowerShell dentro dela e rode:
      powershell -ExecutionPolicy Bypass -File .\validar_candidata.ps1
-3. Aguarde. A janela do programa abre sozinha, passa pelas telas e fecha (cerca de 1 minuto).
+3. Aguarde. A janela do programa abre sozinha, espera a página terminar de carregar (com muitas partidas, pode
+   levar mais de meio minuto), passa pelas telas e fecha. Não feche a janela antes disso.
 4. No fim aparecem "FUMAÇA: OK" e "WEBVIEW2: OK". O script termina com código 0 só se os dois passarem.
 
 O que ele faz
